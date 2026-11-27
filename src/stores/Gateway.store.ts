@@ -90,6 +90,7 @@ import {
 } from "@components/Inbox/mentionsCache";
 import { fixConnectionUrl } from "@utils/urls";
 import { openWebSocket } from "@utils/openWebSocket";
+import { MOBILE_USER_AGENT } from "@utils/appVersion";
 import { dismissCallNotification } from "@utils/androidMessageNotification";
 import i18n from "../i18n";
 import {
@@ -429,7 +430,7 @@ export class GatewayStore {
     this.teardownSocket();
     this.socket = openWebSocket(this.url, {
       headers: {
-        "User-Agent": "Mutualzz-Mobile/1.0",
+        "User-Agent": MOBILE_USER_AGENT,
       },
     });
     this.socket.binaryType = "arraybuffer";

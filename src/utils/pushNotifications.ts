@@ -3,6 +3,7 @@ import type { APIMessage } from "@mutualzz/types";
 import { Snowflake } from "@mutualzz/client";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { MOBILE_USER_AGENT } from "./appVersion";
 
 const PERSISTED_APP_STORE_KEY = "AppStoreSecure";
 
@@ -61,7 +62,7 @@ export async function sendBackgroundNotificationReply(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
       accept: "application/json",
-      "User-Agent": "Mutualzz-Client/1.0",
+      "User-Agent": MOBILE_USER_AGENT,
       type: "Mobile",
       os: Platform.OS,
       client: "Mutualzz Mobile",

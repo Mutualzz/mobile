@@ -2,6 +2,7 @@ import { Logger } from "@mutualzz/logger";
 import { HttpStatusCode } from "@mutualzz/types";
 import { formatRestError, parseXhrJson } from "@mutualzz/client";
 import { fixConnectionUrl } from "@utils/urls";
+import { MOBILE_USER_AGENT } from "@utils/appVersion";
 import { EventEmitter } from "events";
 import { Platform } from "react-native";
 
@@ -15,7 +16,7 @@ const clientMeta = {
 };
 
 const DEFAULT_HEADERS = {
-    "User-Agent": "Mutualzz-Client/1.0",
+    "User-Agent": MOBILE_USER_AGENT,
     accept: "application/json",
     ...clientMeta,
 };
