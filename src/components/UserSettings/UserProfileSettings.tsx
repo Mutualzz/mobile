@@ -189,8 +189,18 @@ export const UserProfileSettings = observer(() => {
       <AvatarStudioMethodCards
         embossed={embossed}
         onUpload={uploadAvatar}
-        onDraw={() => navigate("/settings/avatar-editor")}
-        onAvatars={() => navigate("/settings/avatar-editor")}
+        onDraw={() =>
+          navigate({
+            pathname: "/settings/avatar-editor",
+            params: { method: "draw" },
+          })
+        }
+        onAvatars={() =>
+          navigate({
+            pathname: "/settings/avatar-editor",
+            params: { method: "avatars" },
+          })
+        }
       />
 
       <Button

@@ -114,6 +114,7 @@ export function useScaledAvatarEditorSizes() {
   return {
     current: scaledLayoutSize(96, fontScale, 1.3),
     preset: scaledLayoutSize(48, fontScale, 1.3),
+    tile: scaledLayoutSize(72, fontScale, 1.3),
   };
 }
 
