@@ -93,6 +93,7 @@ const StaffIndexScreen = () => {
             style={{
               gap: 8,
               flexDirection: "row",
+              flexWrap: "wrap",
               justifyContent: "space-between",
             }}
           >
@@ -103,6 +104,14 @@ const StaffIndexScreen = () => {
               onPress={() => navigate("/staff/reports")}
             >
               {t("nav.reports")}
+            </Button>
+            <Button
+              size="sm"
+              color="neutral"
+              variant="soft"
+              onPress={() => navigate("/staff/spaces" as Href)}
+            >
+              {t("nav.spaces")}
             </Button>
             <Button
               size="sm"

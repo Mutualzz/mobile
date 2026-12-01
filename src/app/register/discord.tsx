@@ -8,12 +8,14 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { getOAuthVerifier, takeOAuthVerifier } from "@utils/oauthVerifier";
 
 const RegisterDiscordRoute = () => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
   const router = useRouter();
-  const { pending } = useLocalSearchParams<{ pending?: string }>();
+  const { pending = "" } = useLocalSearchParams<{ pending?: string }>();
+  const [verifier] = useState(() => getOAuthVerifier(pending));
   const [username, setUsername] = useState("");
   const [globalName, setGlobalName] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
@@ -23,18 +25,20 @@ const RegisterDiscordRoute = () => {
     mutationFn: () =>
       app.rest.post<{ token: string }>("auth/discord/complete", {
         pendingId: pending,
+        verifier,
         username,
         globalName: globalName || undefined,
         dateOfBirth,
       }),
     onSuccess: ({ token }) => {
+      takeOAuthVerifier(pending);
       app.setToken(token);
       router.replace("/");
     },
     onError: (err: HttpException) => setError(err.message),
   });
 
-  if (!pending) {
+  if (!pending || !verifier) {
     return (
       <Box style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
         <Typography>{t("discordAuth.invalidCallback")}</Typography>

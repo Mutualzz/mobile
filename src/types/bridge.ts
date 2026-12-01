@@ -1,3 +1,11 @@
+export interface BridgeServerSettings {
+  inventorySync: boolean;
+  remoteModeration: boolean;
+  remoteInventoryEdit: boolean;
+  banCommand: string;
+  unbanCommand: string;
+}
+
 import type { BridgeServerStatus } from "@mutualzz/client";
 
 export interface BridgeSummary {
@@ -29,6 +37,8 @@ export type BridgeDetail = BridgeSummary & {
     serverId: string;
     displayName: string;
     lastSeenAt?: string | null;
+    ownToken?: boolean;
+    settings?: BridgeServerSettings;
   }[];
   discordBindings: {
     id: string;
@@ -87,8 +97,8 @@ export const sanitizeServerId = (value: string) =>
 export const isDiscordSnowflake = (value: string) =>
   /^\d{17,20}$/.test(value.trim());
 
-export const looksLikeDiscordSnowflake = (value: string) =>
-  /^\d{16,22}$/.test(value.trim());
-
 export const pluginConfigYaml = (config: PluginConfig) =>
   `hubUrl: ${config.hubUrl}\ntoken: ${config.token}\nserverId: ${config.serverId}\n`;
+
+export const pluginConfigTemplateYaml = (serverId: string) =>
+  `hubUrl: ws://localhost:3015\ntoken: YOUR_TOKEN_HERE\nserverId: ${serverId || "my-server"}\n`;

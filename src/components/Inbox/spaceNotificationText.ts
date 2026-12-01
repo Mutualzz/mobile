@@ -1,0 +1,20 @@
+import type { APINotification } from "@mutualzz/types";
+import type { TFunction } from "i18next";
+
+export const spaceNotificationText = (
+  notification: APINotification,
+  t: TFunction,
+): string => {
+  const { spaceName: space = "", flag = "", code = "" } = notification.data;
+
+  if (notification.type === "space_flag_granted")
+    return t("notifications.spaceFlagGranted", { ns: "common", space, flag });
+  if (notification.type === "space_flag_revoked")
+    return t("notifications.spaceFlagRevoked", { ns: "common", space, flag });
+  if (notification.type === "space_partner_rejected")
+    return t("notifications.spacePartnerRejected", { ns: "common", space });
+
+  return code
+    ? t("notifications.spaceVanityChanged", { ns: "common", space, code })
+    : t("notifications.spaceVanityRemoved", { ns: "common", space });
+};

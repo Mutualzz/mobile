@@ -6,6 +6,7 @@ import {
   NotificationListSkeleton,
 } from "@components/Skeletons";
 import { UserAvatar } from "@components/User/UserAvatar";
+import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import { useSheet } from "@hooks/useSheet";
 import {
@@ -30,6 +31,7 @@ import {
   BookmarkSimpleIcon,
   CheckIcon,
   PaperPlaneTiltIcon,
+  PlanetIcon,
   SlidersHorizontalIcon,
   TrayIcon,
   WarningCircleIcon,
@@ -51,6 +53,7 @@ import {
   type InboxTab,
   useOpenChannel,
 } from "./InboxParts";
+import { spaceNotificationText } from "./spaceNotificationText";
 
 const useIconColor = () => useTheme().theme.colors.primary;
 
@@ -112,8 +115,9 @@ const NotificationEntry = observer(
     const app = useAppStore();
     const { theme } = useTheme();
     const iconColor = useIconColor();
-    const { t } = useTranslation("common");
+    const { t, i18n } = useTranslation("common");
     const openChannel = useOpenChannel();
+    const { navigate } = useAppNavigation();
 
     const location = notification.channelId
       ? channelLocationLabel(app.channels.get(notification.channelId), t)
@@ -176,6 +180,27 @@ const NotificationEntry = observer(
             }),
             onPress: () => onSelectTab("scheduled"),
           };
+        case "space_flag_granted":
+        case "space_flag_revoked":
+        case "space_vanity_changed":
+        case "space_partner_rejected": {
+          const spaceId = notification.data.spaceId;
+          return {
+            leading: (
+              <IconBubble>
+                <PlanetIcon size={18} weight="fill" color={iconColor} />
+              </IconBubble>
+            ),
+            text: spaceNotificationText(notification, i18n.t),
+            onPress:
+              spaceId && app.spaces.get(spaceId)
+                ? () => {
+                    app.setSpacesDrawerOpen(true);
+                    navigate(`/spaces/${spaceId}`);
+                  }
+                : undefined,
+          };
+        }
       }
     })();
 

@@ -17,6 +17,7 @@ import { forwardRef, useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { Pressable, Linking } from "react-native";
 import { useTranslation } from "react-i18next";
+import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 interface ApiErrors {
   email?: string;
@@ -326,8 +327,11 @@ const Register = () => {
               variant="soft"
               onPress={() => {
                 void app.rest
-                  .get<{ url: string }>("auth/discord/url?client=mobile")
-                  .then(({ url }) => Linking.openURL(url));
+                  .get<OAuthStart>("auth/discord/url?client=mobile&verify=1")
+                  .then(({ url, state, verifier }) => {
+                    rememberOAuthVerifier(state, verifier);
+                    return Linking.openURL(url);
+                  });
               }}
             >
               {ts("discord.continueWithDiscord")}

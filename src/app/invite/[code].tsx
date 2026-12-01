@@ -1,6 +1,7 @@
 import { Paper } from "@components/Paper";
 import { InviteCardSkeleton } from "@components/Skeletons";
 import { Button } from "@components/Button";
+import { SpaceBadge } from "@components/Space/SpaceBadge";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppNavigation } from "@hooks/useAppNavigation";
@@ -167,14 +168,22 @@ const InviteScreen = () => {
           <>
             <SpaceIcon space={invite.space} size={64} />
             <Typography style={{ textAlign: "center" }}>
-              {t("invite.invitedYouToJoin", {
-                name:
-                  invite.inviter?.globalName ?? invite.inviter?.username ?? "",
-              })}
+              {invite.inviter
+                ? t("invite.invitedYouToJoin", {
+                    name: invite.inviter.globalName ?? invite.inviter.username,
+                  })
+                : t("invite.spaceInvite")}
             </Typography>
-            <Typography level="title-md" weight="bold">
-              {invite.space.name}
-            </Typography>
+            <Box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Typography
+                level="title-md"
+                weight="bold"
+                style={{ flexShrink: 1 }}
+              >
+                {invite.space.name}
+              </Typography>
+              <SpaceBadge flags={invite.space.flags} size={20} />
+            </Box>
             <Button
               fullWidth
               disabled={isJoining}

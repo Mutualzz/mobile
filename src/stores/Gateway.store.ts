@@ -1,4 +1,5 @@
 import { Logger } from "@mutualzz/logger";
+import type { BridgeServerSettings } from "@app-types/bridge";
 import { BitField, userFlags } from "@mutualzz/bitfield";
 import type {
   APIMessage,
@@ -28,6 +29,7 @@ import {
   type APIRole,
   type APIRelationship,
   type APISpace,
+  type APIStaffSpace,
   type APIUser,
   type APIUserProfile,
   type APIUserSettings,
@@ -772,6 +774,38 @@ export class GatewayStore {
     entry.resolve(ack);
   };
 
+  createBridgeSetupCode(bridgeId: string) {
+    return this.request<{ code: string; expiresAt: string }>(
+      GatewayOpcodes.BridgeSetupCode,
+      { bridgeId },
+    );
+  }
+
+  redeemBridgeSetupCode(bridgeId: string, code: string) {
+    return this.request<{ serverId: string }>(
+      GatewayOpcodes.BridgeSetupRedeem,
+      { bridgeId, code },
+    );
+  }
+
+  updateBridgeServerSettings(
+    bridgeId: string,
+    serverId: string,
+    patch: Partial<BridgeServerSettings>,
+  ) {
+    return this.request<{ serverId: string; settings: BridgeServerSettings }>(
+      GatewayOpcodes.BridgeServerSettings,
+      { bridgeId, serverId, ...patch },
+    );
+  }
+
+  removeBridgeServer(bridgeId: string, serverId: string) {
+    return this.request<{ serverId: string }>(
+      GatewayOpcodes.BridgeServerRemove,
+      { bridgeId, serverId },
+    );
+  }
+
   private requestInventoryEdit(opcode: number, data: Record<string, unknown>) {
     return this.request(opcode, data) as Promise<InventoryEditAck>;
   }
@@ -843,6 +877,24 @@ export class GatewayStore {
     }>(GatewayOpcodes.BookmarkList, {});
     if (!ack.ok) throw new Error(ack.message ?? "Failed to load bookmarks");
     return ack.bookmarks;
+  }
+
+  listStaffSpaces(filter: { query?: string; flag?: string; before?: string }) {
+    return this.request<{ spaces: APIStaffSpace[]; hasMore: boolean }>(
+      GatewayOpcodes.StaffSpaceList,
+      {
+        ...(filter.query ? { query: filter.query } : {}),
+        ...(filter.flag ? { flag: filter.flag } : {}),
+        ...(filter.before ? { before: filter.before } : {}),
+      },
+    );
+  }
+
+  setStaffSpaceFlag(spaceId: string, flag: string, enabled: boolean) {
+    return this.request<{ spaceId: string; flags: bigint }>(
+      GatewayOpcodes.StaffSpaceFlagSet,
+      { spaceId, flag, enabled },
+    );
   }
 
   setReminder(messageId: string, remindAt: string) {
@@ -1330,11 +1382,18 @@ export class GatewayStore {
       this.onBridgeUpdate,
     );
     this.dispatchHandlers.set(
+      GatewayDispatchEvents.BridgeServersUpdate,
+      this.onBridgeServersUpdate,
+    );
+    this.dispatchHandlers.set(
       GatewayDispatchEvents.BridgeInventoryUpdate,
       this.onBridgeInventoryUpdate,
     );
     for (const ackEvent of [
       GatewayDispatchEvents.BridgeInventoryEditAck,
+      GatewayDispatchEvents.BridgeSetupAck,
+      GatewayDispatchEvents.BridgeServerRemoveAck,
+      GatewayDispatchEvents.BridgeServerSettingsAck,
       GatewayDispatchEvents.LyricsResult,
       GatewayDispatchEvents.ActivityArtResult,
       GatewayDispatchEvents.MessageBookmarkAck,
@@ -1342,6 +1401,7 @@ export class GatewayStore {
       GatewayDispatchEvents.ScheduledMessageAck,
       GatewayDispatchEvents.NotificationAck,
       GatewayDispatchEvents.MentionAck,
+      GatewayDispatchEvents.StaffAck,
       GatewayDispatchEvents.DiscordImportAck,
       GatewayDispatchEvents.SpaceMembersChunk,
     ]) {
@@ -2072,7 +2132,6 @@ export class GatewayStore {
       this.logger.error("Failed to add channel to space");
       return;
     }
-    this.app.channels.setActive(channel.id);
   };
 
   private onChannelUpdate = (payload: APIChannel) => {
@@ -2163,7 +2222,8 @@ export class GatewayStore {
     if (!space) return;
 
     space.removeChannel(payload.id);
-    this.app.channels.setPreferredActive();
+    if (this.app.channels.activeId === payload.id)
+      this.app.channels.setPreferredActive();
   };
 
   private onChannelDeleteBulk = (payload: APIChannel[]) => {
@@ -2195,7 +2255,8 @@ export class GatewayStore {
       space.removeChannel(channel.id);
     }
 
-    this.app.channels.setPreferredActive();
+    if (payload.some((channel) => channel.id === this.app.channels.activeId))
+      this.app.channels.setPreferredActive();
   };
 
   private mentionKindFor(
@@ -2727,6 +2788,54 @@ export class GatewayStore {
         };
       },
     );
+  };
+
+  lastBridgePairing: {
+    bridgeId: string;
+    serverId: string;
+    count: number;
+  } | null = null;
+
+  private onBridgeServersUpdate = (payload: {
+    bridgeId: string;
+    spaceId: string;
+    pairedServerId?: string;
+    bans?: boolean;
+    members?: boolean;
+    inventories?: boolean;
+    created?: boolean;
+    deleted?: boolean;
+  }) => {
+    void this.app.queryClient.invalidateQueries({
+      queryKey: ["space", payload.spaceId, "bridge"],
+      exact: true,
+    });
+    if (payload.bans)
+      void this.app.queryClient.invalidateQueries({
+        queryKey: ["space", payload.spaceId, "bridge", "bans"],
+      });
+    if (payload.members)
+      void this.app.queryClient.invalidateQueries({
+        queryKey: ["space", payload.spaceId, "bridge", "members"],
+      });
+    if (payload.inventories)
+      void this.app.queryClient.invalidateQueries({
+        queryKey: ["bridges", payload.bridgeId, "inventories"],
+      });
+    if (payload.created)
+      void this.app.queryClient.invalidateQueries({
+        queryKey: ["me", "bridges"],
+        exact: true,
+      });
+    if (payload.deleted)
+      this.onBridgeMemberRemove({ bridgeId: payload.bridgeId });
+    if (payload.pairedServerId) {
+      this.lastBridgePairing = {
+        bridgeId: payload.bridgeId,
+        serverId: payload.pairedServerId,
+        count: (this.lastBridgePairing?.count ?? 0) + 1,
+      };
+    }
   };
 
   private onBridgeUpdate = (payload: {

@@ -64,6 +64,16 @@ const describeGlobalAction = (entry: APIStaffAction, t: TFunction<"staff">) => {
       : t("auditActions.global.revokedFlag", { actor, flag, target });
   }
 
+  const spaceFlagMatch = entry.action.match(
+    /^space\.flag\.(.+)\.(grant|revoke)$/,
+  );
+  if (spaceFlagMatch) {
+    const [, flag, verb] = spaceFlagMatch;
+    return verb === "grant"
+      ? t("auditActions.global.grantedSpaceFlag", { actor, flag })
+      : t("auditActions.global.revokedSpaceFlag", { actor, flag });
+  }
+
   const takedownMatch = entry.action.match(/^content\.takedown\.(.+)$/);
   if (takedownMatch) {
     return t("auditActions.global.tookDownContent", {

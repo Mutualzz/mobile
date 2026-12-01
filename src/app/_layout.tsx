@@ -156,6 +156,7 @@ const Root = () => {
                             <Stack.Screen name="(tabs)" />
                             <Stack.Screen name="onboarding" />
                             <Stack.Screen name="auth/discord" />
+                            <Stack.Screen name="connections/callback" />
                             <Stack.Screen name="register/discord" />
                             <Stack.Screen
                               name="settings"

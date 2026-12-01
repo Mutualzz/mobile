@@ -1,71 +1,82 @@
 import { useAppStore } from "@hooks/useStores";
-import { Typography } from "@mutualzz/ui-native";
+import type { DiscordOAuthExchangeResult } from "@mutualzz/client";
 import type { APIPrivateUser } from "@mutualzz/types";
+import { Typography } from "@mutualzz/ui-native";
+import { rememberOAuthVerifier, takeOAuthVerifier } from "@utils/oauthVerifier";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+
+const RESULT_ERROR_KEYS: Record<string, string> = {
+  email_exists: "discordAuth.emailExists",
+  import_no_guild: "discordAuth.importNoGuild",
+};
 
 const DiscordAuthCallback = () => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
   const router = useRouter();
-  const params = useLocalSearchParams<{
-    token?: string;
-    pending?: string;
-    linked?: string;
-    import?: string;
-    error?: string;
+  const { code, state } = useLocalSearchParams<{
+    code?: string;
+    state?: string;
   }>();
   const [message, setMessage] = useState(t("discordAuth.processing"));
+  const handledState = useRef<string | null>(null);
 
   useEffect(() => {
-    if (params.token) {
-      app.setToken(String(params.token));
-      router.replace("/");
+    if (state && handledState.current === state) return;
+    handledState.current = state ?? null;
+
+    const verifier = state ? takeOAuthVerifier(state) : undefined;
+    if (!code || !state || !verifier) {
+      setMessage(t("discordAuth.invalidCallback"));
       return;
     }
 
-    if (params.pending) {
-      router.replace(
-        `/register/discord?pending=${encodeURIComponent(String(params.pending))}` as Href,
+    const finish = async () => {
+      const result = await app.rest.post<DiscordOAuthExchangeResult>(
+        "auth/discord/exchange",
+        { code, state, verifier },
       );
-      return;
-    }
 
-    if (params.linked) {
-      void app.rest.get<APIPrivateUser>("/@me").then((user) => {
-        app.setUser(user);
-        void app.profiles.resolve(user.id, true);
-        router.replace("/settings/connections");
-      });
-      return;
-    }
+      switch (result.result) {
+        case "token":
+          app.setToken(result.token);
+          router.replace("/");
+          return;
+        case "pending":
+          rememberOAuthVerifier(result.pendingId, verifier);
+          router.replace(
+            `/register/discord?pending=${encodeURIComponent(result.pendingId)}` as Href,
+          );
+          return;
+        case "linked": {
+          const user = await app.rest.get<APIPrivateUser>("/@me");
+          app.setUser(user);
+          void app.profiles.resolve(user.id, true);
+          router.replace("/settings/connections");
+          return;
+        }
+        case "import":
+          router.replace(
+            `/settings/discord-import?guild=${encodeURIComponent(result.guildId)}` as Href,
+          );
+          return;
+        case "error":
+          setMessage(t(RESULT_ERROR_KEYS[result.error] ?? "discordAuth.error"));
+      }
+    };
 
-    if (params.import) {
-      router.replace(
-        `/settings/discord-import?guild=${encodeURIComponent(String(params.import))}` as Href,
+    finish().catch((error: unknown) => {
+      const isAlreadyLinked =
+        error instanceof Error && error.message.includes("already linked");
+      setMessage(
+        t(isAlreadyLinked ? "discordAuth.alreadyLinked" : "discordAuth.error"),
       );
-      return;
-    }
-
-    if (params.error) {
-      setMessage(t("discordAuth.error"));
-      return;
-    }
-
-    setMessage(t("discordAuth.invalidCallback"));
-  }, [
-    app,
-    params.error,
-    params.import,
-    params.linked,
-    params.pending,
-    params.token,
-    router,
-    t,
-  ]);
+    });
+  }, [app, code, router, state, t]);
 
   return (
     <View

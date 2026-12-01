@@ -38,6 +38,7 @@ export class Space {
   description?: string | null = null;
   icon?: string | null = null;
   themeId?: string | null = null;
+  vanityCode: string | null = null;
   theme?: APITheme | null = null;
   createdAt: Date;
   updatedAt: Date;
@@ -81,6 +82,7 @@ export class Space {
 
     this.createdAt = new Date(space.createdAt);
     this.updatedAt = new Date(space.updatedAt);
+    this.vanityCode = space.vanityCode ?? null;
 
     this.flags = BitField.fromString(spaceFlags, space.flags.toString());
 
@@ -301,6 +303,7 @@ export class Space {
 
     this.createdAt = new Date(space.createdAt);
     this.updatedAt = new Date(space.updatedAt);
+    this.vanityCode = space.vanityCode ?? null;
 
     this.flags = BitField.fromString(spaceFlags, space.flags.toString());
 

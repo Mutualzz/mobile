@@ -1,6 +1,7 @@
 import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
 import { SpaceCreateInviteSheet } from "@components/SpaceSettings/SpaceCreateInviteSheet";
+import { SpaceVanitySection } from "@components/SpaceSettings/SpaceVanitySection";
 import { UserAvatar } from "@components/User/UserAvatar";
 import {
   SettingsActionRow,
@@ -9,6 +10,7 @@ import {
 } from "@components/UserSettings/SettingsField";
 import { useSheet } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
+import { canSpaceUseVanity } from "@mutualzz/bitfield";
 import { Box, Divider, Typography } from "@mutualzz/ui-native";
 import type { Invite } from "@stores/objects/Invite";
 import type { Space } from "@stores/objects/Space";
@@ -185,11 +187,15 @@ export const SpaceInvitesSettings = observer(({ space }: Props) => {
   }, []);
 
   const invites = space.inviteList;
+  const canEditVanity =
+    canSpaceUseVanity(space.flags.toBigInt()) &&
+    space.members.me?.hasPermission("ManageSpace");
   const canManageChannels =
     space.members.me?.hasPermission("ManageChannels") ?? false;
 
   return (
     <SettingsScroll>
+      {canEditVanity && <SpaceVanitySection space={space} />}
       <SettingsSection title={t("invites.activeLinks")}>
         {canManageChannels && (
           <SettingsActionRow

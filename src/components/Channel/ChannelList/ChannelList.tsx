@@ -1,5 +1,5 @@
+import { SpaceBadge } from "@components/Space/SpaceBadge";
 import { BridgeChannelList } from "@components/Bridge/BridgeChannelList";
-import { Button } from "@components/Button";
 import { ChannelActionSheet } from "@components/Channel/ChannelActionSheet";
 import { useOpenSpaceActionSheet } from "@components/Space/sheet";
 import { ChannelCreateSheet } from "@components/Channel/ChannelCreateSheet";
@@ -8,7 +8,7 @@ import { CategoryDeleteSheet } from "@components/Channel/CategoryDeleteSheet";
 import { ChannelSettingsSheet } from "@components/ChannelSettings/ChannelSettingsSheet";
 import { IconButton } from "@components/IconButton";
 import { ChannelListItem } from "@components/Channel/ChannelListItem/ChannelListItem";
-import { Paper } from "@components/Paper";
+import { SidebarNavRow } from "@components/Channel/SidebarNavRow";
 import { Screen, ScreenHeader } from "@components/Screen/Screen";
 import { SpaceInviteToSpaceSheet } from "@components/Space/SpaceInviteToSpaceSheet";
 import {
@@ -21,13 +21,7 @@ import {
 import { useKeyboardChromeInset } from "@hooks/useKeyboardChromeInset";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
-import {
-  Box,
-  ButtonGroup,
-  Sheet,
-  Typography,
-  useTheme,
-} from "@mutualzz/ui-native";
+import { Box, Sheet, Typography, useTheme } from "@mutualzz/ui-native";
 import { type Channel } from "@stores/objects/Channel";
 import type { SpaceSidebarTab } from "@stores/Space.store";
 import { flattenChannels } from "@utils/channelReorder";
@@ -39,7 +33,6 @@ import { Pressable, View } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import type { BridgeSummary } from "@app-types/bridge";
-import { useScaledSquareSize } from "@utils/accessibilityLayout";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 
 const ESTIMATED_CHANNEL_ROW_HEIGHT = 40;
@@ -54,7 +47,6 @@ export const ChannelList = observer(() => {
   const pathname = usePathname();
   const { bridgeId } = useLocalSearchParams<{ bridgeId?: string }>();
   const onBridgeRoute = pathname.includes("/bridges/") || Boolean(bridgeId);
-  const unreadDotSize = useScaledSquareSize(8);
 
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
@@ -198,12 +190,23 @@ export const ChannelList = observer(() => {
         }}
       >
         <Pressable
-          style={{ flex: 1, minWidth: 0 }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+          }}
           onPress={() =>
             openSpaceActionSheet(space, { channel: activeChannel })
           }
         >
-          <Typography level="body-lg" truncate="single">
+          <SpaceBadge flags={space.flags.toBigInt()} />
+          <Typography
+            level="body-lg"
+            truncate="single"
+            style={{ flexShrink: 1 }}
+          >
             {space.name}
           </Typography>
         </Pressable>
@@ -227,51 +230,21 @@ export const ChannelList = observer(() => {
           </IconButton>
         </Box>
       </ScreenHeader>
-      <Paper
-        style={{
-          marginHorizontal: 8,
-          marginTop: 8,
-          marginBottom: 4,
-          padding: 6,
-          borderRadius: 12,
-          flexDirection: "row",
-          justifyContent: "space-evenly",
-          alignItems: "center",
-          gap: 4,
-        }}
-        elevation={app.settings?.preferEmbossed ? 3 : 0}
-      >
-        <Button
-          expand
-          size="sm"
-          variant={sidebarTab === "channels" ? "soft" : "plain"}
+      <Box style={{ marginTop: 8, marginBottom: 4, gap: 6 }}>
+        <SidebarNavRow
+          icon={HashIcon}
+          label={t("sidebar.channels")}
+          active={sidebarTab === "channels"}
           onPress={() => setSidebarTab("channels")}
-          startDecorator={<HashIcon weight="fill" size={16} />}
-        >
-          {t("sidebar.channels")}
-        </Button>
-        <Button
-          expand
-          size="sm"
-          variant={sidebarTab === "bridges" ? "soft" : "plain"}
+        />
+        <SidebarNavRow
+          icon={CubeIcon}
+          label={t("sidebar.bridges")}
+          active={sidebarTab === "bridges"}
+          unread={bridgesUnread}
           onPress={() => setSidebarTab("bridges")}
-          startDecorator={<CubeIcon weight="fill" size={16} />}
-          endDecorator={
-            bridgesUnread && sidebarTab !== "bridges" ? (
-              <View
-                style={{
-                  width: unreadDotSize,
-                  height: unreadDotSize,
-                  borderRadius: 9999,
-                  backgroundColor: theme.typography.colors.primary,
-                }}
-              />
-            ) : undefined
-          }
-        >
-          {t("sidebar.bridges")}
-        </Button>
-      </Paper>
+        />
+      </Box>
       <Box
         style={{
           flex: 1,

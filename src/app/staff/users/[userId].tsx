@@ -70,6 +70,16 @@ const describeAction = (action: string, t: TFunction<"staff">) => {
       : t("auditActions.revokedFlag", { flag });
   }
 
+  const spaceFlagMatch = action.match(
+    /^space\.flag\.(.+)\.(grant|revoke)$/,
+  );
+  if (spaceFlagMatch) {
+    const [, flag, verb] = spaceFlagMatch;
+    return verb === "grant"
+      ? t("auditActions.grantedSpaceFlag", { flag })
+      : t("auditActions.revokedSpaceFlag", { flag });
+  }
+
   const takedownMatch = action.match(/^content\.takedown\.(.+)$/);
   if (takedownMatch)
     return t("auditActions.tookDownContent", { type: takedownMatch[1] });

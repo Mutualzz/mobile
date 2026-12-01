@@ -43,17 +43,16 @@ export const DeleteBridgeSheet = observer(
         elevation={app.settings?.preferEmbossed ? 4 : 2}
       >
         <Typography level="body-sm" textColor="muted">
-          {t("minecraftBridge.deleteConfirm", { name: bridgeName })}
+          {t("minecraftBridge.deleteEverything")}
+        </Typography>
+        <Typography level="body-sm" textColor="muted">
+          {t("minecraftBridge.deleteArchiveHint")}
         </Typography>
         <Box style={{ flexDirection: "row", gap: 8 }}>
           <Button variant="plain" onPress={onClose} disabled={isPending}>
             {tCommon("cancel")}
           </Button>
-          <Button
-            color="danger"
-            disabled={isPending}
-            onPress={() => mutate()}
-          >
+          <Button color="danger" disabled={isPending} onPress={() => mutate()}>
             {isPending
               ? t("minecraftBridge.deleting")
               : t("minecraftBridge.delete")}

@@ -4,7 +4,14 @@ import { Paper } from "@components/Paper";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { useAppStore } from "@hooks/useStores";
 import type { HttpException } from "@mutualzz/types";
-import { Box, InputDefault, InputPassword, type InputPasswordProps, type InputRootProps, Typography } from "@mutualzz/ui-native";
+import {
+  Box,
+  InputDefault,
+  InputPassword,
+  type InputPasswordProps,
+  type InputRootProps,
+  Typography,
+} from "@mutualzz/ui-native";
 import { emailRegex } from "@mutualzz/validators";
 import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
@@ -12,8 +19,9 @@ import { Redirect, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { forwardRef, useRef, useState } from "react";
 import type { TextInput } from "react-native";
-import { Pressable, Linking } from "react-native";
+import { Alert, Pressable, Linking } from "react-native";
 import { useTranslation } from "react-i18next";
+import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 const InputWithLabel = forwardRef<
   TextInput,
@@ -75,13 +83,14 @@ const Login = () => {
         requestBody.email = values.usernameOrEmail;
       else requestBody.username = values.usernameOrEmail;
 
-      return app.rest.post<{ token: string }, typeof requestBody>(
-        "auth/login",
-        requestBody,
-      );
+      return app.rest.post<
+        { token: string; deletionCancelled?: boolean },
+        typeof requestBody
+      >("auth/login", requestBody);
     },
-    onSuccess: ({ token }) => {
+    onSuccess: ({ token, deletionCancelled }) => {
       app.setToken(token);
+      if (deletionCancelled) Alert.alert(t("login.deletionCancelled"));
     },
     onError: (err: HttpException) => {
       setError(err.message);
@@ -253,8 +262,11 @@ const Login = () => {
               variant="soft"
               onPress={() => {
                 void app.rest
-                  .get<{ url: string }>("auth/discord/url?client=mobile")
-                  .then(({ url }) => Linking.openURL(url));
+                  .get<OAuthStart>("auth/discord/url?client=mobile&verify=1")
+                  .then(({ url, state, verifier }) => {
+                    rememberOAuthVerifier(state, verifier);
+                    return Linking.openURL(url);
+                  });
               }}
             >
               {ts("discord.continueWithDiscord")}

@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Linking, View } from "react-native";
 import type { ComponentType, ReactNode } from "react";
 import type { IconProps } from "phosphor-react-native";
+import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 const PROVIDER_ICONS: Record<ConnectionProvider, ComponentType<IconProps>> = {
   github: GithubLogoIcon,
@@ -133,10 +134,11 @@ export const AppConnectionsSettings = observer(() => {
   const connectProviderMutation = useMutation({
     mutationFn: async (provider: ConnectionProvider) => {
       const returnTo = "mutualzz://connections/connected";
-      const { url } = await app.rest.post<
-        { url: string },
-        { returnTo: string }
-      >(`/@me/connections/${provider}/oauth`, { returnTo });
+      const { url, state, verifier } = await app.rest.post<
+        OAuthStart,
+        { returnTo: string; verify: boolean }
+      >(`/@me/connections/${provider}/oauth`, { returnTo, verify: true });
+      rememberOAuthVerifier(state, verifier);
       await Linking.openURL(url);
     },
     onError: () => {
@@ -204,8 +206,11 @@ export const AppConnectionsSettings = observer(() => {
     }
 
     void app.rest
-      .get<{ url: string }>("/@me/discord/link?client=mobile")
-      .then(({ url }) => Linking.openURL(url));
+      .get<OAuthStart>("/@me/discord/link?client=mobile&verify=1")
+      .then(({ url, state, verifier }) => {
+        rememberOAuthVerifier(state, verifier);
+        return Linking.openURL(url);
+      });
   };
 
   return (

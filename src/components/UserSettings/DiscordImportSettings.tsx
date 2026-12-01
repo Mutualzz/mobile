@@ -44,6 +44,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable } from "react-native";
+import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 interface PreviewChannel {
   id: string;
@@ -541,9 +542,10 @@ export const DiscordImportSettings = observer(() => {
     useMutation({
       mutationFn: async () => {
         setPreviewError(null);
-        const { url } = await app.rest.get<{ url: string }>(
-          "/@me/discord/import?client=mobile",
+        const { url, state, verifier } = await app.rest.get<OAuthStart>(
+          "/@me/discord/import?client=mobile&verify=1",
         );
+        rememberOAuthVerifier(state, verifier);
         await Linking.openURL(url);
       },
       onError: (error: HttpException) => setPreviewError(error.message),
