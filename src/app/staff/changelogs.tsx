@@ -34,6 +34,7 @@ function buildPreviewChangelog(partial: {
   body?: string;
   imageUrl?: string | null;
   desktopVersion?: string | null;
+  desktopRustVersion?: string | null;
   mobileVersion?: string | null;
   publishedAt?: Date;
 }): APIChangelog {
@@ -47,6 +48,7 @@ function buildPreviewChangelog(partial: {
     imageUrl: partial.imageUrl?.trim() || null,
     authorId: "0",
     desktopVersion: partial.desktopVersion?.trim() || null,
+    desktopRustVersion: partial.desktopRustVersion?.trim() || null,
     mobileVersion: partial.mobileVersion?.trim() || "3.13.0",
     publishedAt: partial.publishedAt ?? now,
     createdAt: now,
@@ -67,6 +69,7 @@ const StaffChangelogsScreen = () => {
   const [body, setBody] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [desktopVersion, setDesktopVersion] = useState("");
+  const [desktopRustVersion, setDesktopRustVersion] = useState("");
   const [mobileVersion, setMobileVersion] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -113,6 +116,7 @@ const StaffChangelogsScreen = () => {
         body: body.trim(),
         imageUrl: imageUrl.trim() || null,
         desktopVersion: desktopVersion.trim() || null,
+        desktopRustVersion: desktopRustVersion.trim() || null,
         mobileVersion: mobileVersion.trim() || null,
       }),
     onSuccess: async () => {
@@ -120,6 +124,7 @@ const StaffChangelogsScreen = () => {
       setBody("");
       setImageUrl("");
       setDesktopVersion("");
+      setDesktopRustVersion("");
       setMobileVersion("");
       setError(null);
       await queryClient.invalidateQueries({ queryKey: ["staff-changelogs"] });
@@ -140,7 +145,9 @@ const StaffChangelogsScreen = () => {
   const canPublish =
     title.trim().length > 0 &&
     body.trim().length > 0 &&
-    (!!desktopVersion.trim() || !!mobileVersion.trim()) &&
+    (!!desktopVersion.trim() ||
+      !!desktopRustVersion.trim() ||
+      !!mobileVersion.trim()) &&
     !publishMutation.isPending;
 
   return (
@@ -187,6 +194,15 @@ const StaffChangelogsScreen = () => {
             autoCapitalize="none"
           />
           <Typography level="body-xs" textColor="muted">
+            {t("changelogs.desktopRustVersion")}
+          </Typography>
+          <Input
+            value={desktopRustVersion}
+            onChangeText={setDesktopRustVersion}
+            placeholder={t("changelogs.versionPlaceholder")}
+            autoCapitalize="none"
+          />
+          <Typography level="body-xs" textColor="muted">
             {t("changelogs.mobileVersion")}
           </Typography>
           <Input
@@ -211,6 +227,7 @@ const StaffChangelogsScreen = () => {
                     body,
                     imageUrl,
                     desktopVersion,
+                    desktopRustVersion,
                     mobileVersion,
                   }),
                 )
@@ -223,7 +240,11 @@ const StaffChangelogsScreen = () => {
               color="primary"
               disabled={!canPublish}
               onPress={() => {
-                if (!desktopVersion.trim() && !mobileVersion.trim()) {
+                if (
+                  !desktopVersion.trim() &&
+                  !desktopRustVersion.trim() &&
+                  !mobileVersion.trim()
+                ) {
                   setError(t("changelogs.errors.versionRequired"));
                   return;
                 }
@@ -265,6 +286,9 @@ const StaffChangelogsScreen = () => {
                     {dayjs(entry.publishedAt).format("MMM D, YYYY")}
                     {entry.desktopVersion
                       ? ` · ${t("changelogs.desktop", { version: entry.desktopVersion })}`
+                      : ""}
+                    {entry.desktopRustVersion
+                      ? ` · ${t("changelogs.desktopRust", { version: entry.desktopRustVersion })}`
                       : ""}
                     {entry.mobileVersion
                       ? ` · ${t("changelogs.mobile", { version: entry.mobileVersion })}`
