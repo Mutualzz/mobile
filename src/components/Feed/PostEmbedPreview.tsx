@@ -20,6 +20,7 @@ import {
 import { observer } from "mobx-react-lite";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { VideoFrameThumb } from "@components/Feed/VideoFrameThumb";
 
 interface Props {
   post: NonNullable<APIMessageEmbed["post"]>;
@@ -27,6 +28,55 @@ interface Props {
 
 const THUMB_SIZE = 64;
 const MAX_VISIBLE_ATTACHMENTS = 4;
+const SINGLE_MEDIA_MAX_HEIGHT = 200;
+const SINGLE_MEDIA_DEFAULT_ASPECT_RATIO = 16 / 9;
+
+const isMediaAttachment = (attachment: APIAttachment) =>
+  attachment.contentType.startsWith("image/") ||
+  attachment.contentType.startsWith("video/");
+
+function SingleMediaPreview({ attachment }: { attachment: APIAttachment }) {
+  const isVideo = attachment.contentType.startsWith("video/");
+  const aspectRatio =
+    attachment.width && attachment.height
+      ? attachment.width / attachment.height
+      : SINGLE_MEDIA_DEFAULT_ASPECT_RATIO;
+
+  return (
+    <View
+      style={{
+        width: "100%",
+        aspectRatio,
+        maxHeight: SINGLE_MEDIA_MAX_HEIGHT,
+        borderRadius: 8,
+        overflow: "hidden",
+        backgroundColor: "rgba(255, 255, 255, 0.06)",
+      }}
+    >
+      {isVideo ? (
+        <>
+          <VideoFrameThumb uri={attachment.url} />
+          <View
+            style={{
+              ...StyleSheetAbsoluteFill,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(0, 0, 0, 0.25)",
+            }}
+          >
+            <PlayIcon size={32} color="#fff" weight="fill" />
+          </View>
+        </>
+      ) : (
+        <Image
+          source={{ uri: attachment.url }}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="cover"
+        />
+      )}
+    </View>
+  );
+}
 
 function AttachmentThumb({
   attachment,
@@ -58,11 +108,7 @@ function AttachmentThumb({
 
       {isVideo && (
         <View style={{ width: "100%", height: "100%" }}>
-          <Image
-            source={{ uri: attachment.url }}
-            style={{ width: "100%", height: "100%" }}
-            resizeMode="cover"
-          />
+          <VideoFrameThumb uri={attachment.url} />
           <View
             style={{
               ...StyleSheetAbsoluteFill,
@@ -230,6 +276,9 @@ export const PostEmbedPreview = observer(({ post: postData }: Props) => {
 
         {post.content ? (
           <MarkdownRenderer value={post.content} />
+        ) : post.attachments.length === 1 &&
+          isMediaAttachment(post.attachments[0]) ? (
+          <SingleMediaPreview attachment={post.attachments[0]} />
         ) : (
           post.attachments.length > 0 && (
             <Box style={{ flexDirection: "row", gap: 8 }}>

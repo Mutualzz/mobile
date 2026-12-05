@@ -12,6 +12,7 @@ interface Props {
   aspectRatio?: number;
   fill?: boolean;
   isActive?: boolean;
+  muted?: boolean;
 }
 
 export function PostAttachment({
@@ -20,6 +21,7 @@ export function PostAttachment({
   aspectRatio,
   fill = false,
   isActive = false,
+  muted = true,
 }: Props) {
   const { t } = useTranslation("common");
   const { theme } = useTheme();
@@ -54,19 +56,33 @@ export function PostAttachment({
   if (isVideo) {
     if (fill) {
       return (
-        <FeedVideoPlayer uri={attachment.url} isActive={isActive} />
+        <FeedVideoPlayer
+          uri={attachment.url}
+          isActive={isActive}
+          muted={muted}
+        />
       );
     }
 
     return (
       <Box style={{ width, height, borderRadius: 8, overflow: "hidden" }}>
-        <FeedVideoPlayer uri={attachment.url} isActive={isActive} />
+        <FeedVideoPlayer
+          uri={attachment.url}
+          isActive={isActive}
+          muted={muted}
+        />
       </Box>
     );
   }
 
   return (
-    <Pressable onPress={() => Linking.openURL(attachment.url).catch(() => { return; })}>
+    <Pressable
+      onPress={() =>
+        Linking.openURL(attachment.url).catch(() => {
+          return;
+        })
+      }
+    >
       <Paper
         style={{
           flexDirection: "row",

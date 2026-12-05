@@ -1,144 +1,127 @@
+import { Button } from "@components/Button";
 import { IconButton } from "@components/IconButton";
-import { PostComposer } from "@components/Feed/PostComposer";
-import { BottomSheet } from "@components/Keyboard/BottomSheet";
+import { useQuickSwitcher } from "@components/QuickSwitcher/QuickSwitcherScreen";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import { useAppStore } from "@hooks/useStores";
-import { Box, Typography, useTheme } from "@mutualzz/ui-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { formatColor } from "@mutualzz/ui-core";
+import { Box, useTheme } from "@mutualzz/ui-native";
 import type { Href } from "expo-router";
 import { usePathname } from "expo-router";
-import { HouseIcon, PaletteIcon, PlusIcon } from "phosphor-react-native";
 import { observer } from "mobx-react-lite";
-import { useState } from "react";
+import {
+  BookmarkSimpleIcon,
+  MagnifyingGlassIcon,
+  ScribbleIcon,
+  UsersIcon,
+  type IconProps,
+} from "phosphor-react-native";
+import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 
-const TABS = [
-  { labelKey: "feed.tabs.forYou", href: "/(tabs)/feed" as Href },
-  { labelKey: "feed.tabs.friends", href: "/(tabs)/feed/friends" as Href },
-  { labelKey: "feed.tabs.saved", href: "/(tabs)/feed/saved" as Href },
-] as const;
+interface FeedTab {
+  labelKey:
+    | "feed.sidebar.explore"
+    | "feed.sidebar.friends"
+    | "feed.sidebar.saves";
+  href: Href;
+  path: string;
+  icon: ComponentType<IconProps>;
+}
+
+const TABS: FeedTab[] = [
+  {
+    labelKey: "feed.sidebar.explore",
+    href: "/(tabs)/feed",
+    path: "/feed",
+    icon: ScribbleIcon,
+  },
+  {
+    labelKey: "feed.sidebar.friends",
+    href: "/(tabs)/feed/friends",
+    path: "/feed/friends",
+    icon: UsersIcon,
+  },
+  {
+    labelKey: "feed.sidebar.saves",
+    href: "/(tabs)/feed/saved",
+    path: "/feed/saved",
+    icon: BookmarkSimpleIcon,
+  },
+];
 
 export const FeedHeader = observer(() => {
-  const app = useAppStore();
   const { t } = useTranslation("chat");
+  const { t: tCommon } = useTranslation("common");
   const { theme } = useTheme();
   const { navigate } = useAppNavigation();
-  const queryClient = useQueryClient();
   const pathname = usePathname();
-  const username = app.account?.username;
-  const [composeOpen, setComposeOpen] = useState(false);
+  const openQuickSwitcher = useQuickSwitcher();
 
-  const isActive = (suffix: string) => {
-    if (suffix === "/feed") {
-      return pathname === "/feed" || pathname === "/feed/";
-    }
-    return pathname === suffix || pathname.endsWith(suffix);
-  };
-
-  const openMyProfile = () => {
-    if (!username) return;
-    navigate(`/users/${username}` as Href);
-  };
-
-  const openProfileEditor = () => {
-    navigate("/settings/profile-editor");
-  };
+  const isActive = (path: string) =>
+    path === "/feed"
+      ? pathname === "/feed" || pathname === "/feed/"
+      : pathname === path || pathname.endsWith(path);
 
   return (
     <Box
-      style={{
-        borderBottomWidth: 1,
-        borderBottomColor: `${theme.typography.colors.muted}30`,
-        paddingVertical: 8,
-        gap: 8,
-      }}
+      style={[
+        styles.header,
+        {
+          borderBottomColor: formatColor(theme.typography.colors.muted, {
+            alpha: 19,
+            format: "hexa",
+          }),
+        },
+      ]}
     >
-      <Box
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          paddingHorizontal: 12,
-          gap: 8,
-        }}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabs}
+        contentContainerStyle={styles.tabsContent}
       >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 8 }}
-        >
-          {TABS.map((tab) => {
-            const suffix = tab.href.toString().replace("/(tabs)", "");
-            const active = isActive(suffix);
+        {TABS.map((tab) => {
+          const active = isActive(tab.path);
+          const Icon = tab.icon;
 
-            return (
-              <Pressable
-                key={tab.labelKey}
-                onPress={() => navigate(tab.href)}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: active
-                    ? theme.colors.primary
-                    : `${theme.typography.colors.muted}20`,
-                }}
-              >
-                <Typography level="body-sm" weight={active ? 700 : 500}>
-                  {t(tab.labelKey)}
-                </Typography>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {username && (
-          <Box style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>
-            <IconButton
-              padding={6}
-              accessibilityLabel={t("feed.header.createPost")}
-              onPress={() => setComposeOpen(true)}
+          return (
+            <Button
+              key={tab.labelKey}
+              size="sm"
+              variant={active ? "soft" : "plain"}
+              accessibilityState={{ selected: active }}
+              startDecorator={<Icon weight="fill" />}
+              onPress={() => navigate(tab.href)}
             >
-              <PlusIcon size={20} weight="bold" />
-            </IconButton>
-            <IconButton
-              padding={6}
-              accessibilityLabel={t("feed.header.myProfile")}
-              onPress={openMyProfile}
-            >
-              <HouseIcon size={20} weight="fill" />
-            </IconButton>
-            <IconButton
-              padding={6}
-              accessibilityLabel={t("feed.header.customizeProfile")}
-              onPress={openProfileEditor}
-            >
-              <PaletteIcon size={20} weight="fill" />
-            </IconButton>
-          </Box>
-        )}
-      </Box>
-
-      <BottomSheet
-        open={composeOpen}
-        onClose={() => setComposeOpen(false)}
-        title={t("feed.header.createPostSheetTitle")}
-        maxHeight="85%"
-        elevation={app.settings?.preferEmbossed ? 4 : 2}
+              {t(tab.labelKey)}
+            </Button>
+          );
+        })}
+      </ScrollView>
+      <IconButton
+        padding={6}
+        accessibilityLabel={tCommon("quickSwitcher.findOrStart")}
+        onPress={openQuickSwitcher}
       >
-        <PostComposer
-          onPosted={() => {
-            void queryClient.invalidateQueries({
-              queryKey: ["posts", "for-you"],
-            });
-            void queryClient.invalidateQueries({
-              queryKey: ["posts", "friends"],
-            });
-            setComposeOpen(false);
-          }}
-        />
-      </BottomSheet>
+        <MagnifyingGlassIcon size={20} weight="bold" />
+      </IconButton>
     </Box>
   );
+});
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  tabs: {
+    flex: 1,
+  },
+  tabsContent: {
+    gap: 4,
+  },
 });

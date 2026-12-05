@@ -6,7 +6,8 @@ import {
   GifViewportContext,
   notifyGifViewportChanged,
 } from "@hooks/useGifOnScreen";
-import { Box, Typography } from "@mutualzz/ui-native";
+import { extractColors } from "@mutualzz/ui-core";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Post } from "@stores/objects/Post";
 import { FEED_COLUMN_MAX_WIDTH } from "@utils/feedLayout";
 import { FlashList } from "@shopify/flash-list";
@@ -21,6 +22,7 @@ interface Props {
 
 export const PostList = observer(({ variant }: Props) => {
   const { t } = useTranslation("chat");
+  const { theme } = useTheme();
   const {
     posts,
     fetchMore,
@@ -30,6 +32,11 @@ export const PostList = observer(({ variant }: Props) => {
     isRefetching,
   } = useFeedPosts(variant);
   const [activePostId, setActivePostId] = useState<string | null>(null);
+
+  const refreshSpinnerColor =
+    extractColors(theme.colors.primary)?.[0] ?? theme.colors.primary;
+  const refreshBackgroundColor =
+    extractColors(theme.colors.surface)?.[0] ?? theme.colors.surface;
 
   const emptyLabel =
     variant === "saved" ? t("feed.empty.saved") : t("feed.empty.posts");
@@ -92,6 +99,9 @@ export const PostList = observer(({ variant }: Props) => {
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={() => refetch()}
+            tintColor={refreshSpinnerColor}
+            colors={[refreshSpinnerColor]}
+            progressBackgroundColor={refreshBackgroundColor}
           />
         }
         renderItem={({ item: post }: { item: Post }) => (

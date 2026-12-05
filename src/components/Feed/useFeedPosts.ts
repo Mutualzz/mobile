@@ -63,11 +63,9 @@ export function useFeedPosts(variant: FeedVariant) {
     [data],
   );
 
-  const posts = useMemo(
-    () =>
-      ids.map((id) => app.posts.get(id)).filter((post): post is Post => !!post),
-    [app.posts, ids],
-  );
+  const posts = ids
+    .map((id) => app.posts.get(id))
+    .filter((post): post is Post => !!post);
 
   const fetchMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) {

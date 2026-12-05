@@ -1,4 +1,5 @@
 import { Button } from "@components/Button";
+import { DateTimeField } from "@components/DateTimeField";
 import { IconButton } from "@components/IconButton";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { MessageEmbed } from "@components/Message/MessageEmbed";
@@ -10,16 +11,13 @@ import { useAppStore } from "@hooks/useStores";
 import { ExpressionType } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Post } from "@stores/objects/Post";
-import DateTimePicker, {
-  type DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
 import { useMutation } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { TrashIcon, XIcon } from "phosphor-react-native";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 
 interface Props {
   post: Post;
@@ -34,7 +32,6 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
   const [nextDate, setNextDate] = useState(
     post.scheduledFor ?? new Date(Date.now() + 60 * 60_000),
   );
-  const [showPicker, setShowPicker] = useState(false);
 
   const { mutate: publishNow, isPending: isPublishing } = useMutation({
     mutationFn: () => post.publishNow(),
@@ -48,11 +45,6 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
   const { mutate: deletePost, isPending: isDeleting } = useMutation({
     mutationFn: () => post.delete(),
   });
-
-  const onDateChange = (_event: DateTimePickerEvent, date?: Date) => {
-    if (Platform.OS === "android") setShowPicker(false);
-    if (date) setNextDate(date);
-  };
 
   return (
     <Paper
@@ -71,7 +63,14 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
           gap: 12,
         }}
       >
-        <Box style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+        <Box
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            flex: 1,
+          }}
+        >
           <UserAvatar user={post.author} size="md" />
           <Box style={{ flex: 1, minWidth: 0 }}>
             <Typography level="body-md" weight={700} truncate="single">
@@ -100,8 +99,8 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
         </IconButton>
       </Box>
 
-      {post.expressions.filter((e) => e.type === ExpressionType.Sticker).length >
-        0 && (
+      {post.expressions.filter((e) => e.type === ExpressionType.Sticker)
+        .length > 0 && (
         <Box style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {post.expressions
             .filter((e) => e.type === ExpressionType.Sticker)
@@ -149,26 +148,17 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
 
       {rescheduling && (
         <Box style={{ gap: 8 }}>
-          <Pressable
-            onPress={() => setShowPicker(true)}
-            style={{
-              padding: 10,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: `${theme.typography.colors.muted}40`,
-            }}
+          <DateTimeField
+            value={nextDate}
+            text={nextDate.toLocaleString()}
+            onChange={setNextDate}
+            min={new Date()}
+          />
+          <IconButton
+            variant="plain"
+            padding={4}
+            onPress={() => setRescheduling(false)}
           >
-            <Typography level="body-sm">{nextDate.toLocaleString()}</Typography>
-          </Pressable>
-          {showPicker && (
-            <DateTimePicker
-              value={nextDate}
-              mode="datetime"
-              minimumDate={new Date()}
-              onChange={onDateChange}
-            />
-          )}
-          <IconButton variant="plain" padding={4} onPress={() => setRescheduling(false)}>
             <XIcon size={14} />
           </IconButton>
         </Box>
@@ -190,7 +180,11 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
             {t("feed.scheduled.saveTime")}
           </Button>
         ) : (
-          <Button size="sm" variant="soft" onPress={() => setRescheduling(true)}>
+          <Button
+            size="sm"
+            variant="soft"
+            onPress={() => setRescheduling(true)}
+          >
             {t("feed.scheduled.reschedule")}
           </Button>
         )}
