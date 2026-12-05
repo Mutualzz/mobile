@@ -1,4 +1,4 @@
-import { SheetHost } from "@contexts/Sheet.context";
+import { SheetHost } from "@components/SheetHost/SheetHost";
 import { BottomSheetModalProvider } from "@expo/ui/community/bottom-sheet";
 import type { PropsWithChildren } from "react";
 
