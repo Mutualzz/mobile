@@ -40,11 +40,23 @@ import {
 import { resolveVoiceLiveActivityIcon } from "@utils/voiceLiveActivityIcon";
 import { getVoiceLiveActivityThemeColors } from "@utils/voiceLiveActivityTheme";
 import { ensureVoiceMicPermission } from "@utils/voicePermissions";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 import type { MediaStream } from "react-native-webrtc";
 import { mediaDevices } from "react-native-webrtc";
 import i18n from "../i18n";
 import { Channel } from "@stores/objects/Channel";
+import {
+  canPublishScreenShare,
+  onScreenBroadcastStopped,
+  stopScreenBroadcast,
+  waitForScreenBroadcastStart,
+} from "@utils/screenBroadcast";
+
+export type CallPlayerCorner =
+  | "topLeft"
+  | "topRight"
+  | "bottomLeft"
+  | "bottomRight";
 
 export type VoiceConnectionStatus =
   | "idle"
@@ -106,21 +118,35 @@ function deserializeMutedUsers(value: unknown) {
   );
 }
 
+const VIDEO_STATE_SYNC_DELAY_MS = 250;
+
 export class VoiceStore {
   connectionStatus: VoiceConnectionStatus = "idle";
   connectionError: string | null = null;
   currentVoiceTarget: VoiceTarget | null = null;
+  failedChannelId: Snowflake | null = null;
   currentSessionId: string | null = null;
   selfMute = false;
   selfDeaf = false;
   spaceMute = false;
   spaceDeaf = false;
   cameraEnabled = false;
+  cameraLive = false;
+  screenLive = false;
+  screenShareStarting = false;
   currentInputDeviceId: string | null = null;
   currentCameraDeviceId: string | null = null;
   inputs = observable.array<VoiceMediaDevice>([]);
   cameras = observable.array<VoiceMediaDevice>([]);
+  localCameraStream: MediaStream | null = null;
   remoteCameraStreams = observable.map<string, MediaStream>();
+  remoteScreenStreams = observable.map<string, MediaStream>();
+  availableScreenShares = observable.map<string, string>();
+  availableScreenAudioShares = observable.map<string, string>();
+  watchedScreenShares = observable.set<string>();
+  screenStreamVolumeByUser = observable.map<string, number>();
+  screenStreamMutedByUser = observable.map<string, boolean>();
+  callPlayerCorner: CallPlayerCorner = "bottomRight";
   speakingUsers = observable.map<string, boolean>();
   userVoiceVolumeByUser = observable.map<string, number>();
   userVoiceMutedByUser = observable.map<string, boolean>();
@@ -133,17 +159,21 @@ export class VoiceStore {
   noiseSuppressionPending = false;
   pushToTalkActive = false;
 
+  private micTestIsolation: { mute: boolean; deaf: boolean } | null = null;
   private pendingEndpoint: string | null = null;
   private pendingToken: string | null = null;
   private joinPrepPromise: Promise<void> | null = null;
   private readonly session: MediasoupSession;
   private readonly logger = new Logger({ tag: "VoiceStore" });
   private abortController: AbortController | null = null;
+  private screenShareAbort: AbortController | null = null;
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private joinTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private cameraProducerByUser = new Map<string, string>();
+  private watchedScreenAudioByUser = new Map<string, string>();
   private channelSwitchInProgress = false;
   private cameraSuspendedByBackground = false;
+  private cameraStartsInProgress = 0;
   private readonly appStateSubscription = AppState.addEventListener(
     "change",
     (nextState) => this.handleAppStateChange(nextState),
@@ -231,6 +261,22 @@ export class VoiceStore {
             void this.reconnectVoice();
           }
         },
+        onCameraLiveChange: (live) => {
+          runInAction(() => {
+            this.cameraLive = live;
+          });
+        },
+        onScreenLiveChange: (live) => {
+          runInAction(() => {
+            this.screenLive = live;
+          });
+          if (!live) stopScreenBroadcast();
+        },
+        onLocalCameraChange: (stream) => {
+          runInAction(() => {
+            this.localCameraStream = stream;
+          });
+        },
         onRemoteCameraStream: (userId, producerId, stream) => {
           runInAction(() => {
             if (stream) {
@@ -245,11 +291,53 @@ export class VoiceStore {
             }
           });
         },
+        onScreenShareAvailable: (userId, producerId, mediaKind) => {
+          runInAction(() => {
+            if (mediaKind === "screen-audio") {
+              this.availableScreenAudioShares.set(userId, producerId);
+            } else {
+              this.availableScreenShares.set(userId, producerId);
+            }
+          });
+          if (
+            mediaKind === "screen-audio" &&
+            this.watchedScreenShares.has(userId)
+          ) {
+            void this.consumeScreenAudio(userId, producerId);
+          }
+        },
+        onScreenShareUnavailable: (userId, producerId, mediaKind) => {
+          if (mediaKind === "screen-audio") {
+            runInAction(() => {
+              if (this.availableScreenAudioShares.get(userId) === producerId)
+                this.availableScreenAudioShares.delete(userId);
+            });
+            if (this.watchedScreenAudioByUser.get(userId) === producerId)
+              this.watchedScreenAudioByUser.delete(userId);
+            return;
+          }
+          if (this.availableScreenShares.get(userId) !== producerId) return;
+          this.releaseScreenShare(userId);
+          runInAction(() => {
+            this.availableScreenShares.delete(userId);
+            this.availableScreenAudioShares.delete(userId);
+          });
+        },
+        onRemoteScreenStream: (userId, _producerId, stream) => {
+          runInAction(() => {
+            if (stream) {
+              this.remoteScreenStreams.set(userId, stream);
+            } else {
+              this.remoteScreenStreams.delete(userId);
+            }
+          });
+        },
         onMicFailed: () => {
           runInAction(() => {
             this.selfMute = true;
           });
           void this.sendVoiceStateUpdate();
+          void this.syncVoicePresenceUi();
         },
         onSpeakingChange: (userId, speaking) => {
           this.setUserSpeaking(userId, speaking);
@@ -267,9 +355,40 @@ export class VoiceStore {
         muted: this.isUserVoiceMuted(userId),
         volume: this.getUserVoiceVolume(userId),
       }),
+      getScreenAudioMix: (userId) => ({
+        muted: this.isScreenStreamMuted(userId),
+        volume: this.getScreenStreamVolume(userId),
+      }),
     });
 
-    makeAutoObservable(this, {}, { autoBind: true });
+    makeAutoObservable(
+      this,
+      { localCameraStream: observable.ref },
+      { autoBind: true },
+    );
+
+    reaction(
+      () => this.cameraLive,
+      () => {
+        if (this.connectionStatus === "connected")
+          void this.sendVoiceStateUpdate();
+      },
+      { delay: VIDEO_STATE_SYNC_DELAY_MS },
+    );
+
+    reaction(
+      () => this.screenLive,
+      () => {
+        if (this.connectionStatus === "connected")
+          void this.sendVoiceStateUpdate();
+      },
+      { delay: VIDEO_STATE_SYNC_DELAY_MS },
+    );
+
+    onScreenBroadcastStopped(() => {
+      if (this.screenLive || this.screenShareStarting)
+        void this.stopScreenShare();
+    });
 
     void makePersistable(this, {
       name: "VoiceStore",
@@ -292,6 +411,17 @@ export class VoiceStore {
           serialize: serializeMutedUsers,
           deserialize: deserializeMutedUsers,
         },
+        {
+          key: "screenStreamVolumeByUser",
+          serialize: serializeVolumeMap,
+          deserialize: deserializeVolumeMap,
+        },
+        {
+          key: "screenStreamMutedByUser",
+          serialize: serializeMutedUsers,
+          deserialize: deserializeMutedUsers,
+        },
+        "callPlayerCorner",
       ],
       storage: AsyncStorage,
     });
@@ -395,14 +525,162 @@ export class VoiceStore {
   }
 
   getLocalCameraStream() {
-    return this.session.getLocalCameraStream();
+    return this.localCameraStream;
+  }
+
+  get isBackCamera() {
+    if (!this.currentCameraDeviceId) return false;
+    const current = this.cameras.find(
+      (camera) => camera.deviceId === this.currentCameraDeviceId,
+    );
+    return current?.facing === "environment";
+  }
+
+  get flipCameraTarget() {
+    const wantBack = !this.isBackCamera;
+    return (
+      this.cameras.find((camera) =>
+        wantBack
+          ? camera.facing === "environment"
+          : !!camera.facing && camera.facing !== "environment",
+      ) ?? null
+    );
+  }
+
+  flipCamera() {
+    const target = this.flipCameraTarget;
+    if (target) this.setCameraDeviceId(target.deviceId);
   }
 
   getCameraStreamForUser(userId: Snowflake) {
     if (userId === this.app.account?.id) {
-      return this.session.getLocalCameraStream();
+      return this.localCameraStream;
     }
     return this.remoteCameraStreams.get(userId) ?? null;
+  }
+
+  getScreenStreamForUser(userId: Snowflake) {
+    return this.remoteScreenStreams.get(userId) ?? null;
+  }
+
+  isUserScreenSharing(userId: string) {
+    return this.availableScreenShares.has(userId);
+  }
+
+  isWatchingScreenShare(userId: string) {
+    return this.watchedScreenShares.has(userId);
+  }
+
+  async watchScreenShare(userId: string) {
+    if (userId === this.app.account?.id) return;
+    if (this.watchedScreenShares.has(userId)) return;
+
+    const producerId = this.availableScreenShares.get(userId);
+    if (!producerId) throw new Error("Screen share is not available");
+
+    runInAction(() => {
+      this.watchedScreenShares.add(userId);
+    });
+
+    try {
+      await this.session.consumeScreenProducer(producerId);
+      if (this.availableScreenShares.get(userId) !== producerId)
+        throw new Error("Screen share ended");
+    } catch (error) {
+      this.session.releaseConsumer(producerId);
+      runInAction(() => {
+        this.watchedScreenShares.delete(userId);
+        this.remoteScreenStreams.delete(userId);
+      });
+      throw error;
+    }
+
+    const audioProducerId = this.availableScreenAudioShares.get(userId);
+    if (audioProducerId) await this.consumeScreenAudio(userId, audioProducerId);
+  }
+
+  stopWatchingScreenShare(userId: string) {
+    this.releaseScreenShare(userId);
+  }
+
+  private releaseScreenShare(userId: string) {
+    const producerId = this.availableScreenShares.get(userId);
+    if (producerId) this.session.releaseConsumer(producerId);
+    const audioProducerId = this.watchedScreenAudioByUser.get(userId);
+    if (audioProducerId) this.session.releaseConsumer(audioProducerId);
+    this.watchedScreenAudioByUser.delete(userId);
+    runInAction(() => {
+      this.watchedScreenShares.delete(userId);
+      this.remoteScreenStreams.delete(userId);
+    });
+  }
+
+  private async consumeScreenAudio(userId: string, producerId: string) {
+    try {
+      await this.session.consumeScreenProducer(producerId);
+      if (!this.watchedScreenShares.has(userId)) {
+        this.session.releaseConsumer(producerId);
+        return;
+      }
+      this.watchedScreenAudioByUser.set(userId, producerId);
+    } catch (error) {
+      this.logger.warn("Stream audio consume failed", error);
+    }
+  }
+
+  private clearScreenShares() {
+    this.remoteScreenStreams.clear();
+    this.availableScreenShares.clear();
+    this.availableScreenAudioShares.clear();
+    this.watchedScreenShares.clear();
+    this.watchedScreenAudioByUser.clear();
+  }
+
+  setCallPlayerCorner(corner: CallPlayerCorner) {
+    this.callPlayerCorner = corner;
+  }
+
+  getScreenStreamVolume(userId: string) {
+    return this.screenStreamVolumeByUser.get(userId) ?? 100;
+  }
+
+  setScreenStreamVolume(userId: string, volume: number) {
+    const clamped = clampUserVolume(volume);
+    runInAction(() => {
+      if (clamped === 100) {
+        this.screenStreamVolumeByUser.delete(userId);
+      } else {
+        this.screenStreamVolumeByUser.set(userId, clamped);
+      }
+    });
+    this.syncScreenAudioMix(userId);
+  }
+
+  isScreenStreamMuted(userId: string) {
+    return this.screenStreamMutedByUser.get(userId) ?? false;
+  }
+
+  setScreenStreamMuted(userId: string, muted: boolean) {
+    runInAction(() => {
+      if (muted) {
+        this.screenStreamMutedByUser.set(userId, true);
+      } else {
+        this.screenStreamMutedByUser.delete(userId);
+      }
+    });
+    this.syncScreenAudioMix(userId);
+  }
+
+  toggleScreenStreamMuted(userId: string) {
+    this.setScreenStreamMuted(userId, !this.isScreenStreamMuted(userId));
+  }
+
+  private syncScreenAudioMix(userId: string) {
+    if (!this.isRtcConnected) return;
+    this.session.applyScreenAudioForUser(userId, {
+      muted: this.isScreenStreamMuted(userId),
+      volume: this.getScreenStreamVolume(userId),
+    });
   }
 
   isUserSpeaking(userId: string) {
@@ -599,12 +877,12 @@ export class VoiceStore {
               try {
                 track.stop();
               } catch {
-    // ignore
-}
+                // ignore
+              }
             });
           } catch {
-    // ignore
-}
+            // ignore
+          }
         }
       }
 
@@ -673,6 +951,7 @@ export class VoiceStore {
       };
       this.connectionStatus = "connecting";
       this.connectionError = null;
+      this.failedChannelId = null;
       this.selfMute = selfMute;
       this.selfDeaf = selfDeaf;
     });
@@ -696,6 +975,7 @@ export class VoiceStore {
         runInAction(() => {
           this.connectionError = message;
           this.connectionStatus = "failed";
+          this.failedChannelId = target.channelId;
           this.currentVoiceTarget = null;
         });
         throw error;
@@ -728,9 +1008,21 @@ export class VoiceStore {
       };
       this.connectionStatus = "connecting";
       this.connectionError = null;
+      this.failedChannelId = null;
       this.selfMute = selfMute;
       this.selfDeaf = selfDeaf;
     });
+
+    this.joinPrepPromise = ensureVoiceMicPermission().then(
+      async (hasMicPermission) => {
+        if (!hasMicPermission) {
+          throw new Error(
+            i18n.t("voice.errors.micPermissionRequired", { ns: "chat" }),
+          );
+        }
+        await this.setupDevices(true);
+      },
+    );
 
     this.startJoinTimeout();
   }
@@ -744,9 +1036,7 @@ export class VoiceStore {
     if (target != null && target.spaceId == null) {
       const channelId = target.channelId;
       const call = this.app.calls.getCall(channelId);
-      const selfId = this.app.account?.id
-        ? String(this.app.account.id)
-        : null;
+      const selfId = this.app.account?.id ? String(this.app.account.id) : null;
       const othersInVoice = this.app.voiceStates
         .getAllByChannel(channelId)
         .filter((state) => !selfId || String(state.userId) !== selfId);
@@ -766,6 +1056,9 @@ export class VoiceStore {
   }
 
   async leave(options?: { skipCallCleanup?: boolean }) {
+    runInAction(() => {
+      this.failedChannelId = null;
+    });
     if (this.connectionStatus === "failed" && !this.currentVoiceTarget) {
       runInAction(() => {
         this.connectionStatus = "idle";
@@ -782,6 +1075,7 @@ export class VoiceStore {
     this.abortAndTeardown();
     this.stopKeepAlive();
     this.cameraSuspendedByBackground = false;
+    this.joinPrepPromise = null;
 
     const selfId = this.app.account?.id;
     const selfState = selfId ? this.app.voiceStates.get(selfId) : null;
@@ -805,6 +1099,7 @@ export class VoiceStore {
       this.spaceMute = false;
       this.spaceDeaf = false;
       this.remoteCameraStreams.clear();
+      this.clearScreenShares();
       this.speakingUsers.clear();
       this.pushToTalkActive = false;
     });
@@ -849,6 +1144,7 @@ export class VoiceStore {
     this.abortAndTeardown();
     this.stopKeepAlive();
     this.cameraSuspendedByBackground = false;
+    this.joinPrepPromise = null;
     void this.teardownVoicePresenceUi();
 
     const selfId = this.app.account?.id;
@@ -866,6 +1162,7 @@ export class VoiceStore {
       this.channelSwitchInProgress = false;
       this.cameraEnabled = false;
       this.remoteCameraStreams.clear();
+      this.clearScreenShares();
       this.speakingUsers.clear();
       this.pushToTalkActive = false;
     });
@@ -881,6 +1178,7 @@ export class VoiceStore {
     this.abortAndTeardown();
     this.stopKeepAlive();
     void this.teardownVoicePresenceUi();
+    this.joinPrepPromise = null;
     this.pendingEndpoint = null;
     this.pendingToken = null;
     this.connectionStatus = "idle";
@@ -889,6 +1187,7 @@ export class VoiceStore {
     this.currentSessionId = null;
     this.cameraEnabled = false;
     this.remoteCameraStreams.clear();
+    this.clearScreenShares();
     this.cameraProducerByUser.clear();
     this.speakingUsers.clear();
   }
@@ -924,8 +1223,8 @@ export class VoiceStore {
       try {
         this.abortAndTeardown();
       } catch {
-    // ignore
-}
+        // ignore
+      }
       this.stopKeepAlive();
       this.clearJoinTimeout();
       void this.teardownVoicePresenceUi();
@@ -1010,8 +1309,7 @@ export class VoiceStore {
 
     const existing = this.app.voiceStates.get(userId);
     const wasInMine =
-      !!existing?.channelId &&
-      String(existing.channelId) === String(myChannel);
+      !!existing?.channelId && String(existing.channelId) === String(myChannel);
     const nowInMine =
       !!nextChannelId && String(nextChannelId) === String(myChannel);
 
@@ -1074,8 +1372,8 @@ export class VoiceStore {
           this.abortAndTeardown();
           this.stopKeepAlive();
         } catch {
-    // ignore
-}
+          // ignore
+        }
         runInAction(() => {
           this.connectionStatus = "idle";
           this.connectionError = null;
@@ -1103,9 +1401,14 @@ export class VoiceStore {
       if (raw.userId !== accountId) {
         runInAction(() => {
           this.remoteCameraStreams.delete(raw.userId);
+          this.remoteScreenStreams.delete(raw.userId);
+          this.availableScreenShares.delete(raw.userId);
+          this.availableScreenAudioShares.delete(raw.userId);
+          this.watchedScreenShares.delete(raw.userId);
           this.speakingUsers.delete(raw.userId);
         });
         this.cameraProducerByUser.delete(raw.userId);
+        this.watchedScreenAudioByUser.delete(raw.userId);
       }
       return;
     }
@@ -1200,7 +1503,8 @@ export class VoiceStore {
   }
 
   setCameraDeviceId(deviceId: string) {
-    const changed = this.currentCameraDeviceId !== deviceId;
+    const previousDeviceId = this.currentCameraDeviceId;
+    const changed = previousDeviceId !== deviceId;
     runInAction(() => {
       this.currentCameraDeviceId = deviceId;
     });
@@ -1211,15 +1515,89 @@ export class VoiceStore {
       this.connectionStatus === "connected" &&
       this.abortController
     ) {
-      void this.session
-        .restartCamera(this.abortController.signal)
-        .catch((error) => {
-          this.logger.warn("restartCamera failed", error);
+      const { signal } = this.abortController;
+      void this.startLocalCamera(signal, "switch").catch((error) => {
+        this.logger.warn("switchCamera failed", error);
+        if (!signal.aborted) {
+          this.app.toasts.error(
+            i18n.t("voice.errors.cameraFailed", { ns: "chat" }),
+          );
+        }
+        if (this.localCameraStream) {
           runInAction(() => {
-            this.cameraEnabled = false;
+            this.currentCameraDeviceId = previousDeviceId;
           });
+          this.session.setCameraDeviceId(previousDeviceId);
+          return;
+        }
+        runInAction(() => {
+          this.cameraEnabled = false;
         });
+      });
     }
+  }
+
+  get canShareScreen() {
+    return canPublishScreenShare();
+  }
+
+  get isSharingScreen() {
+    return this.screenLive || this.screenShareStarting;
+  }
+
+  toggleScreenShare() {
+    if (this.isSharingScreen) {
+      void this.stopScreenShare();
+      return;
+    }
+    void this.startScreenShare();
+  }
+
+  async startScreenShare() {
+    const callController = this.abortController;
+    if (this.connectionStatus !== "connected" || !callController) return;
+    if (!this.canShareScreen) return;
+
+    const controller = new AbortController();
+    this.screenShareAbort = controller;
+    const abortWithCall = () => controller.abort();
+    callController.signal.addEventListener("abort", abortWithCall);
+    runInAction(() => {
+      this.screenShareStarting = true;
+    });
+
+    try {
+      if (Platform.OS === "ios") {
+        const started = await waitForScreenBroadcastStart(controller.signal);
+        if (!started || controller.signal.aborted) return;
+      }
+      await this.session.startScreenShare(controller.signal, () => {
+        void this.stopScreenShare();
+      });
+      if (this.session.isScreenLive) this.app.sounds.play("stream_start");
+    } catch (error) {
+      if (!controller.signal.aborted)
+        this.logger.warn("startScreenShare failed", error);
+      stopScreenBroadcast();
+    } finally {
+      callController.signal.removeEventListener("abort", abortWithCall);
+      if (this.screenShareAbort === controller) this.screenShareAbort = null;
+      runInAction(() => {
+        this.screenShareStarting = false;
+      });
+    }
+  }
+
+  async stopScreenShare() {
+    this.screenShareAbort?.abort();
+    this.screenShareAbort = null;
+    const wasLive = this.screenLive;
+    runInAction(() => {
+      this.screenShareStarting = false;
+    });
+    await this.session.stopScreenShare();
+    stopScreenBroadcast();
+    if (wasLive) this.app.sounds.play("stream_stop");
   }
 
   async toggleCamera() {
@@ -1246,7 +1624,7 @@ export class VoiceStore {
 
     if (this.connectionStatus === "connected" && this.abortController) {
       try {
-        await this.session.startCamera(this.abortController.signal);
+        await this.startLocalCamera(this.abortController.signal);
       } catch (error) {
         this.logger.warn("startCamera failed", error);
         runInAction(() => {
@@ -1295,9 +1673,10 @@ export class VoiceStore {
     });
 
     try {
-      if (this.joinPrepPromise) {
-        await this.joinPrepPromise;
-        this.joinPrepPromise = null;
+      const joinPrep = this.joinPrepPromise;
+      if (joinPrep) {
+        await joinPrep;
+        if (this.joinPrepPromise === joinPrep) this.joinPrepPromise = null;
       }
       if (signal.aborted) return;
 
@@ -1335,7 +1714,16 @@ export class VoiceStore {
 
       void (async () => {
         const hasMicPermission = await ensureVoiceMicPermission();
-        if (!hasMicPermission || signal.aborted) return;
+        if (signal.aborted) return;
+        if (!hasMicPermission) {
+          runInAction(() => {
+            this.selfMute = true;
+          });
+          this.applySessionVoiceFlags();
+          void this.sendVoiceStateUpdate();
+          void this.syncVoicePresenceUi();
+          return;
+        }
         try {
           await this.session.startMic(signal);
         } catch (error) {
@@ -1343,7 +1731,7 @@ export class VoiceStore {
         }
         if (signal.aborted || !this.cameraEnabled) return;
         try {
-          await this.session.startCamera(signal);
+          await this.startLocalCamera(signal);
         } catch (error) {
           this.logger.warn("startCamera after connect failed", error);
           runInAction(() => {
@@ -1376,10 +1764,7 @@ export class VoiceStore {
     }
   }
 
-  private failJoin(
-    message: string,
-    options: { notifyServer?: boolean } = {},
-  ) {
+  private failJoin(message: string, options: { notifyServer?: boolean } = {}) {
     this.clearJoinTimeout();
 
     const failedTarget = this.currentVoiceTarget;
@@ -1388,6 +1773,7 @@ export class VoiceStore {
     this.abortAndTeardown();
     this.stopKeepAlive();
     this.cameraSuspendedByBackground = false;
+    this.joinPrepPromise = null;
     void this.teardownVoicePresenceUi();
     this.pendingEndpoint = null;
     this.pendingToken = null;
@@ -1399,11 +1785,13 @@ export class VoiceStore {
     runInAction(() => {
       this.connectionStatus = "failed";
       this.connectionError = message;
+      this.failedChannelId = failedTarget?.channelId ?? null;
       this.currentVoiceTarget = null;
       this.currentSessionId = null;
       this.channelSwitchInProgress = false;
       this.cameraEnabled = false;
       this.remoteCameraStreams.clear();
+      this.clearScreenShares();
       this.speakingUsers.clear();
     });
     this.cameraProducerByUser.clear();
@@ -1433,7 +1821,36 @@ export class VoiceStore {
     this.failJoin(message, { notifyServer: false });
   }
 
+  beginMicTestIsolation() {
+    if (this.connectionStatus !== "connected") return;
+    if (this.micTestIsolation) return;
+    this.micTestIsolation = {
+      mute: this.selfMute,
+      deaf: this.selfDeaf,
+    };
+    this.selfMute = true;
+    this.selfDeaf = true;
+    this.session.setSelfMute(true);
+    this.session.setSelfDeaf(true);
+    if (this.app.account?.id) {
+      this.setUserSpeaking(this.app.account.id, false);
+    }
+    void this.sendVoiceStateUpdate();
+  }
+
+  endMicTestIsolation() {
+    if (!this.micTestIsolation) return;
+    const { mute, deaf } = this.micTestIsolation;
+    this.micTestIsolation = null;
+    this.selfDeaf = deaf;
+    this.selfMute = mute;
+    this.session.setSelfDeaf(deaf);
+    this.session.setSelfMute(mute);
+    void this.sendVoiceStateUpdate();
+  }
+
   private abortAndTeardown() {
+    this.endMicTestIsolation();
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
@@ -1470,16 +1887,21 @@ export class VoiceStore {
       this.connectionStatus === "connected" &&
       this.abortController
     ) {
-      void this.session.restartMic(this.abortController.signal).catch((error) => {
-        this.logger.warn("restartMic after unmute failed", error);
-      });
+      void this.session
+        .restartMic(this.abortController.signal)
+        .catch((error) => {
+          this.logger.warn("restartMic after unmute failed", error);
+        });
     }
   }
 
   private async resolveVoiceParticipantIcons(channelId: string | null) {
     const maxVisible = 3;
     if (!channelId) {
-      return { participantIconFileNames: [] as string[], participantOverflow: 0 };
+      return {
+        participantIconFileNames: [] as string[],
+        participantOverflow: 0,
+      };
     }
 
     const selfId = this.app.account?.id ? String(this.app.account.id) : null;
@@ -1635,7 +2057,7 @@ export class VoiceStore {
     if (spaceId == null) {
       return `com.mutualzz.app:///me/${channelId}`;
     }
-    return `com.mutualzz.app://spaces/channel/${channelId}`;
+    return `com.mutualzz.app://spaces/channel/${channelId}?voice=1`;
   }
 
   private async activateVoicePresenceUi() {
@@ -1690,6 +2112,8 @@ export class VoiceStore {
       channelId: this.currentVoiceTarget?.channelId ?? null,
       selfMute: this.effectiveSelfMute,
       selfDeaf: this.effectiveSelfDeaf,
+      selfVideo: this.cameraLive,
+      selfStream: this.screenLive,
       client: "mobile",
       refreshRtc: options?.refreshRtc === true,
     });
@@ -1709,6 +2133,29 @@ export class VoiceStore {
     }
   }
 
+  private async startLocalCamera(
+    signal: AbortSignal,
+    mode: "start" | "switch" = "start",
+  ) {
+    this.cameraStartsInProgress += 1;
+    try {
+      if (mode === "switch") await this.session.switchCamera(signal);
+      else await this.session.startCamera(signal);
+    } finally {
+      runInAction(() => {
+        this.cameraStartsInProgress -= 1;
+      });
+    }
+
+    if (
+      this.cameraStartsInProgress === 0 &&
+      this.cameraSuspendedByBackground &&
+      AppState.currentState !== "active"
+    ) {
+      await this.session.stopCamera();
+    }
+  }
+
   private handleAppStateChange(nextState: AppStateStatus) {
     if (nextState === "background" || nextState === "inactive") {
       this.setPushToTalkPressed(false);
@@ -1718,7 +2165,9 @@ export class VoiceStore {
         !this.cameraSuspendedByBackground
       ) {
         this.cameraSuspendedByBackground = true;
-        void this.session.stopCamera();
+        if (this.cameraStartsInProgress === 0) {
+          void this.session.stopCamera();
+        }
       }
       return;
     }
@@ -1729,18 +2178,17 @@ export class VoiceStore {
     if (
       !this.cameraEnabled ||
       this.connectionStatus !== "connected" ||
-      !this.abortController
+      !this.abortController ||
+      this.cameraStartsInProgress > 0
     ) {
       return;
     }
 
-    void this.session
-      .startCamera(this.abortController.signal)
-      .catch((error) => {
-        this.logger.warn("resumeCamera after foreground failed", error);
-        runInAction(() => {
-          this.cameraEnabled = false;
-        });
+    void this.startLocalCamera(this.abortController.signal).catch((error) => {
+      this.logger.warn("resumeCamera after foreground failed", error);
+      runInAction(() => {
+        this.cameraEnabled = false;
       });
+    });
   }
 }

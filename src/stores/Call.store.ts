@@ -92,8 +92,7 @@ export class CallStore {
   getIncomingRingingChannelId() {
     const selfId = this.app.account?.id;
     if (!selfId) return null;
-    const status =
-      this.app.presence.get(String(selfId))?.status ?? "online";
+    const status = this.app.presence.get(String(selfId))?.status ?? "online";
     if (status === "dnd") return null;
     for (const call of this.callsByChannel.values()) {
       if (call.status === "ended") continue;
@@ -108,17 +107,8 @@ export class CallStore {
   }
 
   getOutgoingRingingChannelId() {
-    const selfId = this.app.account?.id;
-    if (!selfId) return null;
     for (const call of this.callsByChannel.values()) {
-      if (call.status === "ended") continue;
-      if (
-        String(call.initiatorId) === String(selfId) &&
-        Array.isArray(call.ringing) &&
-        call.ringing.length > 0
-      ) {
-        return String(call.channelId);
-      }
+      if (this.isOutgoing(call.channelId)) return String(call.channelId);
     }
     return null;
   }
@@ -128,6 +118,7 @@ export class CallStore {
     const selfId = this.app.account?.id;
     if (!call || !selfId || !Array.isArray(call.ringing)) return false;
     return (
+      call.status === "ringing" &&
       String(call.initiatorId) === String(selfId) &&
       call.ringing.length > 0
     );
@@ -212,14 +203,14 @@ export class CallStore {
     if (!next) return;
     const wasIn =
       previous.accepted.includes(uid) || previous.ringing.includes(uid);
-    const stillIn =
-      next.accepted.includes(uid) || next.ringing.includes(uid);
+    const stillIn = next.accepted.includes(uid) || next.ringing.includes(uid);
     if (wasIn && !stillIn) {
       const joiningHere =
         String(this.app.voice.currentChannelId) === channelId &&
         this.app.voice.connectionStatus === "connecting";
       if (joiningHere) return;
-      this.app.voiceStates.remove(uid);
+      if (String(this.app.voiceStates.get(uid)?.channelId) === channelId)
+        this.app.voiceStates.remove(uid);
       this.app.voice.onRemoteCallEnded(channelId);
     }
   }
@@ -384,30 +375,25 @@ export class CallStore {
       call.accepted.some((id) => String(id) !== uid) ||
       call.ringing.some((id) => String(id) !== uid);
 
+    const callContinues =
+      isInitiator ||
+      (inAccepted && othersRemain) ||
+      !!this.app.channels.get(channelId)?.isGroupDM;
+
     void dismissCallNotification(String(channelId));
 
     this.app.sounds.play("call_decline");
 
     runInAction(() => {
-      if (!isInitiator) {
-        if (inAccepted && othersRemain) {
-          this.callsByChannel.set(String(channelId), {
-            ...call,
-            ringing: call.ringing.filter((id) => String(id) !== uid),
-            accepted: call.accepted.filter((id) => String(id) !== uid),
-          });
-          return;
-        }
+      if (!callContinues) {
         this.dismissChannel(channelId);
         this.callsByChannel.delete(String(channelId));
         return;
       }
-      const current = this.getCall(channelId);
-      if (!current) return;
       this.callsByChannel.set(String(channelId), {
-        ...current,
-        ringing: current.ringing.filter((id) => String(id) !== uid),
-        accepted: current.accepted.filter((id) => String(id) !== uid),
+        ...call,
+        ringing: call.ringing.filter((id) => String(id) !== uid),
+        accepted: call.accepted.filter((id) => String(id) !== uid),
       });
     });
 
@@ -494,7 +480,7 @@ export class CallStore {
           action: "cancel",
         },
       });
-      this.clearPendingCancel(channelId);
+      if (!call.id.startsWith("pending:")) this.clearPendingCancel(channelId);
     } catch {
       runInAction(() => {
         this.callsByChannel.set(String(channelId), snapshot);
@@ -570,9 +556,7 @@ export class CallStore {
       const othersInVoice = this.app.voiceStates
         .getAllByChannel(channelId)
         .filter((state) => String(state.userId) !== uid);
-      const otherAccepted = call.accepted.filter(
-        (id) => String(id) !== uid,
-      );
+      const otherAccepted = call.accepted.filter((id) => String(id) !== uid);
       const shouldCancel =
         othersInVoice.length === 0 && otherAccepted.length === 0;
 
@@ -658,9 +642,7 @@ export class CallStore {
 
     const remaining = this.app.voiceStates
       .getAllByChannel(channelId)
-      .filter(
-        (state) => !selfId || String(state.userId) !== String(selfId),
-      );
+      .filter((state) => !selfId || String(state.userId) !== String(selfId));
 
     if (remaining.length > 0) return;
 

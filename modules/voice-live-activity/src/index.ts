@@ -27,9 +27,15 @@ type NativeModule = {
   start(props: VoiceLiveActivityProps, deepLinkUrl: string): Promise<string>;
   update(props: VoiceLiveActivityProps): Promise<void>;
   end(): Promise<void>;
+  requestScreenBroadcastStop?(): void;
+  showScreenBroadcastPicker?(): void;
   addListener?(
     eventName: "onVoiceLiveActivityAction" | "onWidgetAction",
     listener: (event: { action: string }) => void,
+  ): EventSubscription;
+  addListener?(
+    eventName: "onScreenBroadcast",
+    listener: (event: { state: string }) => void,
   ): EventSubscription;
   appGroupPath?: string;
 };
@@ -143,9 +149,7 @@ export function reloadNativeWidgets() {
   }
 }
 
-export function addWidgetActionListener(
-  listener: (action: string) => void,
-) {
+export function addWidgetActionListener(listener: (action: string) => void) {
   if (!native || typeof native.addListener !== "function") {
     return noopSubscription;
   }
@@ -158,5 +162,50 @@ export function addWidgetActionListener(
     });
   } catch {
     return noopSubscription;
+  }
+}
+
+export type ScreenBroadcastState = "started" | "stopped";
+
+export function addScreenBroadcastListener(
+  listener: (state: ScreenBroadcastState) => void,
+) {
+  if (!native || typeof native.addListener !== "function") {
+    return noopSubscription;
+  }
+
+  try {
+    return native.addListener("onScreenBroadcast", (event) => {
+      if (event?.state === "started" || event?.state === "stopped") {
+        listener(event.state);
+      }
+    });
+  } catch {
+    return noopSubscription;
+  }
+}
+
+export function requestScreenBroadcastStop() {
+  try {
+    const request = native?.requestScreenBroadcastStop;
+    if (typeof request !== "function") return;
+    request.call(native);
+  } catch {
+    return;
+  }
+}
+
+export function isScreenBroadcastAvailable() {
+  return typeof native?.showScreenBroadcastPicker === "function";
+}
+
+export function showScreenBroadcastPicker() {
+  const show = native?.showScreenBroadcastPicker;
+  if (typeof show !== "function") return false;
+  try {
+    show.call(native);
+    return true;
+  } catch {
+    return false;
   }
 }

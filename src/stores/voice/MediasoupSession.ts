@@ -89,6 +89,13 @@ interface PendingProducer {
   mediaKind: VoiceMediaKind;
 }
 
+export type ScreenMediaKind = "screen" | "screen-audio";
+
+interface AvailableScreenProducer {
+  userId: string;
+  mediaKind: ScreenMediaKind;
+}
+
 export interface MediasoupSessionCallbacks {
   onSocketClosed: (reason?: string) => void;
   onRemoteCameraStream: (
@@ -99,6 +106,24 @@ export interface MediasoupSessionCallbacks {
   onMicFailed: () => void;
   onSpeakingChange: (userId: string, speaking: boolean) => void;
   onAudioConsumerReady: (userId: string) => void;
+  onLocalCameraChange: (stream: MediaStream | null) => void;
+  onCameraLiveChange: (live: boolean) => void;
+  onScreenLiveChange: (live: boolean) => void;
+  onScreenShareAvailable: (
+    userId: string,
+    producerId: string,
+    mediaKind: ScreenMediaKind,
+  ) => void;
+  onScreenShareUnavailable: (
+    userId: string,
+    producerId: string,
+    mediaKind: ScreenMediaKind,
+  ) => void;
+  onRemoteScreenStream: (
+    userId: string,
+    producerId: string,
+    stream: MediaStream | null,
+  ) => void;
 }
 
 export interface MediasoupSessionOptions {
@@ -108,6 +133,7 @@ export interface MediasoupSessionOptions {
   shouldReportSpeaking: (userId: string) => boolean;
   getNoiseSuppression: () => boolean;
   getUserAudioMix?: (userId: string) => UserMix;
+  getScreenAudioMix?: (userId: string) => UserMix;
 }
 
 export class MediasoupSession {
@@ -122,6 +148,8 @@ export class MediasoupSession {
   private localCameraStream: MediaStream | null = null;
   private micProducer: mediasoupClient.types.Producer | null = null;
   private cameraProducer: mediasoupClient.types.Producer | null = null;
+  private screenTrack: MediaStreamTrack | null = null;
+  private screenProducer: mediasoupClient.types.Producer | null = null;
 
   private consumersByProducerId = new Map<
     string,
@@ -133,9 +161,11 @@ export class MediasoupSession {
 
   private pendingRequests = new Map<string, PendingRpc>();
   private pendingProducerIds = new Map<string, PendingProducer>();
+  private availableScreenProducers = new Map<string, AvailableScreenProducer>();
   private setupComplete = false;
   private consumeAbortSignal: AbortSignal | null = null;
   private produceChain: Promise<unknown> = Promise.resolve();
+  private cameraChain: Promise<unknown> = Promise.resolve();
 
   private isMuted = false;
   private isDeafened = false;
@@ -149,6 +179,7 @@ export class MediasoupSession {
   private readonly getSelfUserId: () => string | undefined;
   private readonly getNoiseSuppression: () => boolean;
   private readonly getUserAudioMix?: (userId: string) => UserMix;
+  private readonly getScreenAudioMix?: (userId: string) => UserMix;
   private readonly speakingDetector: SpeakingDetector;
   private readonly statsSources = new Map<
     string,
@@ -162,6 +193,7 @@ export class MediasoupSession {
     this.getSelfUserId = options.getSelfUserId;
     this.getNoiseSuppression = options.getNoiseSuppression;
     this.getUserAudioMix = options.getUserAudioMix;
+    this.getScreenAudioMix = options.getScreenAudioMix;
     this.speakingDetector = new SpeakingDetector(
       (userId, speaking) => {
         this.callbacks.onSpeakingChange(userId, speaking);
@@ -174,6 +206,15 @@ export class MediasoupSession {
   private withProduceLock<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.produceChain.then(fn, fn);
     this.produceChain = run.then(
+      () => null,
+      () => null,
+    );
+    return run;
+  }
+
+  private withCameraLock<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.cameraChain.then(task, task);
+    this.cameraChain = run.then(
       () => null,
       () => null,
     );
@@ -243,8 +284,8 @@ export class MediasoupSession {
         if (shouldTransmit) this.micProducer.resume();
         else this.micProducer.pause();
       } catch {
-    // ignore
-}
+        // ignore
+      }
     }
   }
 
@@ -264,16 +305,58 @@ export class MediasoupSession {
     }
   }
 
+  applyScreenAudioForUser(userId: string, mix: UserMix) {
+    for (const [producerId, uid] of this.producerUserMap) {
+      if (uid !== userId) continue;
+      if (this.producerKindMap.get(producerId) !== "screen-audio") continue;
+
+      const consumer = this.consumersByProducerId.get(producerId);
+      if (!consumer) continue;
+
+      try {
+        setConsumerAudioMix(consumer, mix.volume, mix.muted || this.isDeafened);
+      } catch (error) {
+        this.logger.warn("Failed to apply stream audio mix", error);
+      }
+    }
+  }
+
+  async consumeScreenProducer(producerId: string) {
+    const available = this.availableScreenProducers.get(producerId);
+    const signal = this.consumeAbortSignal;
+    if (!available || !signal || signal.aborted) {
+      throw new Error("Screen share is not available");
+    }
+    await this.consumeProducer(
+      producerId,
+      available.userId,
+      signal,
+      available.mediaKind,
+    );
+  }
+
+  releaseConsumer(producerId: string) {
+    const consumer = this.consumersByProducerId.get(producerId);
+    if (!consumer) return;
+    this.closeServerConsumer(consumer.id);
+    this.cleanupProducer(producerId);
+  }
+
+  private resolveAudioMix(userId: string, kind: VoiceMediaKind | undefined) {
+    const fallback = { muted: false, volume: 100 };
+    if (kind === "screen-audio")
+      return this.getScreenAudioMix?.(userId) ?? fallback;
+    return this.getUserAudioMix?.(userId) ?? fallback;
+  }
+
   private applyRemoteAudioState() {
     for (const [producerId, consumer] of this.consumersByProducerId) {
-      if (this.producerKindMap.get(producerId) !== "audio") continue;
+      const kind = this.producerKindMap.get(producerId);
+      if (kind !== "audio" && kind !== "screen-audio") continue;
       const userId = this.producerUserMap.get(producerId);
       if (!userId) continue;
       try {
-        const mix = this.getUserAudioMix?.(userId) ?? {
-          muted: false,
-          volume: 100,
-        };
+        const mix = this.resolveAudioMix(userId, kind);
         setConsumerAudioMix(consumer, mix.volume, mix.muted || this.isDeafened);
       } catch (error) {
         this.logger.warn("Failed to apply remote audio state", error);
@@ -468,8 +551,8 @@ export class MediasoupSession {
         try {
           track.stop();
         } catch {
-    // ignore
-}
+          // ignore
+        }
       });
       this.micTrack = null;
       throw error;
@@ -485,27 +568,90 @@ export class MediasoupSession {
     this.applyMicState();
   }
 
-  async startCamera(signal: AbortSignal) {
-    if (!this.sendTransport) return;
+  startCamera(signal: AbortSignal) {
+    return this.withCameraLock(() => this.produceCamera(signal));
+  }
+
+  private cameraConstraints() {
+    return this.currentCameraDeviceId
+      ? {
+          deviceId: this.currentCameraDeviceId,
+          width: { ideal: 720 },
+          height: { ideal: 1280 },
+          frameRate: { ideal: 30 },
+        }
+      : {
+          facingMode: "user",
+          width: { ideal: 720 },
+          height: { ideal: 1280 },
+          frameRate: { ideal: 30 },
+        };
+  }
+
+  private setCameraProducer(producer: mediasoupClient.types.Producer | null) {
+    const wasLive = this.cameraProducer != null;
+    this.cameraProducer = producer;
+    if (wasLive !== (producer != null))
+      this.callbacks.onCameraLiveChange(producer != null);
+  }
+
+  private setCameraTrack(track: MediaStreamTrack | null) {
+    this.cameraTrack = track;
+    if (!track) this.localCameraStream = null;
+    this.callbacks.onLocalCameraChange(this.getLocalCameraStream());
+  }
+
+  async switchCamera(signal: AbortSignal) {
+    const swapped = await this.withCameraLock(() =>
+      this.swapCameraTrack(signal),
+    );
+    if (!swapped) await this.restartCamera(signal);
+  }
+
+  private async swapCameraTrack(signal: AbortSignal) {
+    const producer = this.cameraProducer;
+    if (!producer || producer.closed || !this.sendTransport) return false;
 
     const stream = await mediaDevices.getUserMedia({
       audio: false,
-      video: this.currentCameraDeviceId
-        ? {
-            deviceId: this.currentCameraDeviceId,
-            width: { ideal: 720 },
-            height: { ideal: 1280 },
-            frameRate: { ideal: 30 },
-          }
-        : {
-            facingMode: "user",
-            width: { ideal: 720 },
-            height: { ideal: 1280 },
-            frameRate: { ideal: 30 },
-          },
+      video: this.cameraConstraints(),
+    });
+    const [videoTrack] = stream.getVideoTracks();
+    if (signal.aborted || !videoTrack || this.cameraProducer !== producer) {
+      stream.getTracks().forEach((track) => track.stop());
+      if (!videoTrack && !signal.aborted) throw new Error("NO_VIDEO_TRACK");
+      return true;
+    }
+
+    try {
+      await producer.replaceTrack({
+        track: toProduceTrack(videoTrack, "video"),
+      });
+    } catch (error) {
+      this.logger.warn("replaceTrack failed, restarting camera", error);
+      videoTrack.stop();
+      return false;
+    }
+
+    const previousTrack = this.cameraTrack;
+    this.setCameraTrack(videoTrack);
+    try {
+      previousTrack?.stop();
+    } catch {
+      // ignore
+    }
+    return true;
+  }
+
+  private async produceCamera(signal: AbortSignal) {
+    if (!this.sendTransport || this.cameraProducer || signal.aborted) return;
+
+    const stream = await mediaDevices.getUserMedia({
+      audio: false,
+      video: this.cameraConstraints(),
     });
 
-    if (signal.aborted) {
+    if (signal.aborted || !this.sendTransport) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
@@ -513,9 +659,9 @@ export class MediasoupSession {
     const [videoTrack] = stream.getVideoTracks();
     if (!videoTrack) return;
 
-    this.cameraTrack = videoTrack;
+    this.setCameraTrack(videoTrack);
     try {
-      this.cameraProducer = await this.withProduceLock(() =>
+      const producer = await this.withProduceLock(() =>
         withTimeout(
           this.sendTransport!.produce({
             track: toProduceTrack(videoTrack, "video"),
@@ -533,45 +679,168 @@ export class MediasoupSession {
           signal,
         ),
       );
+      this.setCameraProducer(producer);
     } catch (error) {
       stream.getTracks().forEach((track) => {
         try {
           track.stop();
         } catch {
-    // ignore
-}
+          // ignore
+        }
       });
-      this.cameraTrack = null;
+      if (this.cameraTrack === videoTrack) {
+        this.setCameraTrack(null);
+      }
       throw error;
     }
   }
 
-  async stopCamera() {
-    const producerId = this.cameraProducer?.id ?? null;
+  get isScreenLive() {
+    return this.screenProducer != null;
+  }
+
+  private setScreenProducer(producer: mediasoupClient.types.Producer | null) {
+    const wasLive = this.screenProducer != null;
+    this.screenProducer = producer;
+    if (wasLive !== (producer != null))
+      this.callbacks.onScreenLiveChange(producer != null);
+  }
+
+  private async preferSmoothScreenShare(
+    producer: mediasoupClient.types.Producer,
+  ) {
+    const sender = producer.rtpSender as
+      | {
+          getParameters(): { degradationPreference?: string | null };
+          setParameters(parameters: object): Promise<void>;
+        }
+      | undefined;
+    if (!sender) return;
+    try {
+      const parameters = sender.getParameters();
+      parameters.degradationPreference = "maintain-framerate";
+      await sender.setParameters(parameters);
+    } catch (error) {
+      this.logger.warn("Failed to set screen share degradation", error);
+    }
+  }
+
+  async startScreenShare(signal: AbortSignal, onEnded: () => void) {
+    if (!this.sendTransport) throw new Error("NO_SEND_TRANSPORT");
+    if (this.screenProducer) return;
+
+    const stream = await mediaDevices.getDisplayMedia();
+    const [videoTrack] = stream.getVideoTracks();
+    if (signal.aborted || !this.sendTransport || !videoTrack) {
+      stream.getTracks().forEach((track) => track.stop());
+      if (!videoTrack && !signal.aborted) throw new Error("NO_VIDEO_TRACK");
+      return;
+    }
+
+    const endedTarget = videoTrack as unknown as {
+      addEventListener(type: "ended", listener: () => void): void;
+    };
+    endedTarget.addEventListener("ended", () => {
+      if (this.screenTrack === videoTrack) onEnded();
+    });
+    this.screenTrack = videoTrack;
 
     try {
-      this.cameraProducer?.close();
-    } catch {
-    // ignore
-}
-    this.cameraProducer = null;
-
-    if (this.cameraTrack) {
+      const producer = await this.withProduceLock(() =>
+        withTimeout(
+          this.sendTransport!.produce({
+            track: toProduceTrack(videoTrack, "video"),
+            appData: { mediaKind: "screen" },
+            codecOptions: {
+              videoGoogleStartBitrate: 1500,
+              videoGoogleMaxBitrate: 8000,
+            },
+          }),
+          TRANSPORT_CONNECT_TIMEOUT_MS,
+          "Voice transport connection timed out",
+          signal,
+        ),
+      );
+      if (signal.aborted || this.screenTrack !== videoTrack) {
+        try {
+          producer.close();
+        } catch {
+          // ignore
+        }
+        await this.rpc(VoiceOpcodes.VoiceCloseProducer, {
+          producerId: producer.id,
+        }).catch(() => null);
+        return;
+      }
+      this.setScreenProducer(producer);
+      void this.preferSmoothScreenShare(producer);
+    } catch (error) {
       try {
-        this.cameraTrack.stop();
+        videoTrack.stop();
       } catch {
-    // ignore
-}
-      this.cameraTrack = null;
-      this.localCameraStream = null;
+        // ignore
+      }
+      if (this.screenTrack === videoTrack) this.screenTrack = null;
+      throw error;
+    }
+  }
+
+  async stopScreenShare() {
+    const producerId = this.screenProducer?.id ?? null;
+    try {
+      this.screenProducer?.close();
+    } catch {
+      // ignore
+    }
+    this.setScreenProducer(null);
+
+    if (this.screenTrack) {
+      try {
+        this.screenTrack.stop();
+      } catch {
+        // ignore
+      }
+      this.screenTrack = null;
     }
 
     if (producerId) {
       try {
         await this.rpc(VoiceOpcodes.VoiceCloseProducer, { producerId });
       } catch {
-    // ignore
-}
+        // ignore
+      }
+    }
+  }
+
+  async stopCamera() {
+    const producerId = await this.withCameraLock(async () => {
+      const closedProducerId = this.cameraProducer?.id ?? null;
+
+      try {
+        this.cameraProducer?.close();
+      } catch {
+        // ignore
+      }
+      this.setCameraProducer(null);
+
+      if (this.cameraTrack) {
+        try {
+          this.cameraTrack.stop();
+        } catch {
+          // ignore
+        }
+        this.setCameraTrack(null);
+      }
+
+      return closedProducerId;
+    });
+
+    if (producerId) {
+      try {
+        await this.rpc(VoiceOpcodes.VoiceCloseProducer, { producerId });
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -595,24 +864,24 @@ export class MediasoupSession {
     try {
       this.micProducer?.close();
     } catch {
-    // ignore
-}
+      // ignore
+    }
     this.micProducer = null;
 
     if (producerId && this.socket) {
       try {
         await this.rpc(VoiceOpcodes.VoiceCloseProducer, { producerId });
       } catch {
-    // ignore
-}
+        // ignore
+      }
     }
 
     if (this.micTrack) {
       try {
         this.micTrack.stop();
       } catch {
-    // ignore
-}
+        // ignore
+      }
       this.micTrack = null;
     }
 
@@ -630,6 +899,7 @@ export class MediasoupSession {
     this.setupComplete = false;
     this.consumeAbortSignal = null;
     this.pendingProducerIds.clear();
+    this.availableScreenProducers.clear();
     this.isMuted = false;
     this.isDeafened = false;
     this.spaceMuted = false;
@@ -647,16 +917,17 @@ export class MediasoupSession {
     try {
       this.sendTransport?.close();
     } catch {
-    // ignore
-}
+      // ignore
+    }
     try {
       this.receiverTransport?.close();
     } catch {
-    // ignore
-}
+      // ignore
+    }
     this.sendTransport = null;
     this.receiverTransport = null;
     this.produceChain = Promise.resolve();
+    this.cameraChain = Promise.resolve();
 
     if (this.socket) {
       this.socket.onclose = null;
@@ -664,48 +935,62 @@ export class MediasoupSession {
       try {
         this.socket.close(1000, "teardown");
       } catch {
-    // ignore
-}
+        // ignore
+      }
       this.socket = null;
     }
 
     try {
       this.micProducer?.close();
     } catch {
-    // ignore
-}
+      // ignore
+    }
     this.micProducer = null;
     if (this.micTrack) {
       try {
         this.micTrack.stop();
       } catch {
-    // ignore
-}
+        // ignore
+      }
       this.micTrack = null;
     }
 
     try {
       this.cameraProducer?.close();
     } catch {
-    // ignore
-}
-    this.cameraProducer = null;
+      // ignore
+    }
+    this.setCameraProducer(null);
     if (this.cameraTrack) {
       try {
         this.cameraTrack.stop();
       } catch {
-    // ignore
-}
-      this.cameraTrack = null;
-      this.localCameraStream = null;
+        // ignore
+      }
+      this.setCameraTrack(null);
+    }
+
+    try {
+      this.screenProducer?.close();
+    } catch {
+      // ignore
+    }
+    this.setScreenProducer(null);
+    if (this.screenTrack) {
+      try {
+        this.screenTrack.stop();
+      } catch {
+        // ignore
+      }
+      this.screenTrack = null;
     }
 
     for (const [, consumer] of this.consumersByProducerId) {
       try {
         consumer.close();
       } catch {
-    // ignore
-}
+        // ignore
+      }
     }
     this.consumersByProducerId.clear();
 
@@ -714,8 +999,8 @@ export class MediasoupSession {
         try {
           track.stop();
         } catch {
-    // ignore
-}
+          // ignore
+        }
       });
     }
     this.remoteStreams.clear();
@@ -775,19 +1060,25 @@ export class MediasoupSession {
     if (signal.aborted) return;
 
     const opts = response.consumerOptions;
-    const consumer = await this.receiverTransport.consume({
-      id: opts.id,
-      producerId: opts.producerId,
-      kind: opts.kind,
-      rtpParameters: opts.rtpParameters,
-    });
+    let consumer: Awaited<ReturnType<typeof this.receiverTransport.consume>>;
+    try {
+      consumer = await this.receiverTransport.consume({
+        id: opts.id,
+        producerId: opts.producerId,
+        kind: opts.kind,
+        rtpParameters: opts.rtpParameters,
+      });
+    } catch (error) {
+      if (!signal.aborted) this.closeServerConsumer(opts.id);
+      throw error;
+    }
 
     if (signal.aborted) {
       try {
         consumer.close();
       } catch {
-    // ignore
-}
+        // ignore
+      }
       return;
     }
 
@@ -806,7 +1097,9 @@ export class MediasoupSession {
 
       this.producerKindMap.set(producerId, kind);
 
-      const stream = new MediaStream([toNativeMediaStreamTrack(consumer.track)]);
+      const stream = new MediaStream([
+        toNativeMediaStreamTrack(consumer.track),
+      ]);
       this.remoteStreams.set(producerId, stream);
 
       await this.rpc(VoiceOpcodes.VoiceResumeConsumer, {
@@ -821,13 +1114,15 @@ export class MediasoupSession {
         }
         this.registerAudioSpeaking(userId, producerId, consumer);
         this.callbacks.onAudioConsumerReady(userId);
+      } else if (kind === "screen") {
+        this.callbacks.onRemoteScreenStream(userId, producerId, stream);
       } else if (kind === "screen-audio") {
-        if (this.isDeafened) {
-          setConsumerAudioMix(consumer, 100, true);
-        }
+        const mix = this.resolveAudioMix(userId, kind);
+        setConsumerAudioMix(consumer, mix.volume, mix.muted || this.isDeafened);
       }
     } catch (error) {
       this.cleanupProducer(producerId);
+      if (!signal.aborted) this.closeServerConsumer(consumer.id);
       throw error;
     }
   }
@@ -870,8 +1165,8 @@ export class MediasoupSession {
       try {
         consumer.close();
       } catch {
-    // ignore
-}
+        // ignore
+      }
       this.consumersByProducerId.delete(producerId);
     }
 
@@ -881,8 +1176,8 @@ export class MediasoupSession {
         try {
           track.stop();
         } catch {
-    // ignore
-}
+          // ignore
+        }
       });
       this.remoteStreams.delete(producerId);
     }
@@ -900,6 +1195,21 @@ export class MediasoupSession {
     if (userId && kind === "camera") {
       this.callbacks.onRemoteCameraStream(userId, producerId, null);
     }
+
+    if (userId && kind === "screen") {
+      this.callbacks.onRemoteScreenStream(userId, producerId, null);
+    }
+  }
+
+  private dropAvailableScreenProducer(producerId: string) {
+    const available = this.availableScreenProducers.get(producerId);
+    if (!available) return;
+    this.availableScreenProducers.delete(producerId);
+    this.callbacks.onScreenShareUnavailable(
+      available.userId,
+      producerId,
+      available.mediaKind,
+    );
   }
 
   private openSocket(url: string, signal: AbortSignal): Promise<WebSocket> {
@@ -920,8 +1230,8 @@ export class MediasoupSession {
           try {
             this.callbacks.onSocketClosed(reason);
           } catch {
-    // ignore
-}
+            // ignore
+          }
         };
         resolve(ws);
       };
@@ -934,8 +1244,8 @@ export class MediasoupSession {
           try {
             ws.close(1000, "superseded");
           } catch {
-    // ignore
-}
+            // ignore
+          }
           reject(new Error("Voice disconnected"));
         },
         { once: true },
@@ -981,6 +1291,7 @@ export class MediasoupSession {
       const payload = parseProducerClosedEvent(data);
       if (!payload) return;
       this.cleanupProducer(payload.producerId);
+      this.dropAvailableScreenProducer(payload.producerId);
       return;
     }
 
@@ -994,6 +1305,10 @@ export class MediasoupSession {
           : null;
       if (!userId) return;
       this.cleanupProducersForUser(userId);
+      for (const [producerId, available] of this.availableScreenProducers) {
+        if (available.userId === userId)
+          this.dropAvailableScreenProducer(producerId);
+      }
       return;
     }
 
@@ -1017,6 +1332,11 @@ export class MediasoupSession {
               : "audio";
 
       if (resolvedKind === "screen" || resolvedKind === "screen-audio") {
+        this.availableScreenProducers.set(producerId, {
+          userId,
+          mediaKind: resolvedKind,
+        });
+        this.callbacks.onScreenShareAvailable(userId, producerId, resolvedKind);
         return;
       }
 
@@ -1033,6 +1353,12 @@ export class MediasoupSession {
 
       await this.consumeProducer(producerId, userId, signal, resolvedKind);
     }
+  }
+
+  private closeServerConsumer(consumerId: string) {
+    this.rpc(VoiceOpcodes.VoiceCloseConsumer, { consumerId }).catch((error) =>
+      this.logger.debug("Closing consumer failed", error),
+    );
   }
 
   private rpc(op: VoiceOpcode, data?: unknown, timeoutMs = 8_000) {

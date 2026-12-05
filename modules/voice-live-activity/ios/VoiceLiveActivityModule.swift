@@ -2,12 +2,17 @@ import ExpoModulesCore
 import ActivityKit
 import Foundation
 import OSLog
+import ReplayKit
+import UIKit
 import WidgetKit
 
 private let log = Logger(subsystem: "com.mutualzz.app", category: "VoiceLiveActivity")
 private let widgetSnapshotKey = "mutualzz.widget.snapshot"
 private let pendingWidgetActionKey = "mutualzz.widget.pendingAction"
 private let widgetActionDarwinName = "com.mutualzz.app.widgetAction" as CFString
+private let screenBroadcastStartedName = "com.mutualzz.app.screenBroadcastStarted" as CFString
+private let screenBroadcastStoppedName = "com.mutualzz.app.screenBroadcastStopped" as CFString
+private let screenBroadcastStopRequestName = "com.mutualzz.app.screenBroadcastStopRequest" as CFString
 private let widgetKinds = [
   "MutualzzUnread",
   "MutualzzFriends",
@@ -37,7 +42,23 @@ public class VoiceLiveActivityModule: Module {
   public func definition() -> ModuleDefinition {
     Name("VoiceLiveActivity")
 
-    Events("onVoiceLiveActivityAction", "onWidgetAction")
+    Events("onVoiceLiveActivityAction", "onWidgetAction", "onScreenBroadcast")
+
+    Function("showScreenBroadcastPicker") { () in
+      DispatchQueue.main.async {
+        self.presentScreenBroadcastPicker()
+      }
+    }
+
+    Function("requestScreenBroadcastStop") { () in
+      CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        CFNotificationName(screenBroadcastStopRequestName),
+        nil,
+        nil,
+        true
+      )
+    }
 
     Constant("appGroupPath") {
       VoiceLiveActivityAppBridge.containerPath ?? ""
@@ -92,9 +113,78 @@ public class VoiceLiveActivityModule: Module {
     OnStopObserving("onWidgetAction") {
       self.stopObservingWidgetActions()
     }
+
+    OnStartObserving("onScreenBroadcast") {
+      self.startObservingScreenBroadcast()
+    }
+
+    OnStopObserving("onScreenBroadcast") {
+      self.stopObservingScreenBroadcast()
+    }
   }
 
   private var observingWidgetActions = false
+  private var observingScreenBroadcast = false
+  private var screenBroadcastPicker: RPSystemBroadcastPickerView?
+
+  private func presentScreenBroadcastPicker() {
+    screenBroadcastPicker?.removeFromSuperview()
+
+    let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+    picker.preferredExtension =
+      Bundle.main.object(forInfoDictionaryKey: "RTCScreenSharingExtension") as? String
+    picker.showsMicrophoneButton = false
+    picker.alpha = 0.01
+    picker.isUserInteractionEnabled = false
+
+    let keyWindow = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    keyWindow?.addSubview(picker)
+    screenBroadcastPicker = picker
+
+    for case let button as UIButton in picker.subviews {
+      button.sendActions(for: .touchUpInside)
+    }
+  }
+
+  private func startObservingScreenBroadcast() {
+    if observingScreenBroadcast { return }
+    observingScreenBroadcast = true
+    let observer = UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque())
+    for name in [screenBroadcastStartedName, screenBroadcastStoppedName] {
+      CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        observer,
+        { _, observer, name, _, _ in
+          guard let observer, let name else { return }
+          let module = Unmanaged<VoiceLiveActivityModule>.fromOpaque(observer).takeUnretainedValue()
+          let started = name.rawValue as String == screenBroadcastStartedName as String
+          DispatchQueue.main.async {
+            module.sendEvent("onScreenBroadcast", ["state": started ? "started" : "stopped"])
+          }
+        },
+        name,
+        nil,
+        .deliverImmediately
+      )
+    }
+  }
+
+  private func stopObservingScreenBroadcast() {
+    if !observingScreenBroadcast { return }
+    observingScreenBroadcast = false
+    let observer = UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque())
+    for name in [screenBroadcastStartedName, screenBroadcastStoppedName] {
+      CFNotificationCenterRemoveObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        observer,
+        CFNotificationName(name),
+        nil
+      )
+    }
+  }
 
   private func startObservingActions() {
     if observing { return }

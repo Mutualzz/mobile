@@ -10,6 +10,7 @@ export interface VoiceMediaDevice {
   kind: string;
   label: string;
   groupId: string;
+  facing?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,6 +32,7 @@ export function parseMediaDeviceList(value: unknown): VoiceMediaDevice[] {
       kind: entry.kind,
       label: typeof entry.label === "string" ? entry.label : "",
       groupId: typeof entry.groupId === "string" ? entry.groupId : "",
+      ...(typeof entry.facing === "string" && { facing: entry.facing }),
     });
   }
 
