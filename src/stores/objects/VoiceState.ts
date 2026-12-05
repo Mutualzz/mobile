@@ -10,6 +10,8 @@ export class VoiceState {
   selfDeaf: boolean;
   spaceMute: boolean;
   spaceDeaf: boolean;
+  selfVideo: boolean;
+  selfStream: boolean;
   sessionId: string;
   updatedAt: number;
   joinedAt: number;
@@ -18,7 +20,7 @@ export class VoiceState {
 
   constructor(
     private readonly app: AppStore,
-    state: MzVoiceState & { disconnectedAt?: number | null }
+    state: MzVoiceState & { disconnectedAt?: number | null },
   ) {
     this.userId = state.userId;
     this.spaceId = state.spaceId ?? null;
@@ -27,6 +29,8 @@ export class VoiceState {
     this.selfDeaf = state.selfDeaf;
     this.spaceMute = state.spaceMute;
     this.spaceDeaf = state.spaceDeaf;
+    this.selfVideo = state.selfVideo ?? false;
+    this.selfStream = state.selfStream ?? false;
     this.sessionId = state.sessionId;
     this.updatedAt = state.updatedAt;
     this.joinedAt = state.joinedAt ?? state.updatedAt ?? Date.now();

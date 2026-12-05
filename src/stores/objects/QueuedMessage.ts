@@ -17,6 +17,14 @@ export enum QueuedMessageStatus {
   Failed = "failed",
 }
 
+export interface QueuedMessageAttachment {
+  uri: string;
+  type: string;
+  name: string;
+  size?: number;
+  spoiler?: boolean;
+}
+
 export interface QueuedMessageData {
   id: Snowflake;
   channelId: Snowflake;
@@ -31,6 +39,7 @@ export interface QueuedMessageData {
   repliedToId?: Snowflake | null;
   repliedTo?: Message | null;
   mentionReply?: boolean;
+  attachments?: QueuedMessageAttachment[];
 }
 
 export class QueuedMessage extends MessageBase {
@@ -39,6 +48,7 @@ export class QueuedMessage extends MessageBase {
   error?: string;
   expressions = observable.array<Expression>();
   mentionReply = true;
+  readonly attachments: QueuedMessageAttachment[];
 
   abortCallback?: () => void;
 
@@ -56,6 +66,8 @@ export class QueuedMessage extends MessageBase {
     this.error = undefined;
     this.abortCallback = undefined;
     this.mentionReply = data.mentionReply ?? true;
+    this.attachments = data.attachments ?? [];
+    this._repliedTo = data.repliedTo ?? null;
     this.expressions = observable.array<Expression>(
       data.expressions ? app.expressions.addAll(data.expressions) : [],
     );
@@ -98,16 +110,37 @@ export class QueuedMessage extends MessageBase {
     this.status = QueuedMessageStatus.Failed;
   }
 
-  async retry() {
-    const channel = this.channel;
-    if (!channel) return;
-
-    this.status = QueuedMessageStatus.Sending;
-    this.error = undefined;
-
+  buildRequestBody() {
+    const content = this.content ?? "";
     const expressionIds = this.expressions.map((expression) => expression.id);
-    const body = {
-      content: this.content ?? "",
+
+    if (this.attachments.length > 0) {
+      const formData = new FormData();
+      if (content) formData.append("content", content);
+      formData.append("nonce", String(this.id));
+      expressionIds.forEach((expressionId) =>
+        formData.append("expressionIds[]", String(expressionId)),
+      );
+      if (this.repliedToId) {
+        formData.append("repliedToId", this.repliedToId);
+        formData.append("mentionReply", String(this.mentionReply));
+      }
+      this.attachments.forEach((attachment) => {
+        formData.append("attachments", {
+          uri: attachment.uri,
+          type: attachment.type,
+          name: attachment.name,
+        } as unknown as Blob);
+        formData.append(
+          "attachmentSpoilers[]",
+          String(attachment.spoiler ?? false),
+        );
+      });
+      return formData;
+    }
+
+    return {
+      content,
       nonce: this.id,
       ...(expressionIds.length ? { expressionIds } : {}),
       ...(this.repliedToId
@@ -117,9 +150,18 @@ export class QueuedMessage extends MessageBase {
           }
         : {}),
     };
+  }
+
+  async retry() {
+    const channel = this.channel;
+    if (!channel) return;
+
+    this.status = QueuedMessageStatus.Sending;
+    this.error = undefined;
+    this.progress = 0;
 
     try {
-      await channel.sendMessage(body, this);
+      await channel.sendMessage(this.buildRequestBody(), this);
     } catch (e) {
       this.fail(formatRestError(e, i18n.t("errors.unknown", { ns: "common" })));
     }

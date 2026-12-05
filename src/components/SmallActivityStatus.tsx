@@ -1,6 +1,7 @@
 import { CustomStatusDisplay } from "@components/CustomStatus/CustomStatusDisplay";
 import { ActivityIcon } from "@components/Presence/ActivityIcon";
 import { useAppStore } from "@hooks/useStores";
+import { presenceStatusKeys } from "@mutualzz/i18n";
 import type { PresencePayload } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import {
@@ -22,10 +23,16 @@ interface Props {
   userId?: string;
   presence?: PresencePayload;
   hideCustomStatus?: boolean;
+  showStatus?: boolean;
 }
 
 export const SmallActivityStatus = observer(
-  ({ userId, presence, hideCustomStatus = false }: Props) => {
+  ({
+    userId,
+    presence,
+    hideCustomStatus = false,
+    showStatus = false,
+  }: Props) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { t } = useTranslation("common");
@@ -98,6 +105,21 @@ export const SmallActivityStatus = observer(
             </Typography>
           )}
         </Box>
+      );
+    }
+
+    if (!activity && !customActivity && showStatus) {
+      const statusKey =
+        presence.status === "online" ||
+        presence.status === "idle" ||
+        presence.status === "dnd"
+          ? presenceStatusKeys[presence.status]
+          : null;
+      if (!statusKey) return null;
+      return (
+        <Typography level="body-xs" textColor="accent" truncate="single">
+          {t(statusKey)}
+        </Typography>
       );
     }
 

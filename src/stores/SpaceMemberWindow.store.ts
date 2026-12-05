@@ -124,12 +124,10 @@ export class SpaceMemberWindowStore {
     if (presence && member.userId !== this.app.account?.id)
       this.app.presence.upsert(member.userId, presence);
 
-    const existing = this.space.members.get(member.userId);
-    if (existing) {
-      existing.update(member);
-      return { type: "member", member: existing };
-    }
+    const existing = this.space.members.peek(member.userId);
+    const spaceMember = this.space.members.add(member);
+    if (existing) spaceMember.update(member);
 
-    return { type: "member", member: this.space.members.add(member) };
+    return { type: "member", member: spaceMember };
   }
 }

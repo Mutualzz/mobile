@@ -1,4 +1,8 @@
-import type { APIUserSettings, Snowflake } from "@mutualzz/types";
+import type {
+  APIUserSettings,
+  OnboardingStep,
+  Snowflake,
+} from "@mutualzz/types";
 import { DEFAULT_CLIENT_PREFERENCES } from "@mutualzz/types";
 import {
   AccountSettingsSyncEngine,
@@ -14,7 +18,7 @@ import {
   type AccountSettingsPatch,
 } from "@mutualzz/client";
 import { comparer, makeAutoObservable, observable, reaction } from "mobx";
-import { AppState, type AppStateStatus, Alert } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import i18n from "../i18n";
 import type { AppStore } from "./App.store";
 
@@ -57,8 +61,12 @@ export class AccountSettingsStore {
   showMarkdownToolbar = DEFAULT_CLIENT_PREFERENCES.showMarkdownToolbar;
   reducedMotion = DEFAULT_CLIENT_PREFERENCES.reducedMotion;
   highContrast = DEFAULT_CLIENT_PREFERENCES.highContrast;
-  defaultMemberListVisible = DEFAULT_CLIENT_PREFERENCES.defaultMemberListVisible;
-  showRoleColorsInMessages = DEFAULT_CLIENT_PREFERENCES.showRoleColorsInMessages;
+  defaultMemberListVisible =
+    DEFAULT_CLIENT_PREFERENCES.defaultMemberListVisible;
+  showRoleColorsInMessages =
+    DEFAULT_CLIENT_PREFERENCES.showRoleColorsInMessages;
+  lastSeenChangelogId: Snowflake | null = null;
+  onboardingStep: OnboardingStep | null = null;
   updatedAt: Date;
 
   private syncEngine: AccountSettingsSyncEngine;
@@ -75,11 +83,14 @@ export class AccountSettingsStore {
       settings.spacePositions.map(String),
     );
     this.applySyncedSettings(settings);
+    this.onboardingStep = settings.onboardingStep ?? null;
     this.updatedAt = new Date(settings.updatedAt);
 
     this.syncEngine = new AccountSettingsSyncEngine(
       buildAccountSettingsPatch(this),
     );
+
+    makeAutoObservable(this, {}, { autoBind: true });
 
     this.disposeReaction = reaction(
       () => this.getSyncPayload(),
@@ -87,7 +98,7 @@ export class AccountSettingsStore {
       { equals: comparer.structural },
     );
 
-    makeAutoObservable(this, {}, { autoBind: true });
+    this.startSyncing();
 
     this.appStateSubscription = AppState.addEventListener(
       "change",
@@ -131,6 +142,7 @@ export class AccountSettingsStore {
     this.highContrast = settings.highContrast;
     this.defaultMemberListVisible = settings.defaultMemberListVisible;
     this.showRoleColorsInMessages = settings.showRoleColorsInMessages;
+    this.lastSeenChangelogId = settings.lastSeenChangelogId ?? null;
   }
 
   private scheduleSync() {
@@ -308,11 +320,37 @@ export class AccountSettingsStore {
     }
   }
 
+  markChangelogSeen(changelogId: Snowflake) {
+    if (
+      this.lastSeenChangelogId !== null &&
+      BigInt(changelogId) <= BigInt(this.lastSeenChangelogId)
+    )
+      return;
+    this.lastSeenChangelogId = changelogId;
+  }
+
+  setOnboardingStep(step: OnboardingStep | null) {
+    if (this.onboardingStep === null) return;
+    this.onboardingStep = step;
+  }
+
   update(settings: Partial<APIUserSettings>) {
     if (settings.spacePositions != undefined)
       this.spacePositions.replace(settings.spacePositions.map(String));
 
-    const { spacePositions: _spacePositions, updatedAt, ...rest } = settings;
+    if (settings.onboardingStep !== undefined)
+      this.setOnboardingStep(settings.onboardingStep);
+
+    if (settings.lastSeenChangelogId)
+      this.markChangelogSeen(settings.lastSeenChangelogId);
+
+    const {
+      spacePositions: _spacePositions,
+      onboardingStep: _onboardingStep,
+      lastSeenChangelogId: _lastSeenChangelogId,
+      updatedAt,
+      ...rest
+    } = settings;
 
     if (this.isDirty) {
       this.mergeRemoteSettings(rest);
@@ -326,6 +364,7 @@ export class AccountSettingsStore {
   }
 
   startSyncing() {
+    clearInterval(this.syncIntervalId);
     this.syncIntervalId = setInterval(
       () => {
         this.sync();
@@ -372,7 +411,8 @@ export class AccountSettingsStore {
         getPayload: () => this.getSyncPayload(),
         applyServerUpdate: (res) => this.update(res),
         applyLocalOverrides: (payload) => this.applyLocalOverrides(payload),
-        onSyncFailed: () => Alert.alert(i18n.t("settings:syncFailed")),
+        onSyncFailed: () =>
+          this.app.toasts.error(i18n.t("settings:syncFailed")),
       },
       { account: this.app.account, rest: this.app.rest },
     );

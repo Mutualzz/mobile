@@ -7,7 +7,13 @@ import {
   StarIcon,
   XIcon,
 } from "phosphor-react-native";
-import { Box, Input, Typography, useTheme } from "@mutualzz/ui-native";
+import {
+  Box,
+  CircularProgress,
+  Input,
+  Typography,
+  useTheme,
+} from "@mutualzz/ui-native";
 import {
   useScaledProfilePreviewHeight,
   useScaledSquareSize,
@@ -19,13 +25,7 @@ import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 
 interface GifPickerContentProps {
   active?: boolean;
@@ -327,9 +327,9 @@ export const GifPickerContent = observer(
         )}
 
         {!isLoading && isFetching && debouncedSearch.trim() && (
-          <ActivityIndicator
-            style={{ paddingVertical: 24 }}
-            color={theme.colors.primary}
+          <CircularProgress
+            size="sm"
+            style={{ alignSelf: "center", marginVertical: 24 }}
           />
         )}
 

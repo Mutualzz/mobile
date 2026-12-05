@@ -192,16 +192,6 @@ export function useScaledDescriptionMinHeight(base = 100) {
   return scaledLayoutSize(base, fontScale, 1.75);
 }
 
-export function useScaledSpaceCreateCardHeight() {
-  const fontScale = useFontScale();
-  return scaledLayoutSize(300, fontScale, 1.5);
-}
-
-export function useScaledSpaceJoinCardHeight() {
-  const fontScale = useFontScale();
-  return scaledLayoutSize(400, fontScale, 1.5);
-}
-
 export function useScaledWidgetPaletteItemWidth() {
   const fontScale = useFontScale();
   return scaledLayoutSize(64, fontScale, 1.5);

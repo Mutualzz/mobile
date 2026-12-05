@@ -1,4 +1,5 @@
 import { AdaptiveAppIcon } from "@components/AdaptiveAppIcon";
+import { AppFontProvider } from "@components/Theme/AppFontProvider";
 import { useAppStore } from "@hooks/useStores";
 import {
   ThemeProvider,
@@ -20,7 +21,6 @@ export const AppTheme = observer(({ children }: PropsWithChildren) => {
 
   const uiLabels = useMemo(
     () => ({
-      closeModal: t("a11y.closeModal"),
       increment: t("a11y.increment"),
       decrement: t("a11y.decrement"),
       showPassword: t("a11y.showPassword"),
@@ -28,27 +28,35 @@ export const AppTheme = observer(({ children }: PropsWithChildren) => {
       randomColor: t("a11y.randomColor"),
       randomColorHint: t("a11y.randomColorHint"),
       removeColorStop: t("a11y.removeColorStop"),
+      previousMonth: t("datePicker.previousMonth"),
+      nextMonth: t("datePicker.nextMonth"),
+      hours: t("datePicker.hours"),
+      minutes: t("datePicker.minutes"),
+      dayPeriod: t("datePicker.dayPeriod"),
     }),
     [t],
   );
 
   useEffect(() => {
+    let appliedRevision = app.themes.revision;
+
     const dispose = reaction(
       () => ({
         userTheme: app.settings?.currentTheme,
         userIcon: app.settings?.currentIcon,
         spaceThemeId: app.spaces.active?.themeId,
+        revision: app.themes.revision,
       }),
-      ({ userTheme, userIcon, spaceThemeId }) => {
+      ({ userTheme, userIcon, spaceThemeId, revision }) => {
         const themes = app.themes.all;
 
         if (userIcon !== app.themes.currentIcon)
           app.themes.setCurrentIcon(userIcon ?? null);
 
         const pick = (id?: string | null) => {
-          const pickenTheme = themes.find((t) => t.id === id);
-          if (!pickenTheme) return undefined;
-          return Theme.toEmotion(pickenTheme);
+          const pickedTheme = themes.find((theme) => theme.id === id);
+          if (!pickedTheme || pickedTheme.isRemoved) return undefined;
+          return Theme.toEmotion(pickedTheme);
         };
 
         const selectedTheme = spaceThemeId
@@ -62,7 +70,14 @@ export const AppTheme = observer(({ children }: PropsWithChildren) => {
           return;
         }
 
-        if (selectedTheme.id === themeProviderRef.current?.theme?.id) return;
+        const revisionChanged = revision !== appliedRevision;
+        appliedRevision = revision;
+
+        if (
+          !revisionChanged &&
+          selectedTheme.id === themeProviderRef.current?.theme?.id
+        )
+          return;
 
         themeProviderRef.current?.changeTheme(selectedTheme);
       },
@@ -76,7 +91,7 @@ export const AppTheme = observer(({ children }: PropsWithChildren) => {
     <ThemeProvider ref={themeProviderRef}>
       <UiLabelsProvider labels={uiLabels}>
         <AdaptiveAppIcon />
-        {children}
+        <AppFontProvider>{children}</AppFontProvider>
       </UiLabelsProvider>
     </ThemeProvider>
   );

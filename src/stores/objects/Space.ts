@@ -24,7 +24,12 @@ import { makeAutoObservable, observable, type ObservableSet } from "mobx";
 import type { Channel } from "./Channel";
 import { Invite } from "./Invite";
 import { SpaceRoleStore } from "@stores/SpaceRole.store";
-import { BitField, type SpaceFlags, spaceFlags } from "@mutualzz/bitfield";
+import {
+  BitField,
+  canSpaceUseVanity,
+  type SpaceFlags,
+  spaceFlags,
+} from "@mutualzz/bitfield";
 import { Expression } from "@stores/objects/Expression";
 import { SpaceBan } from "@stores/objects/SpaceBan";
 import {
@@ -39,6 +44,7 @@ export class Space {
   icon?: string | null = null;
   themeId?: string | null = null;
   vanityCode: string | null = null;
+  vanityChannelId: Snowflake | null = null;
   theme?: APITheme | null = null;
   createdAt: Date;
   updatedAt: Date;
@@ -83,6 +89,7 @@ export class Space {
     this.createdAt = new Date(space.createdAt);
     this.updatedAt = new Date(space.updatedAt);
     this.vanityCode = space.vanityCode ?? null;
+    this.vanityChannelId = space.vanityChannelId ?? null;
 
     this.flags = BitField.fromString(spaceFlags, space.flags.toString());
 
@@ -135,6 +142,17 @@ export class Space {
           .filter((channel) => channel.parent?.id === topLevelChannel.id)
           .sort(this.app.channels.compareChannels),
       ]);
+  }
+
+  get activeVanityCode() {
+    return canSpaceUseVanity(this.flags.toBigInt()) ? this.vanityCode : null;
+  }
+
+  get vanityLandingChannel(): Channel | undefined {
+    const landingChannel: Channel | undefined = this.vanityChannelId
+      ? this.app.channels.get(this.vanityChannelId)
+      : undefined;
+    return landingChannel ?? this.firstNavigableChannel;
   }
 
   get firstNavigableChannel() {
@@ -304,6 +322,7 @@ export class Space {
     this.createdAt = new Date(space.createdAt);
     this.updatedAt = new Date(space.updatedAt);
     this.vanityCode = space.vanityCode ?? null;
+    this.vanityChannelId = space.vanityChannelId ?? null;
 
     this.flags = BitField.fromString(spaceFlags, space.flags.toString());
 
@@ -320,11 +339,11 @@ export class Space {
   }
 
   createInvite(channelId?: string | null) {
+    const active = this.app.channels.active;
+    const activeInSpace = active?.spaceId === this.id ? active.id : null;
+
     return this.app.rest.post<APIInvite>(`/spaces/${this.id}/invites`, {
-      channelId:
-        channelId ||
-        this.app.channels.activeId ||
-        this.firstNavigableChannel?.id,
+      channelId: channelId || activeInSpace || this.firstNavigableChannel?.id,
     });
   }
 

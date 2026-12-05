@@ -3,17 +3,19 @@ import type {
   APIMessage,
   APIAttachment,
   APIMessageEmbed,
+  APIMessageMention,
   APIMessageReaction,
   APIMessageReactionEmoji,
   APIMessageReactionEvent,
   APIMessageReactionRemoveAllEvent,
   APIMessageReactionRemoveEmojiEvent,
   APIMessageReactionRemoveEvent,
+  APIUser,
   Snowflake,
 } from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
 import { isLoadedRelation } from "@utils/apiRelations";
-import { action, makeObservable, observable } from "mobx";
+import { action, computed, makeObservable, observable } from "mobx";
 import { type Expression } from "./Expression";
 import { MessageBase, messageBaseMobxAnnotations } from "./MessageBase";
 import type { QueuedMessage, QueuedMessageData } from "./QueuedMessage";
@@ -24,6 +26,7 @@ import {
   reactionEmojiToBody,
   reactionEmojisMatch,
 } from "@mutualzz/client";
+import { BitField, messageFlags, type MessageFlags } from "@mutualzz/bitfield";
 
 export type MessageLike = Message | QueuedMessage;
 export type MessageLikeData = APIMessage | QueuedMessageData;
@@ -37,9 +40,11 @@ export class Message extends MessageBase {
   attachments: APIAttachment[];
   expressions = observable.array<Expression>();
   reactions: APIMessageReaction[] = [];
+  mentions: APIMessageMention[];
 
   edited: boolean;
   pinned: boolean;
+  flags: BitField<MessageFlags>;
 
   editing = false;
 
@@ -61,28 +66,46 @@ export class Message extends MessageBase {
       this.app.expressions.addAll(data.expressions ?? []),
     );
     this.reactions = data.reactions ?? [];
+    this.mentions = data.mentions ?? [];
+    this.flags = BitField.fromString(messageFlags, String(data.flags ?? 0));
 
-        makeObservable<Message, "_author" | "_space" | "_channel" | "_repliedTo">(this, {
-            ...messageBaseMobxAnnotations,
-      updatedAt: observable,
-      nonce: observable,
-      embeds: observable.shallow,
-      codedLinks: observable.shallow,
-      attachments: observable.shallow,
-      expressions: observable,
-      reactions: observable.shallow,
-      edited: observable,
-      pinned: observable,
-      editing: observable,
-      update: action.bound,
-      setEditing: action.bound,
-      setReactions: action.bound,
-      handleReactionAdd: action.bound,
-      handleReactionRemove: action.bound,
-      handleReactionRemoveEmoji: action.bound,
-      handleReactionRemoveAll: action.bound,
-      toggleReaction: action.bound,
-    });
+    if (isLoadedRelation(data.repliedTo)) {
+      this._repliedTo =
+        this.channel?.messages.get(data.repliedTo.id) ??
+        new Message(this.app, data.repliedTo);
+    }
+
+    makeObservable<Message, "_author" | "_space" | "_channel" | "_repliedTo">(
+      this,
+      {
+        ...messageBaseMobxAnnotations,
+        updatedAt: observable,
+        nonce: observable,
+        embeds: observable.shallow,
+        codedLinks: observable.shallow,
+        attachments: observable.shallow,
+        expressions: observable,
+        reactions: observable.shallow,
+        mentions: observable.ref,
+        edited: observable,
+        pinned: observable,
+        editing: observable,
+        update: action.bound,
+        setEditing: action.bound,
+        setPinned: action.bound,
+        isMine: computed,
+        member: computed,
+        canDelete: computed,
+        canReact: computed,
+        canPin: computed,
+        setReactions: action.bound,
+        handleReactionAdd: action.bound,
+        handleReactionRemove: action.bound,
+        handleReactionRemoveEmoji: action.bound,
+        handleReactionRemoveAll: action.bound,
+        toggleReaction: action.bound,
+      },
+    );
   }
 
   update(message: APIMessage) {
@@ -111,6 +134,7 @@ export class Message extends MessageBase {
       ),
     );
     this.reactions = message.reactions ?? this.reactions;
+    this.mentions = message.mentions ?? this.mentions;
 
     this.createdAt = new Date(message.createdAt);
     this.updatedAt = message.updatedAt ? new Date(message.updatedAt) : null;
@@ -120,12 +144,79 @@ export class Message extends MessageBase {
     this.type = message.type;
     this.repliedToId = message.repliedToId ?? null;
     if (isLoadedRelation(message.repliedTo)) {
-      this._repliedTo = this.channel?.messages.add(message.repliedTo) ?? null;
+      this._repliedTo =
+        this.channel?.messages.get(message.repliedTo.id) ??
+        new Message(this.app, message.repliedTo);
     }
   }
 
   setEditing(value: boolean) {
+    if (value) {
+      this.channel?.messages.all.forEach((message: Message) => {
+        if (message.id !== this.id && message.editing)
+          message.setEditing(false);
+      });
+    }
     this.editing = value;
+  }
+
+  get member() {
+    if (!this.authorId) return undefined;
+    return this.space?.members.get(this.authorId);
+  }
+
+  get isMine() {
+    return this.authorId === this.app.account?.id;
+  }
+
+  get canDelete() {
+    return (
+      this.isMine ||
+      !!this.space?.members.me?.hasPermission("ManageMessages", this.channel)
+    );
+  }
+
+  get canReact() {
+    return (
+      !this.space ||
+      !!this.space.members.me?.hasPermission("AddReactions", this.channel)
+    );
+  }
+
+  get canPin() {
+    return (
+      !this.space ||
+      !!this.space.members.me?.hasPermission("PinMessages", this.channel)
+    );
+  }
+
+  setPinned(pinned: boolean) {
+    this.pinned = pinned;
+  }
+
+  async togglePinned() {
+    const route = `channels/${this.channelId}/messages/${this.id}/pin`;
+    const nextPinned = !this.pinned;
+
+    if (nextPinned) await this.app.rest.put(route, {});
+    else await this.app.rest.delete(route);
+
+    this.setPinned(nextPinned);
+    void this.app.queryClient.invalidateQueries({
+      queryKey: ["channel-pins", this.channelId],
+    });
+  }
+
+  fetchReactionUsers(emoji: APIMessageReactionEmoji, limit: number) {
+    const emojiQuery =
+      emoji.type === "unicode"
+        ? { type: "unicode", value: emoji.value }
+        : { type: "expression", id: emoji.expression.id };
+
+    return this.app.rest.get<APIUser[]>(
+      `/channels/${this.channelId}/messages/${this.id}/reactions`,
+      { ...emojiQuery, limit },
+    );
   }
 
   setReactions(reactions: APIMessageReaction[]) {

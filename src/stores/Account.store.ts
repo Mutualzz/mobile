@@ -1,6 +1,8 @@
 import { Logger } from "@mutualzz/logger";
 import type { Snowflake } from "@mutualzz/types";
 import {
+  type APIBadgeSettings,
+  type APIDisplayNameStyle,
   type APIPrivateUser,
   type AvatarFormat,
   CDNRoutes,
@@ -22,6 +24,8 @@ export class AccountStore {
   avatar?: string | null = null;
   globalName?: string | null = null;
   pronouns?: string | null = null;
+  badgeSettings?: APIBadgeSettings | null = null;
+  displayNameStyle?: APIDisplayNameStyle | null = null;
   email?: string | null = null;
   accentColor: string;
   flags: BitField<UserFlags>;
@@ -41,6 +45,8 @@ export class AccountStore {
     this.previousAvatars = user.previousAvatars ?? [];
     this.globalName = user.globalName ?? null;
     this.pronouns = user.pronouns ?? null;
+    this.badgeSettings = user.badgeSettings ?? null;
+    this.displayNameStyle = user.displayNameStyle ?? null;
     this.email = user.email ?? null;
     this.createdAt = new Date(user.createdAt);
 
@@ -132,6 +138,8 @@ export class AccountStore {
     this.previousAvatars = user.previousAvatars ?? [];
     this.globalName = user.globalName ?? null;
     this.email = user.email ?? null;
+    this.badgeSettings = user.badgeSettings ?? null;
+    this.displayNameStyle = user.displayNameStyle ?? null;
     this.createdAt = new Date(user.createdAt);
     this.raw = user;
   }

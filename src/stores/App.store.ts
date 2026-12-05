@@ -1,11 +1,15 @@
-import { clearRegisteredPushTokens } from "@utils/pushNotifications";
+import { unregisterDevicePushToken } from "@utils/pushNotifications";
 import { Logger } from "@mutualzz/logger";
-import type {
-  APIPrivateUser,
-  APISpacePartial,
-  APIUserSettings,
-  AppMode,
+import {
+  type APIClientVersions,
+  type APIPrivateUser,
+  type APISpacePartial,
+  type APIUserSettings,
+  type AppMode,
+  GatewayCloseCodes,
 } from "@mutualzz/types";
+import { MOBILE_APP_VERSION } from "@utils/appVersion";
+import { isNewerVersion } from "@utils/isNewerVersion";
 import { QueryClient } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { secureStorageAdapter } from "@utils/secureStorageAdapter";
@@ -24,10 +28,12 @@ import { SpaceStore } from "./Space.store";
 import { ThemeStore } from "./Theme.store";
 import { UserStore } from "./User.store";
 import { ThemeCreatorStore } from "@stores/ThemeCreator.store";
+import { ProfileEditorStore } from "@stores/ProfileEditor.store";
 import { NavigationStore } from "@stores/Navigation.store";
 import { ExpressionsStore } from "@stores/Expressions.store";
 import { ReadStateStore } from "@stores/ReadState.store";
 import { RelationshipStore } from "@stores/Relationship.store";
+import { LinkResolverStore } from "@stores/LinkResolver.store";
 import { PostStore } from "@stores/Post.store";
 import { ProfileStore } from "@stores/Profile.store";
 import { TypingStore } from "@stores/Typing.store";
@@ -49,13 +55,17 @@ import {
   ReminderStore,
   ScheduledMessageStore,
 } from "@mutualzz/client";
-import { Alert } from "react-native";
+import { DialogStore } from "@stores/Dialog.store";
+import { ToastStore } from "@stores/Toast.store";
 import { SpaceNotificationSettingsStore } from "@stores/SpaceNotificationSettings.store";
 import { startWidgetSnapshotSync } from "@stores/WidgetSnapshot.sync";
 import type { FetchedSpaceMember } from "@stores/SpaceMember.store";
 
 const MEMBER_SWEEP_INTERVAL_MS = 5 * 60_000;
 const MUTUAL_SEARCH_DEBOUNCE_MS = 250;
+
+export type ChatPanel = "channels" | "chat" | "members";
+export type ChatPanelScope = "spaces" | "@me";
 
 export class AppStore {
   isGatewayReady = false;
@@ -82,6 +92,7 @@ export class AppStore {
   queue = new MessageQueue(this);
   themes = new ThemeStore(this);
   themeCreator = new ThemeCreatorStore();
+  profileEditor = new ProfileEditorStore();
   rest = new REST();
   users = new UserStore(this);
   expressions = new ExpressionsStore(this);
@@ -89,12 +100,15 @@ export class AppStore {
   spaceNotifications = new SpaceNotificationSettingsStore(this);
   relationships = new RelationshipStore(this);
   posts = new PostStore(this);
+  linkResolver = new LinkResolverStore(this);
   profiles = new ProfileStore(this);
   typing = new TypingStore(this);
   bridgeChat = new BridgeChatStore();
+  toasts = new ToastStore();
+  dialogs = new DialogStore();
   private readonly inboxDeps: InboxStoreDeps = {
     gateway: () => this.gateway,
-    showError: (message) => Alert.alert(message),
+    showError: (message) => this.toasts.error(message),
   };
   bookmarks = new BookmarkStore(this.inboxDeps);
   reminders = new ReminderStore(this.inboxDeps);
@@ -108,13 +122,18 @@ export class AppStore {
   queryClient: QueryClient;
   memberListVisible = true;
   dontShowLinkWarning = false;
-  spacesDrawerOpen = true;
-  dmDrawerOpen = true;
+  confirmDeletes = true;
+  chatPanels: Record<ChatPanelScope, ChatPanel> = {
+    spaces: "channels",
+    "@me": "channels",
+  };
+  railReordering = false;
   replyingTo: Message | null = null;
   replyMention = true;
   jumpToMessage: { channelId: string; messageId: string } | null = null;
   highlightedMessageId: string | null = null;
-  onboardingCompleted = false;
+  onboardingSpaceId: string | null = null;
+  updateRequired = false;
 
   private readonly logger = new Logger({
     tag: "AppStore",
@@ -135,7 +154,7 @@ export class AppStore {
       name: "AppStore-Transient",
       properties: ["joiningSpace", "joiningInviteCode"],
       storage: AsyncStorage,
-      expireIn: 60 * 1000, // 1 minutes in milliseconds
+      expireIn: 15 * 60 * 1000,
       removeOnExpiration: true,
     });
 
@@ -144,7 +163,8 @@ export class AppStore {
       properties: [
         "memberListVisible",
         "dontShowLinkWarning",
-        "onboardingCompleted",
+        "confirmDeletes",
+        "onboardingSpaceId",
       ],
       storage: AsyncStorage,
     });
@@ -172,15 +192,11 @@ export class AppStore {
   }
 
   get needsOnboarding() {
-    if (!this.isGatewayReady || !this.account) return false;
-    if (this.onboardingCompleted) return false;
-    if (this.spaces.all.length > 0) return false;
-    if (this.relationships.friends.length > 0) return false;
-    return true;
+    return (this.settings?.onboardingStep ?? null) !== null;
   }
 
-  completeOnboarding() {
-    this.onboardingCompleted = true;
+  setOnboardingSpace(spaceId: string | null) {
+    this.onboardingSpaceId = spaceId;
   }
 
   searchMutualMembers(query: string) {
@@ -239,6 +255,10 @@ export class AppStore {
     ).filter((user) => !this.relationships.isBlocked(user.id));
   }
 
+  setConfirmDeletes(value: boolean) {
+    this.confirmDeletes = value;
+  }
+
   setDontShowLinkWarning(val: boolean) {
     this.dontShowLinkWarning = val;
   }
@@ -268,12 +288,30 @@ export class AppStore {
     this.hideSwitcher = val;
   }
 
-  setSpacesDrawerOpen(val: boolean) {
-    this.spacesDrawerOpen = val;
+  get spacesDrawerOpen() {
+    return this.chatPanels.spaces === "channels";
   }
 
-  setDMDrawerOpen(val: boolean) {
-    this.dmDrawerOpen = val;
+  get dmDrawerOpen() {
+    return this.chatPanels["@me"] === "channels";
+  }
+
+  setChatPanel(scope: ChatPanelScope, panel: ChatPanel) {
+    if (panel !== "channels") this.railReordering = false;
+    if (this.chatPanels[scope] === panel) return;
+    this.chatPanels[scope] = panel;
+  }
+
+  setRailReordering(reordering: boolean) {
+    this.railReordering = reordering;
+  }
+
+  setSpacesDrawerOpen(open: boolean) {
+    this.setChatPanel("spaces", open ? "channels" : "chat");
+  }
+
+  setDMDrawerOpen(open: boolean) {
+    this.setChatPanel("@me", open ? "channels" : "chat");
   }
 
   setReplyingTo(message: Message | null) {
@@ -317,6 +355,37 @@ export class AppStore {
     }
   }
 
+  async checkClientVersion() {
+    try {
+      const { mobile } =
+        await this.rest.get<APIClientVersions>("/client-versions");
+      const updateRequired =
+        mobile.minimum !== null &&
+        isNewerVersion(mobile.minimum, MOBILE_APP_VERSION);
+
+      if (!updateRequired) {
+        if (this.updateRequired) {
+          runInAction(() => {
+            this.updateRequired = false;
+          });
+          void this.gateway.connect();
+        }
+        return;
+      }
+
+      runInAction(() => {
+        this.updateRequired = true;
+      });
+
+      await this.gateway.disconnect(
+        GatewayCloseCodes.NotAuthenticated,
+        "update required",
+      );
+    } catch (error) {
+      this.logger.debug("Failed to check the minimum version", error);
+    }
+  }
+
   setGatewayReady(ready: boolean) {
     this.isGatewayReady = ready;
     if (ready && this.token) this.hasBootstrapped = true;
@@ -354,16 +423,15 @@ export class AppStore {
   }
 
   async logout() {
+    this.dialogs.dismissAll();
     this.stopMemberSweep();
+    await unregisterDevicePushToken(this.rest).catch(() => undefined);
+
     try {
       await this.rest.post("auth/logout");
     } catch {
       // ignore
     }
-
-    void clearRegisteredPushTokens(this.rest).catch(() => {
-      return;
-    });
 
     try {
       await this.voice.leave();
@@ -378,6 +446,7 @@ export class AppStore {
     this.isGatewayReady = true;
     this.hasBootstrapped = false;
     this.account = null;
+    this.onboardingSpaceId = null;
     if (this.settings) this.settings.dispose();
     this.settings = null;
 
@@ -402,6 +471,7 @@ export class AppStore {
     this.navigation.clear();
     this.profiles.clear();
     this.posts.clear();
+    this.linkResolver.clear();
     this.bookmarks.clear();
     this.reminders.clear();
     this.scheduledMessages.clear();
@@ -412,8 +482,8 @@ export class AppStore {
     this.jumpToMessage = null;
     this.highlightedMessageId = null;
     this.mode = null;
-    this.spacesDrawerOpen = true;
-    this.dmDrawerOpen = true;
+    this.chatPanels = { spaces: "channels", "@me": "channels" };
+    this.railReordering = false;
     void this.queryClient.cancelQueries();
     this.queryClient.clear();
     secureStorageAdapter.clear();

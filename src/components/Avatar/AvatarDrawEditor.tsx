@@ -2,7 +2,6 @@ import {
   drawCanvasPngDataUri,
   exportDrawCanvasToBase64,
 } from "@components/Avatar/drawCanvasExport";
-import { IconButton } from "@components/IconButton";
 import {
   ProfileDrawCanvas,
   renderStrokesToSvg,
@@ -11,47 +10,32 @@ import {
 import { AVATAR_DRAW_CANVAS_SIZE } from "@components/Profile/widgets/editor/drawCanvas.constants";
 import { useAppStore } from "@hooks/useStores";
 import type { APIPrivateUser } from "@mutualzz/types";
-import { Box, Sheet, Typography, useTheme } from "@mutualzz/ui-native";
-import { FULL_SHEET_PROPS } from "@utils/sheet";
-import { ArrowLeftIcon } from "phosphor-react-native";
+import { Box, Typography } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Props {
-  visible: boolean;
   onClose: () => void;
-  onUploaded?: () => void;
+  onUploaded: () => void;
   initialDraftId?: string | null;
 }
 
 export const AvatarDrawEditor = observer(
-  ({ visible, onClose, onUploaded, initialDraftId = null }: Props) => {
+  ({ onClose, onUploaded, initialDraftId = null }: Props) => {
     const app = useAppStore();
-    const { theme } = useTheme();
     const insets = useSafeAreaInsets();
     const { t } = useTranslation("settings");
     const account = app.account;
 
-    const [canvasKey, setCanvasKey] = useState(0);
-    const [initialState, setInitialState] = useState<DrawCanvasState | null>(
-      null,
+    const [initialState] = useState<DrawCanvasState | null>(() =>
+      initialDraftId
+        ? (app.drafts.getAvatarDraft(initialDraftId)?.state ?? null)
+        : null,
     );
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    useEffect(() => {
-      if (!visible) return;
-
-      if (initialDraftId) {
-        const draft = app.drafts.getAvatarDraft(initialDraftId);
-        setInitialState(draft?.state ?? null);
-      } else {
-        setInitialState(null);
-      }
-      setCanvasKey((value) => value + 1);
-    }, [visible, initialDraftId, app.drafts]);
 
     if (!account) return null;
 
@@ -84,91 +68,50 @@ export const AvatarDrawEditor = observer(
           formData,
         );
         account.update(updated);
-        onUploaded?.();
-        handleClose();
-      } catch (e) {
-        setError(getErrorMessage(e, t("profile.failedUploadAvatar")));
+        onUploaded();
+      } catch (uploadError) {
+        setError(getErrorMessage(uploadError, t("profile.failedUploadAvatar")));
       } finally {
         setSaving(false);
       }
     };
 
-    const handleClose = () => {
-      setError(null);
-      setInitialState(null);
-      setCanvasKey((value) => value + 1);
-      onClose();
-    };
-
     return (
-      <Sheet open={visible} onClose={handleClose} {...FULL_SHEET_PROPS}>
-        <Box
-          style={{
-            flex: 1,
-            minHeight: 0,
-            width: "100%",
-            backgroundColor: theme.colors.background,
-            paddingBottom: Math.max(12, insets.bottom),
+      <Box
+        style={{
+          flex: 1,
+          minHeight: 0,
+          paddingHorizontal: 16,
+          paddingTop: 8,
+          paddingBottom: insets.bottom + 16,
+        }}
+      >
+        <ProfileDrawCanvas
+          initial={initialState}
+          canvasSize={AVATAR_DRAW_CANVAS_SIZE}
+          maskShape="circle"
+          defaultBackgroundColor="#ffffff"
+          saveLabel={
+            saving
+              ? t("expressions.uploading")
+              : t("profile.avatar.draw.saveAvatar")
+          }
+          disableActions={saving}
+          onCancel={onClose}
+          onSave={(state) => {
+            void uploadDrawnAvatar(state);
           }}
-        >
-          <Box
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              paddingHorizontal: 16,
-              paddingVertical: 10,
-            }}
-          >
-            <IconButton
-              padding={6}
-              onPress={handleClose}
-              accessibilityLabel={t("profile.avatar.draw.back")}
-              disabled={saving}
-            >
-              <ArrowLeftIcon size={20} />
-            </IconButton>
-            <Typography level="title-md" weight="bold">
-              {t("profile.avatar.draw.drawAvatarTitle")}
-            </Typography>
-          </Box>
+          onSaveDraft={(state) => {
+            app.drafts.saveAvatarDraft(renderStrokesToSvg(state), state);
+          }}
+        />
 
-          <Box
-            style={{
-              flex: 1,
-              paddingHorizontal: 16,
-              paddingBottom: insets.bottom + 16,
-            }}
-          >
-            <ProfileDrawCanvas
-              key={canvasKey}
-              initial={initialState}
-              canvasSize={AVATAR_DRAW_CANVAS_SIZE}
-              maskShape="circle"
-              defaultBackgroundColor="#ffffff"
-              saveLabel={
-                saving
-                  ? t("expressions.uploading")
-                  : t("profile.avatar.draw.saveAvatar")
-              }
-              disableActions={saving}
-              onCancel={handleClose}
-              onSave={(state) => {
-                void uploadDrawnAvatar(state);
-              }}
-              onSaveDraft={(state) => {
-                app.drafts.saveAvatarDraft(renderStrokesToSvg(state), state);
-              }}
-            />
-
-            {error && (
-              <Typography level="body-sm" color="danger" variant="plain">
-                {error}
-              </Typography>
-            )}
-          </Box>
-        </Box>
-      </Sheet>
+        {error && (
+          <Typography level="body-sm" color="danger" variant="plain">
+            {error}
+          </Typography>
+        )}
+      </Box>
     );
   },
 );

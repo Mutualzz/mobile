@@ -75,12 +75,37 @@ export class ChannelStore {
     });
   }
 
+  async reopenDM(channelId: Snowflake) {
+    const data = await this.app.rest.post<APIChannel>(
+      `/channels/@me/${channelId}/open`,
+    );
+    return this.add(data);
+  }
+
   closeDM(channelId: Snowflake) {
     this.remove(channelId);
 
     if (this.activeId === channelId) this.setActive();
 
     return this.app.rest.delete(`/channels/@me/${channelId}`);
+  }
+
+  getNavigableSpaceChannels(spaceId: Snowflake): Channel[] {
+    const space = this.app.spaces.get(spaceId);
+    const me = space?.members.me;
+    if (!space || !me) return [];
+
+    return space.channels.filter(
+      (channel) => channel.isTextChannel && me.canViewChannel(channel),
+    );
+  }
+
+  get dmMentionCount() {
+    return this.dms.reduce(
+      (total, channel) =>
+        total + (this.app.readStates.get(channel.id)?.mentionCount ?? 0),
+      0,
+    );
   }
 
   get dms() {
@@ -136,10 +161,17 @@ export class ChannelStore {
       return this.getMostRecentChannelForSpace("@me") ?? this.dms[0];
     }
 
-    return (
-      this.getMostRecentChannelForSpace(spaceId) ??
-      this.getFirstNavigableChannel(spaceId, [ChannelType.Text])
-    );
+    const mostRecent = this.getMostRecentChannelForSpace(spaceId);
+    const me = this.app.spaces.get(spaceId)?.members.me;
+    if (
+      mostRecent &&
+      !mostRecent.isVoiceChannel &&
+      (!me || me.canViewChannel(mostRecent))
+    ) {
+      return mostRecent;
+    }
+
+    return this.getFirstNavigableChannel(spaceId, [ChannelType.Text]);
   }
 
   setPreferredActive() {
@@ -178,6 +210,33 @@ export class ChannelStore {
 
   addAll(channels: APIChannel[]): Channel[] {
     return channels.map((channel) => this.add(channel));
+  }
+
+  upsert(channel: APIChannel): Channel {
+    const existing = this.channels.get(channel.id);
+    if (!existing) return this.add(channel);
+
+    existing.update(omitBooleanRelations(channel, ["space", "parent"]));
+    return existing;
+  }
+
+  upsertAll(channels: APIChannel[]): Channel[] {
+    return channels.map((channel) => this.upsert(channel));
+  }
+
+  syncPrivateChannelsFromReady(readyChannels: APIChannel[]): Channel[] {
+    const readyChannelIds = new Set(readyChannels.map((channel) => channel.id));
+
+    for (const channel of this.all) {
+      if (!channel.isDM && !channel.isGroupDM) continue;
+      if (!readyChannelIds.has(channel.id)) this.channels.delete(channel.id);
+    }
+
+    return this.upsertAll(readyChannels);
+  }
+
+  resetAllMessages() {
+    for (const channel of this.channels.values()) channel.resetMessages();
   }
 
   update(channel: APIChannel) {
@@ -288,10 +347,9 @@ export class ChannelStore {
   }
 
   async addGroupDMRecipient(channelId: Snowflake, recipientId: Snowflake) {
-    await this.app.rest.put(
-      `/channels/@me/group/${channelId}/recipients`,
-      { recipientId },
-    );
+    await this.app.rest.put(`/channels/@me/group/${channelId}/recipients`, {
+      recipientId,
+    });
 
     const fresh = await this.app.rest.get<APIChannel>(`/channels/${channelId}`);
     const existing = this.get(channelId);
@@ -453,7 +511,7 @@ export class ChannelStore {
       position: channel.position,
     }));
 
-    this.app.rest.patch(`/channels/bulk`, {
+    return this.app.rest.patch(`/channels/bulk`, {
       spaceId,
       channels: payload,
     });

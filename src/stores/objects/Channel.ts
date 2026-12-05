@@ -49,7 +49,6 @@ export class Channel {
   private readonly logger = new Logger({
     tag: "Channel",
   });
-  private hasFetchedInitialMessages = false;
 
   constructor(
     private readonly app: AppStore,
@@ -119,6 +118,7 @@ export class Channel {
   }
 
   _lastMessage: Message | null = null;
+  lastMentionMessage: Message | null = null;
 
   get lastMessage() {
     if (this._lastMessage) return this._lastMessage;
@@ -235,6 +235,17 @@ export class Channel {
     return this.type === ChannelType.DM ? this.dmRecipients[0] : undefined;
   }
 
+  get searchableName(): string | null {
+    if (this.type === ChannelType.DM)
+      return this.dmRecipient?.displayName ?? null;
+    if (this.name) return this.name;
+
+    const names = this.dmRecipientsList
+      .map((user) => user.displayName)
+      .filter(Boolean);
+    return names.length ? names.join(", ") : null;
+  }
+
   get canRedirect() {
     return !this.isCategory;
   }
@@ -257,8 +268,10 @@ export class Channel {
   }
 
   addRecipient(user: User) {
-    if (!this._recipients.some((r) => r.id === user.id))
+    if (!this._recipients.some((recipient) => recipient.id === user.id))
       this._recipients.push(user);
+    if (this.recipientIds?.length && !this.recipientIds.includes(user.id))
+      this.recipientIds = [...this.recipientIds, user.id];
   }
 
   removeRecipient(userId: Snowflake) {
@@ -308,6 +321,8 @@ export class Channel {
     if (channel.recipients)
       this._recipients.replace(this.app.users.addAll(channel.recipients));
 
+    if (channel.ownerId !== undefined) this.ownerId = channel.ownerId;
+
     this.overwrites = observable.array(
       (channel.overwrites || []).map(
         (ow) => new ChannelPermissionOverwrite(this.app, ow),
@@ -348,6 +363,17 @@ export class Channel {
     this.space?.members.me?.invalidateChannelPermCache?.();
   }
 
+  resetMessages() {
+    this.messages.clear();
+    if (this._lastMessage && this._lastMessage.id !== this.lastMessageId) {
+      this._lastMessage = null;
+    }
+  }
+
+  setLastMentionMessage(message: Message) {
+    this.lastMentionMessage = message;
+  }
+
   updateLastMessage(message: Message) {
     if (
       this._lastMessage &&
@@ -358,48 +384,6 @@ export class Channel {
 
     this._lastMessage = message;
     this.lastMessageId = message.id;
-  }
-
-  getMessages(
-    isInitial: boolean,
-    limit?: number,
-    before?: string,
-    after?: string,
-    around?: string,
-  ): Promise<number> {
-    return new Promise((resolve, reject) => {
-      if (isInitial && this.hasFetchedInitialMessages) {
-        resolve(Math.min(this.messages.count, limit ?? 50));
-        return;
-      }
-
-      let opts: Record<string, any> = {
-        limit: limit || 50,
-      };
-
-      if (before) opts = { ...opts, before };
-
-      if (after) opts = { ...opts, after };
-
-      if (around) opts = { ...opts, around };
-
-      if (isInitial)
-        this.logger.info(`Fetching initial messages for ${this.id}`);
-      else
-        this.logger.info(`Fetching messages for ${this.id} before ${before}`);
-
-      this.app.rest
-        .get<APIMessage[]>(`/channels/${this.id}/messages`, opts)
-        .then((res) => {
-          this.messages.addAll(res.filter((x) => !this.messages.has(x.id)));
-          this.hasFetchedInitialMessages = true;
-          resolve(res.length);
-        })
-        .catch((err) => {
-          this.logger.error(err);
-          reject(err);
-        });
-    });
   }
 
   async sendMessage(

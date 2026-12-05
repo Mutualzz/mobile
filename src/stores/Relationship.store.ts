@@ -4,175 +4,196 @@ import { Relationship } from "@stores/objects/Relationship";
 import type { APIInvite, APIRelationship, Snowflake } from "@mutualzz/types";
 
 function relationshipKey(userId: Snowflake, otherUserId: Snowflake) {
-    return BigInt(userId) < BigInt(otherUserId)
-        ? `${userId}:${otherUserId}`
-        : `${otherUserId}:${userId}`;
+  return BigInt(userId) < BigInt(otherUserId)
+    ? `${userId}:${otherUserId}`
+    : `${otherUserId}:${userId}`;
 }
 
 export class RelationshipStore {
-    private readonly relationships = observable.map<string, Relationship>();
+  private readonly relationships = observable.map<string, Relationship>();
 
-    constructor(private readonly app: AppStore) {
-        makeAutoObservable(this, {}, { autoBind: true });
+  constructor(private readonly app: AppStore) {
+    makeAutoObservable(this, {}, { autoBind: true });
+  }
+
+  get all() {
+    return Array.from(this.relationships.values());
+  }
+
+  get count() {
+    return this.relationships.size;
+  }
+
+  clear() {
+    this.relationships.clear();
+  }
+
+  add(data: APIRelationship): Relationship {
+    const key = relationshipKey(data.userId, data.otherUserId);
+    const exists = this.relationships.get(key);
+    if (exists) return exists;
+
+    const relationship = new Relationship(this.app, data);
+    this.relationships.set(key, relationship);
+    return relationship;
+  }
+
+  addAll(data: APIRelationship[]): Relationship[] {
+    return data.map((relationship) => this.add(relationship));
+  }
+
+  syncFromReady(readyRelationships: APIRelationship[]): Relationship[] {
+    const readyKeys = new Set(
+      readyRelationships.map((relationship) =>
+        relationshipKey(relationship.userId, relationship.otherUserId),
+      ),
+    );
+
+    for (const key of Array.from(this.relationships.keys())) {
+      if (!readyKeys.has(key)) this.relationships.delete(key);
     }
 
-    get all() {
-        return Array.from(this.relationships.values());
-    }
+    return readyRelationships.map((relationship) => this.update(relationship));
+  }
 
-    get count() {
-        return this.relationships.size;
-    }
+  update(data: APIRelationship) {
+    const key = relationshipKey(data.userId, data.otherUserId);
+    const existing = this.relationships.get(key);
+    if (existing) return existing.update(data);
 
-    clear() {
-        this.relationships.clear();
-    }
+    return this.add(data);
+  }
 
-    add(data: APIRelationship): Relationship {
-        const key = relationshipKey(data.userId, data.otherUserId);
-        const exists = this.relationships.get(key);
-        if (exists) return exists;
+  remove(userId: Snowflake, otherUserId: Snowflake) {
+    this.relationships.delete(relationshipKey(userId, otherUserId));
+  }
 
-        const relationship = new Relationship(this.app, data);
-        this.relationships.set(key, relationship);
-        return relationship;
-    }
+  get(userId: Snowflake, otherUserId: Snowflake) {
+    return this.relationships.get(relationshipKey(userId, otherUserId));
+  }
 
-    addAll(data: APIRelationship[]): Relationship[] {
-        return data.map((relationship) => this.add(relationship));
-    }
+  getForMe(userId: Snowflake) {
+    const me = this.app.account?.id;
+    if (!me) return undefined;
 
-    update(data: APIRelationship) {
-        const key = relationshipKey(data.userId, data.otherUserId);
-        const existing = this.relationships.get(key);
-        if (existing) return existing.update(data);
+    return this.get(me, userId) || this.get(userId, me);
+  }
 
-        return this.add(data);
-    }
+  getFriendByUserId(userId: Snowflake) {
+    const rel = this.getForMe(userId);
+    return rel?.isFriend ? rel : undefined;
+  }
 
-    remove(userId: Snowflake, otherUserId: Snowflake) {
-        this.relationships.delete(relationshipKey(userId, otherUserId));
-    }
+  getIncoming() {
+    return this.all.filter((r) => r.isIncomingRequest);
+  }
 
-    get(userId: Snowflake, otherUserId: Snowflake) {
-        return this.relationships.get(relationshipKey(userId, otherUserId));
-    }
+  getOutgoing() {
+    return this.all.filter((r) => r.isOutgoingRequest);
+  }
 
-    getForMe(userId: Snowflake) {
-        const me = this.app.account?.id;
-        if (!me) return undefined;
+  get allNonBlocked() {
+    return this.all.filter((relationship) => !relationship.isBlocked);
+  }
 
-        return this.get(me, userId) || this.get(userId, me);
-    }
+  get friends() {
+    return this.all.filter((r) => r.isFriend);
+  }
 
-    getFriendByUserId(userId: Snowflake) {
-        const rel = this.getForMe(userId);
-        return rel?.isFriend ? rel : undefined;
-    }
+  get online() {
+    return this.all
+      .filter((r) => r.isFriend)
+      .filter((r) => {
+        const friendId = r.otherUserIdForMe;
+        if (!friendId) return false;
+        const status = this.app.presence.get(friendId)?.status ?? "offline";
+        return status !== "offline" && status !== "invisible";
+      });
+  }
 
-    getIncoming() {
-        return this.all.filter((r) => r.isIncomingRequest);
-    }
+  get pending() {
+    return [...this.getIncoming(), ...this.getOutgoing()];
+  }
 
-    getOutgoing() {
-        return this.all.filter((r) => r.isOutgoingRequest);
-    }
+  get blocked() {
+    return this.all.filter((r) => r.isBlocked);
+  }
 
-    get friends() {
-        return this.all.filter((r) => r.isFriend);
-    }
+  getBlocked() {
+    return this.all.filter((r) => r.isBlocked);
+  }
 
-    get online() {
-        return this.all
-            .filter((r) => r.isFriend)
-            .filter((r) => {
-                const friendId = r.otherUserIdForMe;
-                if (!friendId) return false;
-                const status =
-                    this.app.presence.get(friendId)?.status ?? "offline";
-                return status !== "offline" && status !== "invisible";
-            });
-    }
+  isFriend(userId: Snowflake) {
+    return this.getFriendByUserId(userId) != null;
+  }
 
-    get pending() {
-        return [...this.getIncoming(), ...this.getOutgoing()];
-    }
+  isBlocked(userId: Snowflake) {
+    return this.getForMe(userId)?.isBlocked ?? false;
+  }
 
-    get blocked() {
-        return this.all.filter((r) => r.isBlocked);
-    }
+  async openDMWith(userId: Snowflake) {
+    return this.app.channels.openDM(userId);
+  }
 
-    getBlocked() {
-        return this.all.filter((r) => r.isBlocked);
-    }
+  async resolveAll(force = false) {
+    if (!force && this.count > 0) return this.all;
+    const data =
+      await this.app.rest.get<APIRelationship[]>(`/@me/relationships`);
+    if (!data) return [];
+    return this.addAll(data);
+  }
 
-    isFriend(userId: Snowflake) {
-        return this.getFriendByUserId(userId) != null;
-    }
+  async sendFriendRequest(identifier: string) {
+    const response = await this.app.rest.post<APIRelationship>(
+      `/@me/relationships`,
+      { identifier: identifier.trim() },
+    );
+    if (response) this.update(response);
+    return response;
+  }
 
-    isBlocked(userId: Snowflake) {
-        return this.getForMe(userId)?.isBlocked ?? false;
-    }
+  async acceptFriendRequest(userId: Snowflake) {
+    return this.app.rest.patch<APIRelationship>(
+      `/@me/relationships/${userId}/accept`,
+    );
+  }
 
-    async openDMWith(userId: Snowflake) {
-        return this.app.channels.openDM(userId);
-    }
+  async declineFriendRequest(userId: Snowflake) {
+    return this.app.rest.patch(`/@me/relationships/${userId}/decline`);
+  }
 
-    async resolveAll(force = false) {
-        if (!force && this.count > 0) return this.all;
-        const data =
-            await this.app.rest.get<APIRelationship[]>(`/@me/relationships`);
-        if (!data) return [];
-        return this.addAll(data);
-    }
+  async cancelFriendRequest(userId: Snowflake) {
+    return this.app.rest.delete(`/@me/relationships/${userId}`);
+  }
 
-    async sendFriendRequest(identifier: string) {
-        const response = await this.app.rest.post<APIRelationship>(
-            `/@me/relationships`,
-            { identifier: identifier.trim() },
-        );
-        if (response) this.update(response);
-        return response;
-    }
+  async removeFriend(userId: Snowflake) {
+    return this.app.rest.delete(`/@me/relationships/${userId}`);
+  }
 
-    async acceptFriendRequest(userId: Snowflake) {
-        return this.app.rest.patch<APIRelationship>(
-            `/@me/relationships/${userId}/accept`,
-        );
-    }
+  async blockUser(userId: Snowflake) {
+    return this.app.rest.put<APIRelationship>(
+      `/@me/relationships/${userId}/block`,
+    );
+  }
 
-    async declineFriendRequest(userId: Snowflake) {
-        return this.app.rest.patch(`/@me/relationships/${userId}/decline`);
-    }
+  async unblockUser(userId: Snowflake) {
+    return this.app.rest.delete(`/@me/relationships/${userId}/block`);
+  }
 
-    async removeFriend(userId: Snowflake) {
-        return this.app.rest.delete(`/@me/relationships/${userId}`);
-    }
+  async getFriendInvite() {
+    return this.app.rest.get<APIInvite | null>(`/@me/invites/friend`);
+  }
 
-    async blockUser(userId: Snowflake) {
-        return this.app.rest.put<APIRelationship>(
-            `/@me/relationships/${userId}/block`,
-        );
-    }
+  async createFriendInvite() {
+    return this.app.rest.post<APIInvite>(`/@me/invites/friend`, {});
+  }
 
-    async unblockUser(userId: Snowflake) {
-        return this.app.rest.delete(`/@me/relationships/${userId}/block`);
-    }
-
-    async getFriendInvite() {
-        return this.app.rest.get<APIInvite | null>(`/@me/invites/friend`);
-    }
-
-    async createFriendInvite() {
-        return this.app.rest.post<APIInvite>(`/@me/invites/friend`, {});
-    }
-
-    async acceptFriendInvite(code: string) {
-        const response = await this.app.rest.put<APIRelationship>(
-            `/invites/${code}/friend`,
-            {},
-        );
-        if (response) this.update(response);
-        return response;
-    }
+  async acceptFriendInvite(code: string) {
+    const response = await this.app.rest.put<APIRelationship>(
+      `/invites/${code}/friend`,
+      {},
+    );
+    if (response) this.update(response);
+    return response;
+  }
 }

@@ -22,6 +22,11 @@ const IndexRoute = () => {
     if (!app.isReady || !app.settings || !app.token) return;
     if (peekPendingNavigation()) return;
 
+    if (app.joiningInviteCode) {
+      router.replace(`/invite/${app.joiningInviteCode}`);
+      return;
+    }
+
     if (app.isGatewayReady && app.needsOnboarding) {
       router.replace("/onboarding");
       return;
@@ -33,7 +38,14 @@ const IndexRoute = () => {
         app.navigation.lastRoute,
       ) as Href,
     );
-  }, [app.isReady, app.settings, app.token, app.isGatewayReady, app.needsOnboarding, router]);
+  }, [
+    app.isReady,
+    app.settings,
+    app.token,
+    app.isGatewayReady,
+    app.needsOnboarding,
+    router,
+  ]);
 
   if (app.token) {
     return (

@@ -9,8 +9,12 @@ import { AppCrashFallback } from "@components/ErrorBoundary/AppCrashFallback";
 import { BootSplash } from "@components/BootSplash";
 import { IncomingCallOverlay } from "@components/Call/IncomingCallOverlay";
 import { ChangelogPrompt } from "@components/Changelog/ChangelogPrompt";
+import { OnboardingGuard } from "@components/Onboarding/OnboardingGuard";
+import { ProfileNudgePrompt } from "@components/Onboarding/ProfileNudgePrompt";
+import { StreamViewerHost } from "@components/Voice/StreamViewerHost";
 import { NativeBaseline } from "@components/NativeBaseline/NativeBaseline";
 import { NavigationWithTheme } from "@components/NavigationWithTheme";
+import { UpdateRequiredScreen } from "@components/UpdateRequired/UpdateRequiredScreen";
 import { AppTheme } from "@contexts/AppTheme.context";
 import { SheetProvider } from "@contexts/Sheet.context";
 import { usePushNotifications } from "@hooks/usePushNotifications";
@@ -20,13 +24,19 @@ import { GatewayCloseCodes } from "@mutualzz/types";
 import { GatewayStatus } from "@stores/Gateway.store";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { calendarStrings } from "@mutualzz/client";
-import { SkeletonProvider } from "@mutualzz/ui-native";
+import { SheetOverlayContext, SkeletonProvider } from "@mutualzz/ui-native";
+import { DialogHost } from "@components/Overlay/DialogHost";
+import { ToastViewport } from "@components/Overlay/ToastViewport";
 import { BottomSheetModalProvider } from "@expo/ui/community/bottom-sheet";
 import dayjs from "dayjs";
 import calendar from "dayjs/plugin/calendar";
 import duration from "dayjs/plugin/duration";
 import relativeTime from "dayjs/plugin/relativeTime";
-import { Stack, type ErrorBoundaryProps } from "expo-router";
+import {
+  Stack,
+  useNavigationContainerRef,
+  type ErrorBoundaryProps,
+} from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { reaction } from "mobx";
 import { observer } from "mobx-react-lite";
@@ -46,25 +56,17 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 const WindowOverlay = Platform.OS === "ios" ? FullWindowOverlay : Fragment;
 
+const sheetToastOverlay =
+  Platform.OS === "android" ? <ToastViewport placement="sheet" /> : null;
+
 const errorLogger = new Logger({ tag: "ErrorBoundary" });
 
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  const app = useAppStore();
-
   useEffect(() => {
     errorLogger.error("Uncaught render error", error);
   }, [error]);
 
-  return (
-    <AppCrashFallback
-      onReload={() => {
-        retry();
-      }}
-      onLogout={() => {
-        void app.logout().finally(() => retry());
-      }}
-    />
-  );
+  return <AppCrashFallback onReload={retry} />;
 }
 
 const Root = () => {
@@ -72,6 +74,7 @@ const Root = () => {
   const logger = new Logger({
     tag: "App",
   });
+  const navigationRef = useNavigationContainerRef();
   const [showBootSplash, setShowBootSplash] = useState(true);
   const reducedMotion = app.settings?.reducedMotion ?? false;
   const modalAnimation = reducedMotion ? "none" : "slide_from_bottom";
@@ -98,9 +101,21 @@ const Root = () => {
       }
     })();
 
+    const resetToLogin = () => {
+      if (!navigationRef.isReady()) return;
+      const rootState = navigationRef.getRootState();
+      const rootStack = rootState?.routes[rootState.index]?.state;
+      if (!rootStack?.key) return;
+      navigationRef.dispatch({
+        type: "RESET",
+        target: rootStack.key,
+        payload: { index: 0, routes: [{ name: "login" }] },
+      });
+    };
+
     const dispose = reaction(
       () => app.token,
-      (value) => {
+      (value, previousValue) => {
         if (value) {
           app.rest.setToken(value);
           if (app.gateway.readyState === GatewayStatus.CLOSED) {
@@ -120,6 +135,7 @@ const Root = () => {
               "user is no longer authenticated",
             );
           }
+          if (previousValue) resetToLogin();
         }
       },
       { fireImmediately: true },
@@ -148,42 +164,61 @@ const Root = () => {
                 <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
                   <NavigationWithTheme>
                     <NativeBaseline>
-                      <SheetProvider>
-                        <BottomSheetModalProvider>
-                          <ChangelogPrompt />
-                          <IncomingCallOverlay />
-                          <Stack screenOptions={{ headerShown: false }}>
-                            <Stack.Screen name="(tabs)" />
-                            <Stack.Screen name="onboarding" />
-                            <Stack.Screen name="auth/discord" />
-                            <Stack.Screen name="connections/callback" />
-                            <Stack.Screen name="register/discord" />
-                            <Stack.Screen
-                              name="settings"
-                              options={{
-                                presentation: "modal",
-                                animation: modalAnimation,
-                              }}
-                            />
-                            <Stack.Screen
-                              name="staff"
-                              options={{
-                                presentation: "modal",
-                                animation: modalAnimation,
-                              }}
-                            />
-                          </Stack>
-                          <WindowOverlay>
-                            <PortalHost />
-                          </WindowOverlay>
-                        </BottomSheetModalProvider>
-                      </SheetProvider>
+                      <SheetOverlayContext.Provider value={sheetToastOverlay}>
+                        <SheetProvider>
+                          <BottomSheetModalProvider>
+                            {!app.updateRequired && (
+                              <>
+                                <ChangelogPrompt />
+                                <ProfileNudgePrompt />
+                                <OnboardingGuard />
+                                <IncomingCallOverlay />
+                              </>
+                            )}
+                            <Stack screenOptions={{ headerShown: false }}>
+                              <Stack.Screen name="(tabs)" />
+                              <Stack.Screen name="onboarding" />
+                              <Stack.Screen name="auth/discord" />
+                              <Stack.Screen name="connections/callback" />
+                              <Stack.Screen name="register/discord" />
+                              <Stack.Screen
+                                name="settings"
+                                options={{
+                                  presentation: "modal",
+                                  animation: modalAnimation,
+                                }}
+                              />
+                              <Stack.Screen
+                                name="quick-switcher"
+                                options={{
+                                  presentation: "transparentModal",
+                                  animation: "none",
+                                }}
+                              />
+                              <Stack.Screen
+                                name="staff"
+                                options={{
+                                  presentation: "modal",
+                                  animation: modalAnimation,
+                                }}
+                              />
+                            </Stack>
+                            <WindowOverlay>
+                              <PortalHost />
+                              <StreamViewerHost />
+                              <ToastViewport placement="window" />
+                              <DialogHost />
+                            </WindowOverlay>
+                          </BottomSheetModalProvider>
+                        </SheetProvider>
+                      </SheetOverlayContext.Provider>
                     </NativeBaseline>
                   </NavigationWithTheme>
                 </KeyboardProvider>
               </QueryClientProvider>
             ) : null}
           </View>
+          {app.isReady && app.updateRequired ? <UpdateRequiredScreen /> : null}
           {showBootSplash ? <BootSplash key="boot-splash" /> : null}
         </View>
       </SkeletonProvider>

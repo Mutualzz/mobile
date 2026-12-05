@@ -41,33 +41,41 @@ export const ChatListScrollView = forwardRef<unknown, Props>(
     const extraContentPadding =
       extraContentPaddingProp ?? chatKeyboard?.extraContentPadding;
     const offset = offsetProp ?? insets.bottom;
-    const tapStartY = useRef<number | null>(null);
+    const tapStart = useRef<{ pageX: number; pageY: number } | null>(null);
 
     const handleTouchStart = (event: GestureResponderEvent) => {
-      tapStartY.current = event.nativeEvent.pageY;
+      tapStart.current = {
+        pageX: event.nativeEvent.pageX,
+        pageY: event.nativeEvent.pageY,
+      };
       onTouchStart?.(event);
     };
 
     const handleTouchMove = (event: GestureResponderEvent) => {
-      if (tapStartY.current != null) {
-        const dy = Math.abs(event.nativeEvent.pageY - tapStartY.current);
-        if (dy > TAP_SLOP) {
-          tapStartY.current = null;
+      if (tapStart.current != null) {
+        const horizontalDistance = Math.abs(
+          event.nativeEvent.pageX - tapStart.current.pageX,
+        );
+        const verticalDistance = Math.abs(
+          event.nativeEvent.pageY - tapStart.current.pageY,
+        );
+        if (horizontalDistance > TAP_SLOP || verticalDistance > TAP_SLOP) {
+          tapStart.current = null;
         }
       }
       onTouchMove?.(event);
     };
 
     const handleTouchEnd = (event: GestureResponderEvent) => {
-      if (tapStartY.current != null) {
-        tapStartY.current = null;
+      if (tapStart.current != null) {
+        tapStart.current = null;
         Keyboard.dismiss();
       }
       onTouchEnd?.(event);
     };
 
     const handleTouchCancel = (event: GestureResponderEvent) => {
-      tapStartY.current = null;
+      tapStart.current = null;
       onTouchCancel?.(event);
     };
 

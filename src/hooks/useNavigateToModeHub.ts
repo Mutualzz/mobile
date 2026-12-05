@@ -16,17 +16,17 @@ export function useNavigateToModeHub() {
   const pathname = usePathname();
   const spacesTab = useTabTrigger({ name: "spaces" });
   const feedTab = useTabTrigger({ name: "feed" });
-  const meTab = useTabTrigger({ name: "@me" });
 
   const navigateToSpaceHub = (spaceId: string) => {
     prepareSpaceHubNavigation(app, spaceId);
+    app.channels.setPreferredActive();
 
-    if (pathname.startsWith("/spaces")) {
+    if (pathname === "/spaces") {
       router.replace(`/spaces/${spaceId}`);
       return;
     }
 
-    spacesTab.switchTab("spaces", {});
+    router.navigate(`/spaces/${spaceId}`);
   };
 
   const navigateToModeHub = (mode: AppMode) => {
@@ -42,11 +42,8 @@ export function useNavigateToModeHub() {
 
     if (mode === "@me") {
       prepareDmsModeNavigation(app);
-      if (pathname.startsWith("/@me")) {
-        router.replace("/@me");
-      } else {
-        meTab.switchTab("@me", {});
-      }
+      app.channels.setPreferredActive();
+      router.navigate("/@me");
       return;
     }
 

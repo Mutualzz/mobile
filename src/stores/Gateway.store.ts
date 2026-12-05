@@ -1,3 +1,4 @@
+import type { StaffQueueCounts } from "@components/Staff/staffQueues";
 import { Logger } from "@mutualzz/logger";
 import type { BridgeServerSettings } from "@app-types/bridge";
 import { BitField, userFlags } from "@mutualzz/bitfield";
@@ -18,6 +19,10 @@ import type {
   APIScheduledMessage,
   APINotification,
   DiscordImportProgressPayload,
+  APISpaceMember,
+  APISpaceMemberProfileUpdateEvent,
+  APISpaceBan,
+  APITheme,
 } from "@mutualzz/types";
 import {
   type APIChannel,
@@ -29,7 +34,13 @@ import {
   type APIRole,
   type APIRelationship,
   type APISpace,
+  type APIReport,
+  type APIStaffAction,
+  type APIStaffApplication,
+  type APIStaffNote,
+  type APIPartnerApplication,
   type APIStaffSpace,
+  type OnboardingStep,
   type APIUser,
   type APIUserProfile,
   type APIUserSettings,
@@ -77,9 +88,9 @@ import {
 import type { MemberListWindowPayload } from "@stores/SpaceMemberWindow.store";
 import type { FetchedSpaceMember } from "@stores/SpaceMember.store";
 import { notifyManager } from "@tanstack/react-query";
-import { makeAutoObservable } from "mobx";
+import { makeAutoObservable, when } from "mobx";
 import type { NativeEventSubscription } from "react-native";
-import { AppState, Alert, type AppStateStatus } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AppStore } from "./App.store";
 import type { BridgeAdvancementDetails } from "./BridgeChat.store";
@@ -95,6 +106,7 @@ import { openWebSocket } from "@utils/openWebSocket";
 import { MOBILE_USER_AGENT } from "@utils/appVersion";
 import { dismissCallNotification } from "@utils/androidMessageNotification";
 import i18n from "../i18n";
+import { themeFontRemovedText } from "@components/Inbox/spaceNotificationText";
 import {
   addMediaChangedListener,
   startWatchingMedia,
@@ -182,7 +194,7 @@ export class GatewayStore {
     Snowflake,
     Promise<Channel | undefined>
   >();
-  private subscribedUserIds = new Set<string>();
+  private subscribedUserCounts = new Map<string, number>();
   private inventorySubscriptionCounts = new Map<string, number>();
   private pendingRequests = new Map<
     string,
@@ -400,6 +412,8 @@ export class GatewayStore {
   }
 
   async connect(_url?: string) {
+    if (this.app.updateRequired) return;
+
     const url = fixConnectionUrl(_url || process.env.EXPO_PUBLIC_WS_URL || "");
 
     if (!url) {
@@ -658,17 +672,18 @@ export class GatewayStore {
   }
 
   ensureMemberList(spaceId: string, channelId: string) {
-    if (this.memberListWindows.has(spaceId)) return;
+    if (this.memberListWindows.get(spaceId)?.channelId === channelId) return;
     this.subscribeMemberList(spaceId, channelId, [0]);
   }
 
   onChannelOpen = (spaceId: string, channelId: string) => {
-    if (this.memberListWindows.get(spaceId)?.channelId === channelId) return;
-    this.subscribeMemberList(spaceId, channelId, [0]);
+    this.ensureMemberList(spaceId, channelId);
   };
 
   subscribeUser(userId: string) {
-    this.subscribedUserIds.add(userId);
+    const nextCount = (this.subscribedUserCounts.get(userId) ?? 0) + 1;
+    this.subscribedUserCounts.set(userId, nextCount);
+    if (nextCount > 1) return;
     if (this.readyState !== GatewayStatus.OPEN) return;
 
     this.send({
@@ -678,7 +693,14 @@ export class GatewayStore {
   }
 
   unsubscribeUser(userId: string) {
-    this.subscribedUserIds.delete(userId);
+    const currentCount = this.subscribedUserCounts.get(userId) ?? 0;
+    if (currentCount === 0) return;
+    if (currentCount > 1) {
+      this.subscribedUserCounts.set(userId, currentCount - 1);
+      return;
+    }
+
+    this.subscribedUserCounts.delete(userId);
     if (this.readyState !== GatewayStatus.OPEN) return;
 
     this.send({
@@ -690,7 +712,7 @@ export class GatewayStore {
   private resubscribeUsers() {
     if (this.readyState !== GatewayStatus.OPEN) return;
 
-    for (const userId of this.subscribedUserIds) {
+    for (const userId of this.subscribedUserCounts.keys()) {
       this.send({
         op: GatewayOpcodes.SubscribeUser,
         d: { userId },
@@ -773,6 +795,25 @@ export class GatewayStore {
     const { nonce: _nonce, ...ack } = payload;
     entry.resolve(ack);
   };
+
+  async updateOnboarding(step: OnboardingStep | null) {
+    await when(
+      () => this.app.isGatewayReady && this.readyState === GatewayStatus.OPEN,
+      { timeout: 8_000 },
+    ).catch(() => undefined);
+
+    const ack = await this.request<{ step: OnboardingStep | null }>(
+      GatewayOpcodes.OnboardingUpdate,
+      { step },
+    );
+    if (!ack.ok) {
+      this.logger.warn(`[Onboarding] Save failed: ${ack.message ?? "unknown"}`);
+      return false;
+    }
+
+    this.app.settings?.setOnboardingStep(ack.step);
+    return true;
+  }
 
   createBridgeSetupCode(bridgeId: string) {
     return this.request<{ code: string; expiresAt: string }>(
@@ -894,6 +935,134 @@ export class GatewayStore {
     return this.request<{ spaceId: string; flags: bigint }>(
       GatewayOpcodes.StaffSpaceFlagSet,
       { spaceId, flag, enabled },
+    );
+  }
+
+  getStaffSpace(spaceId: string) {
+    return this.request<{ space: APIStaffSpace }>(
+      GatewayOpcodes.StaffSpaceGet,
+      { spaceId },
+    );
+  }
+
+  listStaffSpaceActions(spaceId: string, before?: string) {
+    return this.request<{ actions: APIStaffAction[]; hasMore: boolean }>(
+      GatewayOpcodes.StaffSpaceActionList,
+      { spaceId, ...(before ? { before } : {}) },
+    );
+  }
+
+  setStaffSpaceLockdown(spaceId: string, enabled: boolean, reason: string) {
+    return this.request<{ space: APIStaffSpace }>(
+      GatewayOpcodes.StaffSpaceLockdownSet,
+      { spaceId, enabled, reason },
+    );
+  }
+
+  setStaffSpaceVanity(
+    spaceId: string,
+    vanityCode: string | null,
+    reason: string,
+  ) {
+    return this.request<{ space: APIStaffSpace }>(
+      GatewayOpcodes.StaffSpaceVanitySet,
+      { spaceId, vanityCode, reason },
+    );
+  }
+
+  getSpaceVanity(spaceId: string) {
+    return this.request<{
+      uses: number;
+      application: APIPartnerApplication | null;
+      canReapplyAt: string | null;
+    }>(GatewayOpcodes.SpaceVanityGet, { spaceId });
+  }
+
+  submitPartnerApplication(spaceId: string, pitch: string) {
+    return this.request<{ application: APIPartnerApplication }>(
+      GatewayOpcodes.PartnerApplicationSubmit,
+      { spaceId, pitch },
+    );
+  }
+
+  deleteStaffSpace(spaceId: string, reason: string) {
+    return this.request<{ spaceId: string }>(GatewayOpcodes.StaffSpaceDelete, {
+      spaceId,
+      reason,
+    });
+  }
+
+  listStaffSpaceNotes(spaceId: string, before?: string) {
+    return this.request<{ notes: APIStaffNote[]; hasMore: boolean }>(
+      GatewayOpcodes.StaffSpaceNoteList,
+      { spaceId, ...(before ? { before } : {}) },
+    );
+  }
+
+  addStaffSpaceNote(spaceId: string, content: string) {
+    return this.request<{ note: APIStaffNote }>(
+      GatewayOpcodes.StaffSpaceNoteAdd,
+      { spaceId, content },
+    );
+  }
+
+  listStaffReports(
+    target: { userId: string } | { spaceId: string },
+    before?: string,
+  ) {
+    return this.request<{ reports: APIReport[]; hasMore: boolean }>(
+      GatewayOpcodes.StaffReportList,
+      { ...target, ...(before ? { before } : {}) },
+    );
+  }
+
+  listStaffActions(filter: {
+    actorId?: string;
+    category?: string;
+    before?: string;
+  }) {
+    return this.request<{ actions: APIStaffAction[]; hasMore: boolean }>(
+      GatewayOpcodes.StaffActionList,
+      {
+        ...(filter.actorId ? { actorId: filter.actorId } : {}),
+        ...(filter.category ? { category: filter.category } : {}),
+        ...(filter.before ? { before: filter.before } : {}),
+      },
+    );
+  }
+
+  listStaffActors() {
+    return this.request<{ actors: APIStaffAction["actor"][] }>(
+      GatewayOpcodes.StaffActorList,
+      {},
+    );
+  }
+
+  listStaffApplications(filter: { status?: string; before?: string }) {
+    return this.request<{
+      applications: APIStaffApplication[];
+      hasMore: boolean;
+    }>(GatewayOpcodes.StaffApplicationList, {
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.before ? { before: filter.before } : {}),
+    });
+  }
+
+  reviewStaffApplication(
+    applicationId: string,
+    accepted: boolean,
+    response?: string,
+  ) {
+    return this.request<{ application: APIStaffApplication }>(
+      GatewayOpcodes.StaffApplicationReview,
+      { applicationId, accepted, ...(response ? { response } : {}) },
+    );
+  }
+
+  getStaffQueueCounts() {
+    return this.request<{ counts: StaffQueueCounts }>(
+      GatewayOpcodes.StaffQueueCounts,
+      {},
     );
   }
 
@@ -1091,6 +1260,8 @@ export class GatewayStore {
     channelId: Snowflake | null;
     selfMute: boolean;
     selfDeaf: boolean;
+    selfVideo?: boolean;
+    selfStream?: boolean;
     refreshRtc?: boolean;
     client?: "desktop" | "mobile" | "web" | "minecraft";
   }) {
@@ -1106,6 +1277,27 @@ export class GatewayStore {
   ) {
     this.app.customStatus.set(text, opts?.emoji);
     this.pushCustomStatusPresenceUpdate({ persist: Boolean(opts?.persist) });
+  }
+
+  async updateSpaceMemberProfile(
+    spaceId: string,
+    fields: {
+      nickname?: string;
+      pronouns?: string;
+      bio?: string;
+      avatar?: string | null;
+      banner?: string | null;
+    },
+    userId?: string,
+  ) {
+    const ack = await this.request<{ member: APISpaceMember | null }>(
+      GatewayOpcodes.SpaceMemberProfileUpdate,
+      { spaceId, ...(userId ? { userId } : {}), ...fields },
+    );
+    if (ack.ok && ack.member) {
+      this.app.spaces.get(spaceId)?.members.update(ack.member);
+    }
+    return ack;
   }
 
   clearCustomStatus() {
@@ -1203,6 +1395,10 @@ export class GatewayStore {
       GatewayDispatchEvents.SpaceUpdate,
       this.onSpaceUpdate,
     );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.ThemeUpdate,
+      this.onThemeUpdate,
+    );
 
     // Channels
     this.dispatchHandlers.set(
@@ -1238,6 +1434,10 @@ export class GatewayStore {
     this.dispatchHandlers.set(
       GatewayDispatchEvents.MessageDelete,
       this.onMessageDelete,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.MessageDeleteBulk,
+      this.onMessageDeleteBulk,
     );
     this.dispatchHandlers.set(
       GatewayDispatchEvents.MessageReactionAdd,
@@ -1296,8 +1496,24 @@ export class GatewayStore {
       this.onSpaceMemberRemove,
     );
     this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceMemberUpdate,
+      this.onSpaceMemberUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceMemberProfileUpdate,
+      this.onSpaceMemberProfileUpdate,
+    );
+    this.dispatchHandlers.set(
       GatewayDispatchEvents.SpaceMemberListUpdate,
       this.onSpaceMemberListUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceBanAdd,
+      this.onSpaceBanAdd,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceBanRemove,
+      this.onSpaceBanRemove,
     );
 
     // Roles
@@ -1404,6 +1620,8 @@ export class GatewayStore {
       GatewayDispatchEvents.StaffAck,
       GatewayDispatchEvents.DiscordImportAck,
       GatewayDispatchEvents.SpaceMembersChunk,
+      GatewayDispatchEvents.SpaceMemberProfileAck,
+      GatewayDispatchEvents.OnboardingAck,
     ]) {
       this.dispatchHandlers.set(ackEvent, this.resolveRequest);
     }
@@ -1576,6 +1794,7 @@ export class GatewayStore {
     this.readyState = GatewayStatus.OPEN;
     this.reconnectTimeout = 0;
     this.clearReconnect();
+    void this.app.checkClientVersion();
 
     if (this.sessionId && this.app.account) {
       this.logger.debug("[Gateway] Resuming session");
@@ -1830,7 +2049,7 @@ export class GatewayStore {
     this.sequence = 0;
     this.readyState = GatewayStatus.CLOSED;
     this.backgroundPresenceStatus = null;
-    this.subscribedUserIds.clear();
+    this.subscribedUserCounts.clear();
     this.stopPresenceLoop();
     this.clearResumeState();
   };
@@ -1962,6 +2181,10 @@ export class GatewayStore {
     this.app.voice.onGatewayReconnected();
   };
 
+  private onThemeUpdate = (theme: APITheme) => {
+    this.app.themes.applyRemoteUpdate(theme);
+  };
+
   private onReady = async (payload: GatewayReadyPayload) => {
     this.logger.info(
       `[Ready] took ${Date.now() - (this.identifyStartTime ?? 0)}ms`,
@@ -1971,6 +2194,7 @@ export class GatewayStore {
       sessionId,
       user,
       themes,
+      savedThemes,
       spaces,
       channels,
       relationships,
@@ -1995,12 +2219,14 @@ export class GatewayStore {
     this.persistResumeState();
 
     this.app.setUser(user, settings);
-    this.app.users.add(user);
-    if (users?.length) this.app.users.addAll(users);
+    this.app.users.upsert(user);
+    if (users?.length) this.app.users.upsertAll(users);
     this.app.themes.addAll(themes);
-    this.app.spaces.addAll(spaces);
-    this.app.channels.addAll(channels ?? []);
-    this.app.relationships.addAll(relationships ?? []);
+    this.app.themes.setSaved(savedThemes ?? []);
+    this.app.spaces.syncFromReady(spaces);
+    this.app.channels.syncPrivateChannelsFromReady(channels ?? []);
+    this.app.channels.resetAllMessages();
+    this.app.relationships.syncFromReady(relationships ?? []);
     this.app.bookmarks.replaceAll(bookmarkedMessageIds ?? []);
     this.app.reminders.replaceAll(reminders ?? []);
     this.app.scheduledMessages.replaceAll(scheduledMessages ?? []);
@@ -2046,12 +2272,24 @@ export class GatewayStore {
       this.app.customStatus.rearmScheduledCustomStatusTimer();
     }
 
-    const space =
-      this.app.spaces.mostRecentSpace || this.app.spaces.positioned[0];
+    const activeSpaceId = this.app.spaces.activeId;
+    const activeSpaceRemoved =
+      !!activeSpaceId &&
+      activeSpaceId !== "@me" &&
+      !this.app.spaces.has(activeSpaceId);
 
-    if (space) this.app.spaces.setActive(space.id);
+    if (activeSpaceRemoved || (!activeSpaceId && this.app.mode !== "@me")) {
+      const fallbackSpace =
+        this.app.spaces.mostRecentSpace || this.app.spaces.positioned[0];
+      if (fallbackSpace || activeSpaceRemoved) {
+        this.app.spaces.setActive(fallbackSpace?.id);
+      }
+    }
 
-    this.app.channels.setPreferredActive();
+    const activeChannelId = this.app.channels.activeId;
+    if (!activeChannelId || !this.app.channels.get(activeChannelId)) {
+      this.app.channels.setPreferredActive();
+    }
     this.app.voice.onGatewayReconnected();
   };
 
@@ -2065,14 +2303,13 @@ export class GatewayStore {
     for (const expression of payload.expressions ?? []) {
       space.addExpression(expression);
     }
-
-    this.app.spaces.setActive(space.id);
-    this.app.channels.setPreferredActive();
   };
 
   private onSpaceDelete = (payload: APISpace) => {
     const space = this.app.spaces.get(payload.id);
     if (!space) return;
+
+    const wasActiveSpace = this.app.spaces.activeId === space.id;
 
     if (this.app.voice.currentSpaceId === space.id) {
       void this.app.voice.leave();
@@ -2085,8 +2322,12 @@ export class GatewayStore {
 
     this.app.spaces.remove(payload.id);
     this.memberListWindows.delete(space.id);
-    this.app.spaces.setPreferredActive();
-    this.app.channels.setPreferredActive();
+    const activeChannelId = this.app.channels.activeId;
+    if (wasActiveSpace) {
+      this.app.spaces.setPreferredActive();
+    } else if (activeChannelId && !this.app.channels.get(activeChannelId)) {
+      this.app.channels.setPreferredActive();
+    }
   };
 
   private onSpaceUpdate = (payload: APISpace) => {
@@ -2318,7 +2559,14 @@ export class GatewayStore {
         channel.spaceId ?? null,
       );
 
-    if (this.app.channels.activeId === payload.channelId) {
+    const channelScope = channel.spaceId ? "spaces" : "@me";
+    const isViewingChannel =
+      this.app.channels.activeId === payload.channelId &&
+      this.app.mode === channelScope &&
+      this.app.chatPanels[channelScope] === "chat" &&
+      AppState.currentState === "active";
+
+    if (isViewingChannel) {
       this.app.readStates.updateLocal(payload.channelId, payload.id);
       return;
     }
@@ -2345,9 +2593,18 @@ export class GatewayStore {
       const readState = this.app.readStates.get(payload.channelId);
       if (readState) {
         readState.incrementMentionCount();
+        if (isMentioned) channel.setLastMentionMessage(message);
       }
       if (!isDnd) {
         this.app.sounds.play("message");
+        if (AppState.currentState === "active") {
+          const authorName =
+            message.member?.displayName || message.author?.displayName || "";
+          this.app.toasts.showMessage(
+            message,
+            [authorName, message.content ?? ""].filter(Boolean).join(": "),
+          );
+        }
       }
     }
   };
@@ -2365,6 +2622,24 @@ export class GatewayStore {
     if (!channel) return;
 
     channel.messages.remove(payload.id);
+  };
+
+  private onMessageDeleteBulk = (
+    payload: Pick<APIMessage, "id" | "channelId">[],
+  ) => {
+    for (const deleted of payload)
+      removeMentionFromCaches(this.app.queryClient, deleted.id);
+
+    const idsByChannel = new Map<string, string[]>();
+    for (const deleted of payload) {
+      const channelIds = idsByChannel.get(deleted.channelId) ?? [];
+      channelIds.push(deleted.id);
+      idsByChannel.set(deleted.channelId, channelIds);
+    }
+
+    for (const [channelId, messageIds] of idsByChannel) {
+      this.app.channels.get(channelId)?.messages.removeBulk(messageIds);
+    }
   };
 
   private onMessageReactionAdd = (payload: APIMessageReactionEvent) => {
@@ -2511,6 +2786,10 @@ export class GatewayStore {
     space.removeInvite(payload.code);
   };
 
+  private onSpaceMemberUpdate = (payload: APISpaceMember) => {
+    this.app.spaces.get(payload.spaceId)?.members.update(payload);
+  };
+
   private onSpaceMemberAdd = (payload: any) => {
     const space = this.app.spaces.get(payload.spaceId);
     if (!space) return;
@@ -2519,10 +2798,23 @@ export class GatewayStore {
     else space.members.forgetNonMember(payload.userId);
   };
 
+  private onSpaceMemberProfileUpdate = (
+    payload: APISpaceMemberProfileUpdateEvent,
+  ) => {
+    void this.app.profiles.onSpaceProfileChanged(
+      payload.spaceId,
+      payload.userId,
+    );
+    void this.app.queryClient.invalidateQueries({
+      queryKey: ["space-profile", payload.spaceId, payload.userId],
+    });
+  };
+
   private onSpaceMemberRemove = (payload: {
     spaceId: string;
     userId: string;
   }) => {
+    this.app.profiles.forgetSpaceProfile(payload.spaceId, payload.userId);
     const space = this.app.spaces.get(payload.spaceId);
     if (!space) return;
 
@@ -2532,6 +2824,16 @@ export class GatewayStore {
   private onSpaceMemberListUpdate = (data: MemberListWindowPayload) => {
     if (!this.memberListWindows.has(data.spaceId)) return;
     this.app.spaces.get(data.spaceId)?.applyMemberListWindow(data);
+  };
+
+  private onSpaceBanAdd = (payload: APISpaceBan) => {
+    this.app.spaces.get(payload.spaceId)?.addBan(payload);
+  };
+
+  private onSpaceBanRemove = (
+    payload: Pick<APISpaceBan, "spaceId" | "userId">,
+  ) => {
+    this.app.spaces.get(payload.spaceId)?.removeBan(payload.userId);
   };
 
   private onRoleCreate = (role: APIRole) => {
@@ -2613,11 +2915,18 @@ export class GatewayStore {
   };
 
   private onRelationshipCreate = (payload: APIRelationship) => {
-    this.app.relationships.update(payload);
+    const relationship = this.app.relationships.update(payload);
+    this.resolveRelationshipUser(relationship.otherUserIdForMe);
   };
 
   private onRelationshipUpdate = (payload: APIRelationship) => {
-    this.app.relationships.update(payload);
+    const relationship = this.app.relationships.update(payload);
+    this.resolveRelationshipUser(relationship.otherUserIdForMe);
+  };
+
+  private resolveRelationshipUser = (userId: Snowflake | null) => {
+    if (!userId || this.app.users.has(userId)) return;
+    void this.app.users.resolve(userId).catch(() => undefined);
   };
 
   private onRelationshipDelete = (payload: {
@@ -2647,7 +2956,7 @@ export class GatewayStore {
       queryKey: ["me", "bridges"],
     });
     if (payload.name) {
-      Alert.alert(
+      this.app.toasts.success(
         i18n.t("minecraftBridge.joinedToast", {
           ns: "settings",
           name: payload.name,
@@ -2887,12 +3196,7 @@ export class GatewayStore {
     const previous = this.app.reminders.get(payload.messageId);
     const justFired = payload.firedAt !== null && !previous?.firedAt;
     this.app.reminders.upsert(payload);
-    if (justFired) {
-      const myStatus = this.app.account
-        ? (this.app.presence.get(this.app.account.id)?.status ?? "online")
-        : "online";
-      if (myStatus !== "dnd") this.app.sounds.play("message");
-    }
+    if (justFired) this.announceReminder();
     void this.app.queryClient.invalidateQueries({ queryKey: ["reminders"] });
   };
 
@@ -2901,8 +3205,28 @@ export class GatewayStore {
   };
 
   private onScheduledMessageUpdate = (payload: APIScheduledMessage) => {
+    const previous = this.app.scheduledMessages.get(payload.id);
     this.app.scheduledMessages.upsert(payload);
+
+    const justFailed =
+      payload.status === "failed" && previous?.status !== "failed";
+    if (justFailed)
+      this.app.toasts.error(
+        i18n.t("common:notifications.scheduledFailed", {
+          reason: payload.failureReason ?? "",
+        }),
+      );
   };
+
+  private announceReminder() {
+    const myStatus = this.app.account
+      ? (this.app.presence.get(this.app.account.id)?.status ?? "online")
+      : "online";
+    if (myStatus === "dnd") return;
+
+    this.app.sounds.play("message");
+    this.app.toasts.info(i18n.t("common:notifications.reminderDue"));
+  }
 
   private onScheduledMessageDelete = (payload: { id: string }) => {
     this.app.scheduledMessages.remove(payload.id);
@@ -2910,6 +3234,8 @@ export class GatewayStore {
 
   private onNotificationCreate = (payload: APINotification) => {
     this.app.notifications.handleCreate(payload);
+    if (payload.type === "theme_font_removed")
+      this.app.toasts.info(themeFontRemovedText(payload, i18n.t));
   };
 
   private onNotificationRead = (payload: { ids: string[]; readAt: string }) => {

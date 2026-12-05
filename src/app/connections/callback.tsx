@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 
 const ConnectionsCallback = () => {
   const { t } = useTranslation("settings");
@@ -44,10 +44,7 @@ const ConnectionsCallback = () => {
         }),
       )
       .catch(() => {
-        Alert.alert(
-          t("connections.connectFailed"),
-          t("connections.connectError"),
-        );
+        app.toasts.error(t("connections.connectError"));
       })
       .finally(() => router.replace("/settings/connections"));
   }, [app, params, router, t]);

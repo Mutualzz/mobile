@@ -3,19 +3,32 @@ import { GifPickerContent } from "@components/Expression/GifPicker";
 import { StickerPickerContent } from "@components/Expression/StickerPickerContent";
 import { IconButton } from "@components/IconButton";
 import { GifIcon, SmileyIcon, StickerIcon, XIcon } from "phosphor-react-native";
-import { Box, Sheet, Typography, useTheme } from "@mutualzz/ui-native";
+import { SheetPage } from "@components/Sheet/SheetPage";
+import { useSheet, useSheetPage } from "@hooks/useSheet";
+import { formatColor } from "@mutualzz/ui-core";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import type { Expression } from "@stores/objects/Expression";
 import type { GifResult } from "@utils/gifs";
 import type { PickerEmoji, SkinTone } from "@utils/emojis/emojiPickerData";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useAppStore } from "@hooks/useStores";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 
 export type ExpressionPickerTab = "emoji" | "gifs" | "stickers";
 
-interface Props {
+const ACTIVE_TAB_ALPHA = 8;
+
+export interface ExpressionPickerHandlers {
+  onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
+  onSelectCustomEmoji: (expression: Expression) => void;
+  onSelectGif: (gif: GifResult) => void;
+  onSelectSticker: (sticker: Expression) => void;
+}
+
+interface Props extends ExpressionPickerHandlers {
   visible?: boolean;
   onClose: () => void;
   channel?: Channel | null;
@@ -23,10 +36,6 @@ interface Props {
   showEmoji?: boolean;
   showGifs?: boolean;
   showStickers?: boolean;
-  onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
-  onSelectCustomEmoji: (expression: Expression) => void;
-  onSelectGif: (gif: GifResult) => void;
-  onSelectSticker: (sticker: Expression) => void;
   embedded?: boolean;
 }
 
@@ -40,7 +49,7 @@ const TAB_DEFS: {
   { id: "stickers", labelKey: "picker.tabs.stickers", Icon: StickerIcon },
 ];
 
-export const ExpressionPickerSheet = observer(
+export const ExpressionPickerPanel = observer(
   ({
     visible = true,
     onClose,
@@ -53,7 +62,8 @@ export const ExpressionPickerSheet = observer(
     onSelectCustomEmoji,
     onSelectGif,
     onSelectSticker,
-    embedded = false}: Props) => {
+    embedded = false,
+  }: Props) => {
     const { t } = useTranslation("chat");
     const { theme } = useTheme();
     const [tab, setTab] = useState<ExpressionPickerTab>(initialTab);
@@ -77,8 +87,8 @@ export const ExpressionPickerSheet = observer(
           flex: 1,
           width: "100%",
           minHeight: 0,
-          backgroundColor: theme.colors.background,
-          paddingTop: 12
+          backgroundColor: embedded ? theme.colors.background : undefined,
+          paddingTop: 12,
         }}
       >
         <Box
@@ -87,13 +97,15 @@ export const ExpressionPickerSheet = observer(
             alignItems: "center",
             paddingHorizontal: 12,
             paddingBottom: 8,
-            gap: 8}}
+            gap: 8,
+          }}
         >
           <Box
             style={{
               flex: 1,
               flexDirection: "row",
-              gap: 4}}
+              gap: 4,
+            }}
           >
             {tabs.map(({ id, labelKey, Icon }) => {
               const active = tab === id;
@@ -114,8 +126,12 @@ export const ExpressionPickerSheet = observer(
                       ? theme.colors.primary
                       : "transparent",
                     backgroundColor: active
-                      ? `${theme.colors.primary}14`
-                      : "transparent"}}
+                      ? formatColor(theme.colors.primary, {
+                          alpha: ACTIVE_TAB_ALPHA,
+                          format: "hexa",
+                        })
+                      : "transparent",
+                  }}
                 >
                   <Icon
                     size={18}
@@ -133,7 +149,8 @@ export const ExpressionPickerSheet = observer(
                     style={{
                       color: active
                         ? theme.colors.primary
-                        : theme.typography.colors.muted}}
+                        : theme.typography.colors.muted,
+                    }}
                   >
                     {t(labelKey)}
                   </Typography>
@@ -141,7 +158,11 @@ export const ExpressionPickerSheet = observer(
               );
             })}
           </Box>
-          <IconButton padding={6} onPress={onClose}>
+          <IconButton
+            padding={6}
+            accessibilityLabel={t("common:close")}
+            onPress={onClose}
+          >
             <XIcon size={20} />
           </IconButton>
         </Box>
@@ -174,25 +195,95 @@ export const ExpressionPickerSheet = observer(
           {tab === "stickers" && showStickers && (
             <StickerPickerContent
               channel={channel}
-              onSelectSticker={onSelectSticker}
+              onSelectSticker={(sticker) => {
+                onSelectSticker(sticker);
+                onClose();
+              }}
             />
           )}
         </Box>
       </View>
     );
 
-    if (embedded) return panel;
+    return panel;
+  },
+);
+
+const ExpressionPickerPage = observer(
+  ({
+    channel,
+    handlers,
+    initialTab,
+    returnOnPick = false,
+    emojiOnly = false,
+  }: {
+    channel?: Channel | null;
+    handlers: ExpressionPickerHandlers;
+    initialTab?: ExpressionPickerTab;
+    returnOnPick?: boolean;
+    emojiOnly?: boolean;
+  }) => {
+    const app = useAppStore();
+    const page = useSheetPage();
 
     return (
-      <Sheet
-        open={visible}
-        onClose={onClose}
-        showCloseButton={false}
-        snapPoints={["62%"]}
-        enableDynamicSizing={false}
-      >
-        {panel}
-      </Sheet>
+      <SheetPage scrollable={false}>
+        <ExpressionPickerPanel
+          onClose={() => (returnOnPick ? page.pop() : void page.close())}
+          channel={channel}
+          initialTab={initialTab}
+          showEmoji={app.settings?.showEmojiPicker ?? true}
+          showGifs={!emojiOnly && (app.settings?.showGifPicker ?? true)}
+          showStickers={!emojiOnly && (app.settings?.showStickerPicker ?? true)}
+          {...handlers}
+        />
+      </SheetPage>
     );
   },
 );
+
+export function useExpressionPickerSheet() {
+  const { show } = useSheet();
+
+  return useCallback(
+    (
+      channel: Channel | null | undefined,
+      handlers: ExpressionPickerHandlers,
+      options?: { emojiOnly?: boolean },
+    ) =>
+      show(
+        <ExpressionPickerPage
+          channel={channel}
+          handlers={handlers}
+          emojiOnly={options?.emojiOnly}
+        />,
+        {
+          key: `expression-picker-${channel?.id ?? "none"}${options?.emojiOnly ? "-emoji" : ""}`,
+          header: "none",
+          size: "tall",
+        },
+      ),
+    [show],
+  );
+}
+
+export function useExpressionPickerPage() {
+  const { push } = useSheetPage();
+
+  return useCallback(
+    (
+      key: string,
+      handlers: ExpressionPickerHandlers,
+      initialTab?: ExpressionPickerTab,
+    ) =>
+      push(
+        <ExpressionPickerPage
+          handlers={handlers}
+          initialTab={initialTab}
+          returnOnPick
+        />,
+        { key: `expression-picker-${key}`, header: "none", size: "tall" },
+      ),
+    [push],
+  );
+}

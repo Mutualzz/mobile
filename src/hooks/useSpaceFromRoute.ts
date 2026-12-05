@@ -1,9 +1,6 @@
 import { useAppStore } from "@hooks/useStores";
 import type { Space } from "@stores/objects/Space";
-import {
-  canOpenSpaceSettings,
-  getVisibleSpaceSettingsPages,
-} from "@components/SpaceSettings/spaceSettingsPages";
+import { canOpenSpaceSettings } from "@components/SpaceSettings/spaceSettingsPages";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 
@@ -24,14 +21,9 @@ export function useSpaceFromRoute() {
 
 export function useSpaceSettingsAccess(space: Space | null | undefined) {
   const me = space?.members.me;
-  const canManage =
-    !!me &&
-    (canOpenSpaceSettings(me) ||
-      me.hasAnyPermission(["ManageSpace", "ManageRoles"]));
+  const canManage = !!me && canOpenSpaceSettings(me);
 
-  const categories = me ? getVisibleSpaceSettingsPages(me) : [];
-
-  return { me, canManage, categories };
+  return { me, canManage };
 }
 
 export function useRequireSpaceSettingsAccess() {

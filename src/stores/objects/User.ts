@@ -1,10 +1,12 @@
 import type { Snowflake } from "@mutualzz/types";
 import {
+  type APIBadgeSettings,
+  type APIDisplayNameStyle,
   type APIUser,
   type AvatarFormat,
   CDNRoutes,
   ImageFormat,
-  type Sizes
+  type Sizes,
 } from "@mutualzz/types";
 import { REST } from "@stores/REST.store";
 import { makeAutoObservable } from "mobx";
@@ -20,6 +22,8 @@ export class User {
   avatar?: string | null = null;
   globalName?: string | null = null;
   pronouns?: string | null = null;
+  displayNameStyle?: APIDisplayNameStyle | null = null;
+  badgeSettings?: APIBadgeSettings | null = null;
   accentColor: string;
   createdAt: Date;
   updatedAt: Date;
@@ -35,6 +39,8 @@ export class User {
     this.avatar = user.avatar ?? null;
     this.globalName = user.globalName ?? null;
     this.pronouns = user.pronouns ?? null;
+    this.displayNameStyle = user.displayNameStyle ?? null;
+    this.badgeSettings = user.badgeSettings ?? null;
     this.accentColor = user.accentColor;
     this.createdAt = new Date(user.createdAt);
     this.updatedAt = new Date(user.updatedAt);
@@ -63,6 +69,8 @@ export class User {
     this.avatar = user.avatar ?? null;
     this.globalName = user.globalName ?? null;
     this.pronouns = user.pronouns ?? null;
+    this.displayNameStyle = user.displayNameStyle ?? null;
+    this.badgeSettings = user.badgeSettings ?? null;
 
     this.accentColor = user.accentColor;
 
@@ -82,7 +90,7 @@ export class User {
     version: "dark" | "light" = "light",
     size: Sizes = 128,
     format: AvatarFormat = ImageFormat.WebP,
-    hash?: string
+    hash?: string,
   ) {
     if (!this.avatar)
       return REST.makeCDNUrl(
@@ -90,8 +98,8 @@ export class User {
           this.defaultAvatar.type,
           version,
           size,
-          format
-        )
+          format,
+        ),
       );
 
     const isAnimated = animated && this.avatar?.startsWith("a_");
@@ -102,8 +110,8 @@ export class User {
         hash ?? this.avatar,
         format,
         size,
-        animated || isAnimated
-      )
+        animated || isAnimated,
+      ),
     );
   }
 

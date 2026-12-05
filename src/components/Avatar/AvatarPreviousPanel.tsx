@@ -1,4 +1,5 @@
 import { Button } from "@components/Button";
+import { IconButton } from "@components/IconButton";
 import { useAppStore } from "@hooks/useStores";
 import { ImageFormat, type Sizes } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
@@ -7,7 +8,7 @@ import { observer } from "mobx-react-lite";
 import { TrashIcon } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable } from "react-native";
+import { Image, Pressable, View } from "react-native";
 
 interface Props {
   saving: boolean;
@@ -30,6 +31,10 @@ export const AvatarPreviousPanel = observer(
     if (!account) return null;
 
     const busy = saving || deleting;
+    const selectedRingColor =
+      theme.type === "dark"
+        ? theme.colors.common.white
+        : theme.colors.common.black;
 
     const deleteSelectedAvatar = async () => {
       if (selectedAvatar === null) return;
@@ -75,37 +80,50 @@ export const AvatarPreviousPanel = observer(
             const selected = selectedAvatar === hash;
 
             return (
-              <Pressable
-                key={hash}
-                disabled={busy}
-                onPress={() => setSelectedAvatar(hash)}
-                accessibilityRole="button"
-                accessibilityLabel={t(
-                  "profile.avatar.presets.previousAvatarAlt",
-                )}
-                accessibilityState={{ selected }}
-                style={{
-                  width: avatarSizes.tile,
-                  height: avatarSizes.tile,
-                  borderRadius: 9999,
-                  overflow: "hidden",
-                  borderWidth: selected ? 2 : 0,
-                  borderColor: theme.colors.primary,
-                }}
-              >
-                <Image
-                  source={{
-                    uri: account.constructAvatarUrl(
-                      hash.startsWith("a_"),
-                      "light",
-                      128 as Sizes,
-                      ImageFormat.PNG,
-                      hash,
-                    ),
+              <View key={hash} style={{ position: "relative" }}>
+                <Pressable
+                  disabled={busy}
+                  onPress={() => setSelectedAvatar(hash)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(
+                    "profile.avatar.presets.previousAvatarAlt",
+                  )}
+                  accessibilityState={{ selected }}
+                  style={{
+                    width: avatarSizes.tile,
+                    height: avatarSizes.tile,
+                    borderRadius: 9999,
+                    overflow: "hidden",
+                    borderWidth: selected ? 2 : 0,
+                    borderColor: selectedRingColor,
                   }}
-                  style={{ width: "100%", height: "100%" }}
-                />
-              </Pressable>
+                >
+                  <Image
+                    source={{
+                      uri: account.constructAvatarUrl(
+                        hash.startsWith("a_"),
+                        "light",
+                        128 as Sizes,
+                        ImageFormat.PNG,
+                        hash,
+                      ),
+                    }}
+                    style={{ width: "100%", height: "100%" }}
+                  />
+                </Pressable>
+                {selected && (
+                  <IconButton
+                    color="danger"
+                    size="sm"
+                    disabled={busy}
+                    accessibilityLabel={tCommon("delete")}
+                    onPress={() => void deleteSelectedAvatar()}
+                    style={{ position: "absolute", top: 0, right: 0 }}
+                  >
+                    <TrashIcon weight="fill" />
+                  </IconButton>
+                )}
+              </View>
             );
           })}
         </Box>
@@ -114,28 +132,15 @@ export const AvatarPreviousPanel = observer(
           {t("profile.avatar.presets.previousAutoSaveHint")}
         </Typography>
 
-        <Box style={{ flexDirection: "row", gap: 8 }}>
-          <Button
-            color="success"
-            style={{ flex: 1 }}
-            disabled={selectedAvatar === null || busy}
-            onPress={() => {
-              if (selectedAvatar !== null) onSave(selectedAvatar);
-            }}
-          >
-            {tCommon("save")}
-          </Button>
-          <Button
-            color="danger"
-            variant="soft"
-            disabled={selectedAvatar === null || busy}
-            startDecorator={<TrashIcon size={14} />}
-            onPress={() => void deleteSelectedAvatar()}
-            accessibilityLabel={tCommon("delete")}
-          >
-            {tCommon("delete")}
-          </Button>
-        </Box>
+        <Button
+          color="success"
+          disabled={selectedAvatar === null || busy}
+          onPress={() => {
+            if (selectedAvatar !== null) onSave(selectedAvatar);
+          }}
+        >
+          {tCommon("save")}
+        </Button>
       </Box>
     );
   },
