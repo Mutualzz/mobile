@@ -1,239 +1,199 @@
 import { Paper } from "@components/Paper";
 import { Screen } from "@components/Screen/Screen";
+import { SheetRow } from "@components/Sheet/SheetRow";
+import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
 import { StaffHeader } from "@components/Staff/StaffHeader";
-import { UserAvatar } from "@components/User/UserAvatar";
+import {
+  STAFF_QUEUE_COUNTS_KEY,
+  type StaffQueue,
+} from "@components/Staff/staffQueues";
+import { SettingsIconTile } from "@components/UserSettings/SettingsIconTile";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import { useDebouncedEffect } from "@hooks/useDebouncedEffect";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppStore } from "@hooks/useStores";
-import { userFlags } from "@mutualzz/bitfield";
-import type { APIUser } from "@mutualzz/types";
-import { Box, Input, Typography } from "@mutualzz/ui-native";
-import { Button } from "@components/Button";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { Typography } from "@mutualzz/ui-native";
+import { useQuery } from "@tanstack/react-query";
 import type { Href } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { useState } from "react";
+import {
+  ClockCounterClockwiseIcon,
+  GavelIcon,
+  HandshakeIcon,
+  type Icon,
+  LifebuoyIcon,
+  MagnifyingGlassIcon,
+  NewspaperIcon,
+  WarningIcon,
+} from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 
-const ANY_FLAG = "any";
-const UNVERIFIED_FLAG = "Unverified";
-const flagOptions = [ANY_FLAG, UNVERIFIED_FLAG, ...Object.keys(userFlags)];
-const PAGE_LIMIT = 25;
+interface StaffNavItem {
+  href: Href;
+  labelKey:
+    | "nav.lookup"
+    | "nav.reports"
+    | "nav.appeals"
+    | "nav.support"
+    | "nav.applications"
+    | "nav.activity"
+    | "nav.changelogs";
+  icon: Icon;
+  queue?: StaffQueue;
+  developerOnly?: boolean;
+}
 
-const StaffIndexScreen = () => {
+interface StaffNavGroup {
+  labelKey?: "nav.groups.queues" | "nav.groups.logs" | "nav.groups.tools";
+  items: StaffNavItem[];
+}
+
+const navGroups: StaffNavGroup[] = [
+  {
+    items: [
+      {
+        href: "/staff/lookup",
+        labelKey: "nav.lookup",
+        icon: MagnifyingGlassIcon,
+      },
+    ],
+  },
+  {
+    labelKey: "nav.groups.queues",
+    items: [
+      {
+        href: "/staff/reports",
+        labelKey: "nav.reports",
+        icon: WarningIcon,
+        queue: "reports",
+      },
+      {
+        href: "/staff/appeals",
+        labelKey: "nav.appeals",
+        icon: GavelIcon,
+        queue: "appeals",
+      },
+      {
+        href: "/staff/support",
+        labelKey: "nav.support",
+        icon: LifebuoyIcon,
+        queue: "support",
+      },
+      {
+        href: "/staff/applications",
+        labelKey: "nav.applications",
+        icon: HandshakeIcon,
+        queue: "applications",
+      },
+    ],
+  },
+  {
+    labelKey: "nav.groups.logs",
+    items: [
+      {
+        href: "/staff/activity",
+        labelKey: "nav.activity",
+        icon: ClockCounterClockwiseIcon,
+      },
+    ],
+  },
+  {
+    labelKey: "nav.groups.tools",
+    items: [
+      {
+        href: "/staff/changelogs",
+        labelKey: "nav.changelogs",
+        icon: NewspaperIcon,
+        developerOnly: true,
+      },
+    ],
+  },
+];
+
+const formatCount = (count: number) => (count > 99 ? "99+" : String(count));
+
+const CountBadge = ({ count }: { count: number }) => (
+  <Paper variant="solid" color="danger" style={styles.badge} elevation={0}>
+    <Typography level="body-xs" weight={700} textColor="inherit">
+      {formatCount(count)}
+    </Typography>
+  </Paper>
+);
+
+export default observer(function StaffIndexScreen() {
   const { t } = useTranslation("staff");
   const { isStaff } = useRequireStaffAccess();
   const app = useAppStore();
   const { navigate } = useAppNavigation();
+  const isDeveloper = !!app.account?.isDeveloper;
 
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [flag, setFlag] = useState<string>(ANY_FLAG);
-
-  useDebouncedEffect(
-    () => {
-      setDebouncedQuery(query);
+  const { data: counts } = useQuery({
+    queryKey: STAFF_QUEUE_COUNTS_KEY,
+    queryFn: async () => {
+      const ack = await app.gateway.getStaffQueueCounts();
+      if (!ack.ok) throw new Error(ack.message);
+      return ack.counts;
     },
-    [query],
-    400,
-  );
-
-  const trimmedQuery = debouncedQuery.trim();
-  const effectiveFlag = flag === ANY_FLAG ? undefined : flag;
-  const isSnowflake = /^\d{5,}$/.test(trimmedQuery);
-
-  const { data, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useInfiniteQuery({
-      queryKey: ["staff-user-search", trimmedQuery, effectiveFlag],
-      queryFn: async ({ pageParam }) => {
-        const users = await app.rest.get<APIUser[]>("/staff/users", {
-          ...(trimmedQuery ? { query: trimmedQuery } : {}),
-          ...(effectiveFlag ? { flag: effectiveFlag } : {}),
-          ...(pageParam ? { after: pageParam } : {}),
-          limit: PAGE_LIMIT,
-        });
-        return app.users.addAll(users);
-      },
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: (lastPage) =>
-        lastPage.length === PAGE_LIMIT
-          ? lastPage[lastPage.length - 1].username
-          : undefined,
-      enabled: isStaff && (!!trimmedQuery || !!effectiveFlag),
-    });
-
-  const results = data?.pages.flat() ?? [];
-
-  const goToUser = (userId: string) =>
-    navigate(`/staff/users/${userId}` as Href);
+    enabled: isStaff,
+  });
 
   if (!isStaff) return null;
 
   return (
-    <Screen style={{ flexDirection: "column" }}>
+    <Screen style={styles.screen}>
       <StaffHeader title={t("title")} />
-      <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 16 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Box
-          style={{
-            flexDirection: "column",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <Typography level="body-sm" textColor="muted" style={{ flex: 1 }}>
-            {t("home.findUserDescription")}
-          </Typography>
-          <Box
-            style={{
-              gap: 8,
-              flexDirection: "row",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-            }}
-          >
-            <Button
-              size="sm"
-              color="neutral"
-              variant="soft"
-              onPress={() => navigate("/staff/reports")}
-            >
-              {t("nav.reports")}
-            </Button>
-            <Button
-              size="sm"
-              color="neutral"
-              variant="soft"
-              onPress={() => navigate("/staff/spaces" as Href)}
-            >
-              {t("nav.spaces")}
-            </Button>
-            <Button
-              size="sm"
-              color="neutral"
-              variant="soft"
-              onPress={() => navigate("/staff/activity")}
-            >
-              {t("nav.activity")}
-            </Button>
-            <Button
-              size="sm"
-              color="neutral"
-              variant="soft"
-              onPress={() => navigate("/staff/appeals")}
-            >
-              {t("nav.appeals")}
-            </Button>
-            {app.account?.isDeveloper ? (
-              <Button
-                size="sm"
-                color="neutral"
-                variant="soft"
-                onPress={() => navigate("/staff/changelogs")}
+      <ScrollView contentContainerStyle={styles.content}>
+        <SheetSections>
+          {navGroups.map((group, groupIndex) => {
+            const items = group.items.filter(
+              (item) => !item.developerOnly || isDeveloper,
+            );
+            if (items.length === 0) return null;
+
+            return (
+              <SheetSection
+                key={group.labelKey ?? groupIndex}
+                label={group.labelKey ? t(group.labelKey) : undefined}
               >
-                {t("nav.changelogs")}
-              </Button>
-            ) : null}
-          </Box>
-        </Box>
-
-        <Input
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t("home.searchPlaceholder")}
-          autoCapitalize="none"
-        />
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <Box style={{ flexDirection: "row", gap: 8 }}>
-            {flagOptions.map((f) => (
-              <Button
-                key={f}
-                size="sm"
-                variant={flag === f ? "solid" : "soft"}
-                color={flag === f ? "primary" : "neutral"}
-                onPress={() => setFlag(f)}
-              >
-                {f === ANY_FLAG ? t("home.anyFlag") : f}
-              </Button>
-            ))}
-          </Box>
-        </ScrollView>
-
-        {isSnowflake && (
-          <Pressable onPress={() => goToUser(trimmedQuery)}>
-            <Paper variant="plain" style={{ padding: 12, borderRadius: 10 }}>
-              <Typography level="body-sm">
-                {t("home.goToUserId", { id: trimmedQuery })}
-              </Typography>
-            </Paper>
-          </Pressable>
-        )}
-
-        {isFetching && !isFetchingNextPage && (
-          <Typography level="body-sm" textColor="muted">
-            {t("home.searching")}
-          </Typography>
-        )}
-
-        {!isFetching &&
-          (trimmedQuery || effectiveFlag) &&
-          results.length === 0 &&
-          !isSnowflake && (
-            <Typography level="body-sm" textColor="muted">
-              {t("home.noUsers")}
-            </Typography>
-          )}
-
-        <Box style={{ gap: 8 }}>
-          {results.map((user) => (
-            <Pressable key={user.id} onPress={() => goToUser(user.id)}>
-              <Paper
-                variant="plain"
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 12,
-                  minWidth: 0,
-                }}
-              >
-                <UserAvatar user={user} size="md" />
-                <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Typography level="body-sm" weight={700} truncate="single">
-                    {user.displayName}
-                  </Typography>
-                  <Typography
-                    level="body-xs"
-                    textColor="muted"
-                    truncate="single"
-                  >
-                    @{user.username}
-                  </Typography>
-                </Box>
-              </Paper>
-            </Pressable>
-          ))}
-          {hasNextPage && (
-            <Button
-              color="neutral"
-              variant="soft"
-              disabled={isFetchingNextPage}
-              onPress={() => fetchNextPage()}
-            >
-              {isFetchingNextPage ? t("home.loading") : t("home.loadMore")}
-            </Button>
-          )}
-        </Box>
+                {items.map((item) => {
+                  const label = t(item.labelKey);
+                  const count = item.queue ? (counts?.[item.queue] ?? 0) : 0;
+                  return (
+                    <SheetRow
+                      key={item.labelKey}
+                      label={label}
+                      accessibilityLabel={
+                        count > 0 ? `${label} (${count})` : label
+                      }
+                      start={<SettingsIconTile Icon={item.icon} />}
+                      end={count > 0 ? <CountBadge count={count} /> : undefined}
+                      caret
+                      onPress={() => navigate(item.href)}
+                    />
+                  );
+                })}
+              </SheetSection>
+            );
+          })}
+        </SheetSections>
       </ScrollView>
     </Screen>
   );
-};
+});
 
-export default observer(StaffIndexScreen);
+const styles = StyleSheet.create({
+  screen: {
+    flexDirection: "column",
+  },
+  content: {
+    padding: 16,
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

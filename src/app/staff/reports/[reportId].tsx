@@ -3,6 +3,7 @@ import { ListSkeleton } from "@components/Skeletons";
 import { Paper } from "@components/Paper";
 import { Screen } from "@components/Screen/Screen";
 import { StaffHeader } from "@components/Staff/StaffHeader";
+import { STAFF_QUEUE_COUNTS_KEY } from "@components/Staff/staffQueues";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
@@ -167,7 +168,14 @@ const StaffReportDetailScreen = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
       queryClient.invalidateQueries({ queryKey: ["staff-reports"] });
+      queryClient.invalidateQueries({ queryKey: STAFF_QUEUE_COUNTS_KEY });
     },
+    onError: (exception) =>
+      app.toasts.error(
+        exception instanceof Error
+          ? exception.message
+          : t("report.errors.update"),
+      ),
   });
 
   const { mutate: takedownContent, isPending: takingDown } = useMutation({
@@ -180,8 +188,39 @@ const StaffReportDetailScreen = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
       queryClient.invalidateQueries({ queryKey: ["staff-reports"] });
+      queryClient.invalidateQueries({ queryKey: STAFF_QUEUE_COUNTS_KEY });
+      app.toasts.success(t("report.toasts.actionCompleted"));
     },
+    onError: (exception) =>
+      app.toasts.error(
+        exception instanceof Error
+          ? exception.message
+          : t("report.errors.action"),
+      ),
   });
+
+  const { mutate: lockdownSpace, isPending: lockingDown } = useMutation({
+    mutationKey: ["staff-report-lockdown", reportId],
+    mutationFn: () =>
+      app.rest.post<{ report: APIReportDetail; contentRemoved: boolean }>(
+        `/staff/reports/${reportId}/lockdown`,
+        {},
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey });
+      queryClient.invalidateQueries({ queryKey: ["staff-reports"] });
+      queryClient.invalidateQueries({ queryKey: STAFF_QUEUE_COUNTS_KEY });
+      app.toasts.success(t("report.toasts.lockdownSuccess"));
+    },
+    onError: (exception) =>
+      app.toasts.error(
+        exception instanceof Error
+          ? exception.message
+          : t("report.errors.lockdown"),
+      ),
+  });
+
+  const acting = takingDown || lockingDown;
 
   if (!isStaff) return null;
 
@@ -265,6 +304,22 @@ const StaffReportDetailScreen = () => {
               </Button>
             )}
 
+            {report.targetType === "space" && (
+              <Button
+                size="sm"
+                color="neutral"
+                variant="soft"
+                onPress={() =>
+                  navigate({
+                    pathname: "/staff/spaces/[spaceId]",
+                    params: { spaceId: report.targetId },
+                  })
+                }
+              >
+                {t("report.openSpacePanel")}
+              </Button>
+            )}
+
             {report.status === "pending" && (
               <Box
                 style={{
@@ -273,12 +328,25 @@ const StaffReportDetailScreen = () => {
                   gap: 8,
                 }}
               >
+                {report.targetType === "space" && (
+                  <Button
+                    size="sm"
+                    color="warning"
+                    variant="solid"
+                    disabled={acting || updatingStatus}
+                    onPress={() => lockdownSpace()}
+                  >
+                    {lockingDown
+                      ? t("working")
+                      : t("report.actions.lockDownSpace")}
+                  </Button>
+                )}
                 {report.targetType !== "user" && (
                   <Button
                     size="sm"
                     color="danger"
                     variant="solid"
-                    disabled={takingDown || updatingStatus}
+                    disabled={acting || updatingStatus}
                     onPress={() => takedownContent()}
                   >
                     {takingDown
@@ -290,7 +358,7 @@ const StaffReportDetailScreen = () => {
                   size="sm"
                   color="success"
                   variant="soft"
-                  disabled={updatingStatus || takingDown}
+                  disabled={updatingStatus || acting}
                   onPress={() => updateStatus("reviewed")}
                 >
                   {t("report.reviewedShort")}
@@ -299,7 +367,7 @@ const StaffReportDetailScreen = () => {
                   size="sm"
                   color="danger"
                   variant="soft"
-                  disabled={updatingStatus || takingDown}
+                  disabled={updatingStatus || acting}
                   onPress={() => updateStatus("actioned")}
                 >
                   {t("report.actionedShort")}
@@ -308,12 +376,27 @@ const StaffReportDetailScreen = () => {
                   size="sm"
                   color="neutral"
                   variant="soft"
-                  disabled={updatingStatus || takingDown}
+                  disabled={updatingStatus || acting}
                   onPress={() => updateStatus("dismissed")}
                 >
                   {t("report.dismiss")}
                 </Button>
               </Box>
+            )}
+
+            {report.status !== "pending" && report.reviewedBy && (
+              <Typography level="body-xs" textColor="muted">
+                {t("report.reviewedBy", {
+                  status: t(
+                    `report.status.${report.status}` as "report.status.pending",
+                  ),
+                  name:
+                    report.reviewedBy.globalName || report.reviewedBy.username,
+                })}
+                {report.reviewedAt
+                  ? ` · ${dayjs(report.reviewedAt).format("MMM D, YYYY h:mm A")}`
+                  : ""}
+              </Typography>
             )}
           </Paper>
         )}

@@ -18,7 +18,7 @@ interface Props {
 export const StaffHeader = observer(
   ({ title, showBack = false, backHref, backLabel, onClose }: Props) => {
     const { t } = useTranslation("staff");
-    const { back, navigate, canDismiss, canGoBack, dismiss } =
+    const { back, canDismiss, canGoBack, dismiss, dismissTo } =
       useAppNavigation();
     const { theme } = useTheme();
     const resolvedBackLabel = backLabel ?? t("title");
@@ -27,7 +27,7 @@ export const StaffHeader = observer(
 
     const handleBack = () => {
       if (backHref) {
-        navigate(backHref, { replace: true });
+        dismissTo(backHref);
         return;
       }
 

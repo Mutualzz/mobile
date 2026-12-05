@@ -2,14 +2,10 @@ import { Button } from "@components/Button";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { Paper } from "@components/Paper";
 import { Screen } from "@components/Screen/Screen";
-import {
-  WhatsNewSheet,
-  WHATS_NEW_SHEET_ID,
-} from "@components/Sheets/WhatsNewSheet";
+import { useWhatsNewSheet } from "@components/Changelog/WhatsNewPage";
 import { StaffHeader } from "@components/Staff/StaffHeader";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppStore } from "@hooks/useStores";
-import { useSheet } from "@hooks/useSheet";
 import type { APIChangelog } from "@mutualzz/types";
 import { Box, Input, Typography } from "@mutualzz/ui-native";
 import {
@@ -18,7 +14,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import type { Href } from "expo-router";
 import { useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
@@ -62,7 +57,6 @@ const StaffChangelogsScreen = () => {
   const app = useAppStore();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { openSheet } = useSheet();
   const isDeveloper = !!app.account?.isDeveloper;
 
   const [title, setTitle] = useState("");
@@ -73,12 +67,7 @@ const StaffChangelogsScreen = () => {
   const [mobileVersion, setMobileVersion] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const previewChangelog = (changelog: APIChangelog) => {
-    openSheet(
-      WHATS_NEW_SHEET_ID,
-      <WhatsNewSheet changelog={changelog} />,
-    );
-  };
+  const { preview: previewChangelog } = useWhatsNewSheet();
 
   useEffect(() => {
     if (isStaff && !isDeveloper) {
@@ -86,26 +75,21 @@ const StaffChangelogsScreen = () => {
     }
   }, [isStaff, isDeveloper, router]);
 
-  const {
-    data,
-    isFetching,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery({
-    queryKey: ["staff-changelogs"],
-    queryFn: ({ pageParam }) =>
-      app.rest.get<APIChangelog[]>("/staff/changelogs", {
-        ...(pageParam ? { before: pageParam } : {}),
-        limit: PAGE_LIMIT,
-      }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) =>
-      lastPage.length === PAGE_LIMIT
-        ? lastPage[lastPage.length - 1].id
-        : undefined,
-    enabled: isStaff && isDeveloper,
-  });
+  const { data, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useInfiniteQuery({
+      queryKey: ["staff-changelogs"],
+      queryFn: ({ pageParam }) =>
+        app.rest.get<APIChangelog[]>("/staff/changelogs", {
+          ...(pageParam ? { before: pageParam } : {}),
+          limit: PAGE_LIMIT,
+        }),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (lastPage) =>
+        lastPage.length === PAGE_LIMIT
+          ? lastPage[lastPage.length - 1].id
+          : undefined,
+      enabled: isStaff && isDeveloper,
+    });
 
   const changelogs = data?.pages.flat() ?? [];
 
@@ -127,6 +111,7 @@ const StaffChangelogsScreen = () => {
       setDesktopRustVersion("");
       setMobileVersion("");
       setError(null);
+      app.toasts.success(t("changelogs.published"));
       await queryClient.invalidateQueries({ queryKey: ["staff-changelogs"] });
     },
     onError: () => setError(t("changelogs.errors.publish")),
@@ -135,6 +120,7 @@ const StaffChangelogsScreen = () => {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => app.rest.delete(`/staff/changelogs/${id}`),
     onSuccess: async () => {
+      app.toasts.success(t("changelogs.deleted"));
       await queryClient.invalidateQueries({ queryKey: ["staff-changelogs"] });
     },
     onError: () => setError(t("changelogs.errors.delete")),
@@ -152,11 +138,7 @@ const StaffChangelogsScreen = () => {
 
   return (
     <Screen style={{ flexDirection: "column" }}>
-      <StaffHeader
-        title={t("pages.changelogs")}
-        showBack
-        backHref={"/staff"}
-      />
+      <StaffHeader title={t("pages.changelogs")} showBack backHref={"/staff"} />
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 16 }}
         keyboardShouldPersistTaps="handled"

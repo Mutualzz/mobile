@@ -154,8 +154,10 @@ const StaffAppealsScreen = () => {
               <Box style={{ flex: 1, gap: 2 }}>
                 <Typography level="body-md" weight={700}>
                   {appeal.user.globalName ?? appeal.user.username}
+                  {appeal.space ? ` · ${appeal.space.name}` : ""}
                 </Typography>
                 <Typography level="body-xs" textColor="muted">
+                  {appeal.space ? `${t("appeals.spaceLockdownAppeal")} · ` : ""}
                   @{appeal.user.username} · {dayjs(appeal.createdAt).calendar()}
                 </Typography>
               </Box>
@@ -169,6 +171,21 @@ const StaffAppealsScreen = () => {
             {appeal.staffResponse && (
               <Typography level="body-sm" textColor="muted">
                 {t("appeals.staffResponse", { text: appeal.staffResponse })}
+              </Typography>
+            )}
+
+            {appeal.reviewedBy && (
+              <Typography level="body-xs" textColor="muted">
+                {t("appeals.decidedBy", {
+                  status: t(
+                    `appeals.status.${appeal.status}` as "appeals.status.pending",
+                  ),
+                  name:
+                    appeal.reviewedBy.globalName || appeal.reviewedBy.username,
+                })}
+                {appeal.reviewedAt
+                  ? ` · ${dayjs(appeal.reviewedAt).calendar()}`
+                  : ""}
               </Typography>
             )}
 

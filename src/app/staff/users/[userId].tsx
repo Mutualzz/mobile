@@ -1,14 +1,11 @@
 import { Button } from "@components/Button";
 import { StaffUserSkeleton } from "@components/Skeletons";
-import { StaffUserDeleteConfirmSheet } from "@components/Staff/StaffUserDeleteConfirmSheet";
-import { StaffUserDisableConfirmSheet } from "@components/Staff/StaffUserDisableConfirmSheet";
-import { StaffUserForceLogoutConfirmSheet } from "@components/Staff/StaffUserForceLogoutConfirmSheet";
-import { StaffUserRestrictConfirmSheet } from "@components/Staff/StaffUserRestrictConfirmSheet";
-import { StaffUserWarnConfirmSheet } from "@components/Staff/StaffUserWarnConfirmSheet";
 import { Screen } from "@components/Screen/Screen";
 import { StaffHeader } from "@components/Staff/StaffHeader";
 import { UserAvatar } from "@components/User/UserAvatar";
-import { useSheet } from "@hooks/useSheet";
+import { useStaffUserSheets } from "@components/Staff/StaffUserPages";
+import { describeStaffAction } from "@components/Staff/staffActionLabels";
+import { StaffReportsSection } from "@components/Staff/StaffReportsSection";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppStore } from "@hooks/useStores";
 import {
@@ -41,54 +38,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView } from "react-native";
 import dayjs from "dayjs";
-import type { TFunction } from "i18next";
 
 const AUDIT_PAGE_LIMIT = 50;
 const NOTES_PAGE_LIMIT = 50;
-
-const describeAction = (action: string, t: TFunction<"staff">) => {
-  const actionLabels: Record<string, string> = {
-    "user.disable": t("auditActions.disabledAccount"),
-    "user.enable": t("auditActions.enabledAccount"),
-    "user.delete": t("auditActions.softDeletedAccount"),
-    "user.hard_delete": t("auditActions.hardDeletedAccount"),
-    "user.force_logout": t("auditActions.forcedLogout"),
-    "user.session_revoke": t("auditActions.revokedSession"),
-    "user.profile_update": t("auditActions.updatedProfile"),
-    "user.warn": t("auditActions.warnedUser"),
-    "user.restrict": t("auditActions.restrictedUser"),
-    "user.restrict_lift": t("auditActions.liftedRestriction"),
-  };
-
-  if (actionLabels[action]) return actionLabels[action];
-
-  const flagMatch = action.match(/^user\.flag\.(.+)\.(grant|revoke)$/);
-  if (flagMatch) {
-    const [, flag, verb] = flagMatch;
-    return verb === "grant"
-      ? t("auditActions.grantedFlag", { flag })
-      : t("auditActions.revokedFlag", { flag });
-  }
-
-  const spaceFlagMatch = action.match(
-    /^space\.flag\.(.+)\.(grant|revoke)$/,
-  );
-  if (spaceFlagMatch) {
-    const [, flag, verb] = spaceFlagMatch;
-    return verb === "grant"
-      ? t("auditActions.grantedSpaceFlag", { flag })
-      : t("auditActions.revokedSpaceFlag", { flag });
-  }
-
-  const takedownMatch = action.match(/^content\.takedown\.(.+)$/);
-  if (takedownMatch)
-    return t("auditActions.tookDownContent", { type: takedownMatch[1] });
-
-  if (action === "space.delete") return t("auditActions.shutDownSpace");
-  if (action === "space.lockdown") return t("auditActions.lockedDownSpace");
-
-  return action;
-};
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
@@ -112,7 +64,14 @@ const StaffUserScreen = () => {
   const { t: tSettings } = useTranslation("settings");
   const { isStaff } = useRequireStaffAccess();
   const app = useAppStore();
-  const { openSheet } = useSheet();
+  const {
+    openDisable,
+    openForceLogout,
+    openWarn,
+    openRestrict,
+    openDelete,
+    openSetPassword,
+  } = useStaffUserSheets();
   const queryClient = useQueryClient();
   const { userId } = useLocalSearchParams<{ userId: string }>();
   const router = useRouter();
@@ -322,7 +281,7 @@ const StaffUserScreen = () => {
   if (isLoading) {
     return (
       <Screen style={{ flexDirection: "column" }}>
-        <StaffHeader title={t("title")} showBack backHref="/staff" />
+        <StaffHeader title={t("title")} showBack />
         <StaffUserSkeleton label={t("home.loading")} />
       </Screen>
     );
@@ -331,7 +290,7 @@ const StaffUserScreen = () => {
   if (isError || !user || !privateUser) {
     return (
       <Screen style={{ flexDirection: "column" }}>
-        <StaffHeader title={t("title")} showBack backHref="/staff" />
+        <StaffHeader title={t("title")} showBack />
         <Box
           style={{
             flex: 1,
@@ -347,6 +306,7 @@ const StaffUserScreen = () => {
     );
   }
 
+  const staffTarget = { userId: user.id, username: user.username };
   const isDisabled = user.flags.has("Disabled");
   const isDeleted = user.flags.has("Deleted");
   const isProtectedTarget =
@@ -357,7 +317,7 @@ const StaffUserScreen = () => {
 
   return (
     <Screen style={{ flexDirection: "column" }}>
-      <StaffHeader title={user.displayName} showBack backHref="/staff" />
+      <StaffHeader title={user.displayName} showBack />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
         <Box
           style={{
@@ -473,6 +433,14 @@ const StaffUserScreen = () => {
               label={t("user.info.created")}
               value={dayjs(privateUser.createdAt).format("MMM D, YYYY h:mm A")}
             />
+            <DetailRow
+              label={t("user.info.lastSeen")}
+              value={
+                privateUser.lastSeenAt
+                  ? dayjs(privateUser.lastSeenAt).format("MMM D, YYYY h:mm A")
+                  : t("user.info.never")
+              }
+            />
             {isRestricted && (
               <DetailRow
                 label={t("user.info.restrictedUntil")}
@@ -563,16 +531,7 @@ const StaffUserScreen = () => {
                   <Button
                     color="danger"
                     onPress={() =>
-                      openSheet(
-                        `staff-disable-user-${user.id}`,
-                        <StaffUserDisableConfirmSheet
-                          userId={user.id}
-                          username={user.username}
-                          disable={!isDisabled}
-                          onSuccess={handleUpdated}
-                          sheetId={`staff-disable-user-${user.id}`}
-                        />,
-                      )
+                      openDisable(staffTarget, !isDisabled, handleUpdated)
                     }
                   >
                     {isDisabled
@@ -582,32 +541,14 @@ const StaffUserScreen = () => {
                   <Button
                     color="danger"
                     onPress={() =>
-                      openSheet(
-                        `staff-force-logout-user-${user.id}`,
-                        <StaffUserForceLogoutConfirmSheet
-                          userId={user.id}
-                          username={user.username}
-                          onSuccess={handleForcedLogout}
-                          sheetId={`staff-force-logout-user-${user.id}`}
-                        />,
-                      )
+                      openForceLogout(staffTarget, handleForcedLogout)
                     }
                   >
                     {t("user.actions.forceLogout")}
                   </Button>
                   <Button
                     color="warning"
-                    onPress={() =>
-                      openSheet(
-                        `staff-warn-user-${user.id}`,
-                        <StaffUserWarnConfirmSheet
-                          userId={user.id}
-                          username={user.username}
-                          onSuccess={handleWarned}
-                          sheetId={`staff-warn-user-${user.id}`}
-                        />,
-                      )
-                    }
+                    onPress={() => openWarn(staffTarget, handleWarned)}
                   >
                     {t("user.actions.warnUser")}
                   </Button>
@@ -622,17 +563,7 @@ const StaffUserScreen = () => {
                   ) : (
                     <Button
                       color="warning"
-                      onPress={() =>
-                        openSheet(
-                          `staff-restrict-user-${user.id}`,
-                          <StaffUserRestrictConfirmSheet
-                            userId={user.id}
-                            username={user.username}
-                            onSuccess={handleUpdated}
-                            sheetId={`staff-restrict-user-${user.id}`}
-                          />,
-                        )
-                      }
+                      onPress={() => openRestrict(staffTarget, handleUpdated)}
                     >
                       {t("user.actions.restrictUser")}
                     </Button>
@@ -640,17 +571,11 @@ const StaffUserScreen = () => {
                   <Button
                     color="danger"
                     onPress={() =>
-                      openSheet(
-                        `staff-delete-user-${user.id}`,
-                        <StaffUserDeleteConfirmSheet
-                          userId={user.id}
-                          username={user.username}
-                          isFounder={!!app.account?.isFounder}
-                          onSoftDeleted={handleUpdated}
-                          onHardDeleted={handleHardDeleted}
-                          sheetId={`staff-delete-user-${user.id}`}
-                        />,
-                      )
+                      openDelete(staffTarget, {
+                        isFounder: !!app.account?.isFounder,
+                        onSoftDeleted: handleUpdated,
+                        onHardDeleted: handleHardDeleted,
+                      })
                     }
                   >
                     {t("user.actions.softDeleteAccount")}
@@ -661,21 +586,24 @@ const StaffUserScreen = () => {
                 <Button
                   color="danger"
                   onPress={() =>
-                    openSheet(
-                      `staff-hard-delete-user-${user.id}`,
-                      <StaffUserDeleteConfirmSheet
-                        userId={user.id}
-                        username={user.username}
-                        isFounder
-                        allowHardDeleteOnly
-                        onSoftDeleted={handleUpdated}
-                        onHardDeleted={handleHardDeleted}
-                        sheetId={`staff-hard-delete-user-${user.id}`}
-                      />,
-                    )
+                    openDelete(staffTarget, {
+                      isFounder: true,
+                      allowHardDeleteOnly: true,
+                      onSoftDeleted: handleUpdated,
+                      onHardDeleted: handleHardDeleted,
+                    })
                   }
                 >
                   {t("user.actions.hardDeleteAccount")}
+                </Button>
+              )}
+              {app.account?.isFounder && (
+                <Button
+                  color="danger"
+                  variant="soft"
+                  onPress={() => openSetPassword(staffTarget)}
+                >
+                  {t("user.actions.setPassword")}
                 </Button>
               )}
             </>
@@ -795,6 +723,15 @@ const StaffUserScreen = () => {
 
         <Box style={{ gap: 8 }}>
           <Typography level="body-md" weight={700}>
+            {t("nav.reports")}
+          </Typography>
+          <StaffReportsSection target={{ userId: privateUser.id }} />
+        </Box>
+
+        <Divider lineColor="muted" style={{ opacity: 0.35 }} />
+
+        <Box style={{ gap: 8 }}>
+          <Typography level="body-md" weight={700}>
             {t("sections.audit")}
           </Typography>
           {!isFetchingActions && actions.length === 0 ? (
@@ -807,7 +744,7 @@ const StaffUserScreen = () => {
                 <Box key={entry.id} style={{ gap: 2 }}>
                   <Typography level="body-sm">
                     {entry.actor.globalName || entry.actor.username}{" "}
-                    {describeAction(entry.action, t)}
+                    {describeStaffAction(entry.action, t)}
                   </Typography>
                   {entry.reason && (
                     <Typography level="body-sm" textColor="muted">
