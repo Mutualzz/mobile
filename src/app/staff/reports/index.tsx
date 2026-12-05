@@ -39,6 +39,8 @@ const targetTypeValues = [
   "comment",
   "user",
   "space",
+  "theme",
+  "font",
 ] as const;
 
 function getTakedownKey(targetType: string) {

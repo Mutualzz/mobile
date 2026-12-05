@@ -33,7 +33,10 @@ export const THEME_TYPE_FILTERS = ["all", "dark", "light"] as const;
 
 export type ThemeTypeFilter = (typeof THEME_TYPE_FILTERS)[number];
 
-type RowTheme = Pick<Theme, "colors" | "typography">;
+interface RowTheme {
+  colors: Pick<Theme["colors"], "background" | "primary">;
+  typography: { colors: Pick<Theme["typography"]["colors"], "primary"> };
+}
 
 const solidColor = (color: ColorLike) =>
   formatColor(extractColors(color)?.[0] ?? color);

@@ -1,4 +1,8 @@
 import { Button } from "@components/Button";
+import { LICENSE_LABEL_KEYS } from "@components/FontPicker/useFonts";
+import { ThemeRow } from "@components/Theme/ThemeList";
+import { useGoogleFont } from "@hooks/useGoogleFont";
+import { formatCustomFontIdRef } from "@mutualzz/ui-core";
 import { ListSkeleton } from "@components/Skeletons";
 import { Paper } from "@components/Paper";
 import { Screen } from "@components/Screen/Screen";
@@ -10,6 +14,7 @@ import { useAppStore } from "@hooks/useStores";
 import { reportReasonKeys } from "@mutualzz/i18n";
 import type {
   APIReportContent,
+  APIReportFontContent,
   APIReportDetail,
   ReportStatus,
 } from "@mutualzz/types";
@@ -25,6 +30,29 @@ function getTakedownKey(targetType: string) {
   return targetType === "space"
     ? "report.actions.shutDownSpace"
     : "report.actions.takeDownContent";
+}
+
+function ReportedFont({ font, owner }: APIReportFontContent) {
+  const { t } = useTranslation("staff");
+  const { t: tSettings } = useTranslation("settings");
+  const { fontFamily } = useGoogleFont(formatCustomFontIdRef(font.id));
+  const ownerName =
+    owner?.globalName || owner?.username || t("report.content.unknown");
+
+  return (
+    <Box style={{ gap: 4 }}>
+      <Typography
+        level="title-md"
+        style={fontFamily ? { fontFamily } : undefined}
+      >
+        {font.displayName}
+      </Typography>
+      <Typography level="body-xs" textColor="muted">
+        {t("report.content.byAuthor", { author: ownerName })} ·{" "}
+        {tSettings(LICENSE_LABEL_KEYS[font.licenseKind])}
+      </Typography>
+    </Box>
+  );
 }
 
 function ReportContentPreview({
@@ -110,6 +138,35 @@ function ReportContentPreview({
         {user.globalName || user.username} (@{user.username})
       </Typography>
     );
+  }
+
+  if (content.type === "theme") {
+    const reportedTheme = content.data.theme;
+    const authorName =
+      reportedTheme.author?.globalName ||
+      reportedTheme.author?.username ||
+      t("report.content.unknown");
+
+    return (
+      <Box style={{ gap: 8 }}>
+        <ThemeRow
+          name={reportedTheme.name}
+          selected={false}
+          onSelect={() => undefined}
+          theme={reportedTheme}
+        />
+        <Typography level="body-xs" textColor="muted">
+          {t("report.content.byAuthor", { author: authorName })}
+        </Typography>
+        {reportedTheme.description && (
+          <Typography level="body-sm">{reportedTheme.description}</Typography>
+        )}
+      </Box>
+    );
+  }
+
+  if (content.type === "font") {
+    return <ReportedFont {...content.data} />;
   }
 
   if (content.type === "space") {
