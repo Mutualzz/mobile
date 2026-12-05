@@ -2,7 +2,6 @@ import { useBridgeListSync } from "@hooks/useBridgeListSync";
 import { useNavigateToModeHub } from "@hooks/useNavigateToModeHub";
 import { useAppStore } from "@hooks/useStores";
 import {
-  isAtMobileSpacesHub,
   resolveActiveModeKey,
   shouldClearPendingMode,
   shouldIgnoreSpacesHubTap,
@@ -93,17 +92,13 @@ export const HubModeSwitcher = observer(() => {
             accessibilityLabel={mode.label}
             accessibilityState={{ selected: isActive }}
             onPress={() => {
-              const atSpacesHub = isAtMobileSpacesHub(
-                pathname,
-                app.spacesDrawerOpen,
-              );
+              const atSpacesHub =
+                app.chatPanels.spaces === "channels" &&
+                pathname.startsWith("/spaces") &&
+                !pathname.includes("/bridges/") &&
+                !pathname.includes("/settings");
               if (
-                shouldIgnoreSpacesHubTap(
-                  mode.key,
-                  active,
-                  pending,
-                  atSpacesHub,
-                )
+                shouldIgnoreSpacesHubTap(mode.key, active, pending, atSpacesHub)
               ) {
                 return;
               }

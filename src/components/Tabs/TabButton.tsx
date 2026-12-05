@@ -37,9 +37,9 @@ const TabButtonComponent = forwardRef<View, Props>(
     return (
       <Pressable
         ref={ref}
-        style={({ pressed }) => {
+        style={({ pressed, hovered }) => {
           const resolvedStyle =
-            typeof style === "function" ? style({ pressed }) : style;
+            typeof style === "function" ? style({ pressed, hovered }) : style;
 
           const containerVariant = resolveButtonContainerStyles(theme, color, {
             disabled: false,

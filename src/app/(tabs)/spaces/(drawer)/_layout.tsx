@@ -1,41 +1,68 @@
 import { BridgeChatView } from "@components/Bridge/BridgeChatView";
 import { ChannelContentPane } from "@components/Channel/ChannelContentPane";
 import { ChannelList } from "@components/Channel/ChannelList/ChannelList";
-import { SwipeableDrawer } from "@components/Navigation/SwipeableDrawer";
+import { MemberListPanel } from "@components/MemberList/MemberListPanel";
+import { ChatPanels } from "@components/Navigation/ChatPanels";
 import { SpaceLockdownOverlay } from "@components/Space/SpaceLockdownOverlay";
+import { SpaceLockdownGuard } from "@components/Space/SpaceLockdownGuard";
 import { SpacesSidebar } from "@components/Space/SpacesSidebar";
+import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
-import { Box, hasOpenSheets } from "@mutualzz/ui-native";
-import { useFocusEffect, useLocalSearchParams, usePathname } from "expo-router";
+import { ChannelType } from "@mutualzz/types";
+import { Box } from "@mutualzz/ui-native";
+import type { ChatPanel } from "@stores/App.store";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  usePathname,
+  useRouter,
+} from "expo-router";
 import { runInAction } from "mobx";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useRef } from "react";
-import { BackHandler } from "react-native";
-
-const DRAWER_ANIM_MS = 280;
 
 const SpacesDrawerLayout = () => {
   const app = useAppStore();
   const { navigate } = useAppNavigation();
+  const router = useRouter();
+  const navigation = useNavigation();
   const activeSpace = app.spaces.active;
   const pathname = usePathname();
-  const { spaceId, channelId, bridgeId } = useLocalSearchParams<{
+  const openVoiceSheet = useVoiceSheet();
+  const { spaceId, channelId, bridgeId, voice } = useLocalSearchParams<{
     spaceId?: string;
     channelId?: string;
     bridgeId?: string;
+    voice?: string;
   }>();
   const onBridgeRoute = pathname.includes("/bridges/") || Boolean(bridgeId);
   const lastSyncedChannelIdRef = useRef<string | undefined>(undefined);
+  const syncedSpaceIdRef = useRef<string | undefined>(undefined);
   const resolvingChannelIdRef = useRef<string | undefined>(undefined);
-  const prevDrawerOpenRef = useRef(app.spacesDrawerOpen);
+  const panelRouteKeyRef = useRef<string | undefined>(undefined);
   const channelFromRoute = channelId ? app.channels.get(channelId) : undefined;
-  const onDetailRoute = Boolean(channelId) || onBridgeRoute;
-  const listSpaceId =
-    spaceId ??
-    app.spaces.activeId ??
-    (channelId ? app.channels.get(channelId)?.spaceId : undefined) ??
-    (bridgeId ? app.bridgeChat.spaceIdByBridge.get(bridgeId) : undefined);
+  const spaceFromRoute = spaceId ? app.spaces.get(spaceId) : undefined;
+  const panelRouteKey = bridgeId
+    ? `bridge:${bridgeId}`
+    : channelId
+      ? `channel:${channelId}`
+      : spaceId
+        ? `space:${spaceId}`
+        : undefined;
+  const panelChannel = channelId ? channelFromRoute : app.channels.active;
+  const membersChannel =
+    !bridgeId && panelChannel?.spaceId && panelChannel.type === ChannelType.Text
+      ? panelChannel
+      : undefined;
+  const membersSpaceId = membersChannel?.spaceId;
+  const membersChannelId = membersChannel?.id;
+  const routePanel: ChatPanel | undefined = panelRouteKey
+    ? channelId || bridgeId
+      ? "chat"
+      : "channels"
+    : undefined;
 
   useEffect(() => {
     return () => {
@@ -43,13 +70,24 @@ const SpacesDrawerLayout = () => {
     };
   }, [app]);
 
+  const navigateToFallbackSpace = useCallback(() => {
+    const activeSpaceId = app.spaces.activeId;
+    const fallbackSpaceId =
+      activeSpaceId && app.spaces.has(activeSpaceId)
+        ? activeSpaceId
+        : (app.spaces.mostRecentSpace ?? app.spaces.all[0])?.id;
+    if (fallbackSpaceId) router.navigate(`/spaces/${fallbackSpaceId}`);
+    else router.replace("/spaces");
+  }, [app, router]);
+
   const syncSpaceAndChannel = useCallback(() => {
+    if (!navigation.isFocused()) return;
     if (app.mode !== "spaces") app.setMode("spaces");
 
     if (onBridgeRoute) {
       lastSyncedChannelIdRef.current = undefined;
+      syncedSpaceIdRef.current = undefined;
       resolvingChannelIdRef.current = undefined;
-      if (!app.spacesDrawerOpen) app.setSpacesDrawerOpen(false);
       const bridgeSpaceId =
         spaceId ??
         (bridgeId ? app.bridgeChat.spaceIdByBridge.get(bridgeId) : undefined);
@@ -61,7 +99,25 @@ const SpacesDrawerLayout = () => {
     }
 
     if (channelId) {
-      if (lastSyncedChannelIdRef.current === channelId) return;
+      syncedSpaceIdRef.current = undefined;
+
+      if (lastSyncedChannelIdRef.current === channelId) {
+        const routeChannel = app.channels.get(channelId);
+        if (routeChannel) {
+          if (
+            app.channels.activeId === channelId &&
+            app.spaces.activeId === routeChannel.spaceId
+          ) {
+            return;
+          }
+        } else {
+          if (!app.token) return;
+
+          lastSyncedChannelIdRef.current = undefined;
+          navigateToFallbackSpace();
+          return;
+        }
+      }
 
       const channel = app.channels.get(channelId);
       if (channel) {
@@ -72,9 +128,9 @@ const SpacesDrawerLayout = () => {
         if (channelSpaceId && channelSpaceId !== app.spaces.activeId) {
           app.spaces.setActive(channelSpaceId);
         }
+        if (channelSpaceId) app.spaces.setMostRecentSpace(channelSpaceId);
 
         app.channels.setActive(channelId);
-        if (!app.spacesDrawerOpen) app.setSpacesDrawerOpen(false);
 
         if (channelSpaceId) {
           app.channels.setMostRecentChannelForSpace(channelSpaceId, channelId);
@@ -88,9 +144,12 @@ const SpacesDrawerLayout = () => {
       if (resolvingChannelIdRef.current !== channelId) {
         resolvingChannelIdRef.current = channelId;
         void app.channels.resolve(channelId).catch(() => {
-          if (resolvingChannelIdRef.current === channelId) {
-            resolvingChannelIdRef.current = undefined;
+          if (resolvingChannelIdRef.current !== channelId) return;
+          resolvingChannelIdRef.current = undefined;
+          if (!app.token || !app.isGatewayReady || !navigation.isFocused()) {
+            return;
           }
+          navigateToFallbackSpace();
         });
       }
       return;
@@ -99,15 +158,55 @@ const SpacesDrawerLayout = () => {
     lastSyncedChannelIdRef.current = undefined;
     resolvingChannelIdRef.current = undefined;
 
-    if (spaceId && spaceId !== app.spaces.activeId) {
+    if (!spaceId) return;
+
+    if (syncedSpaceIdRef.current === spaceId) {
+      const activeSpaceId = app.spaces.activeId;
+      const activeSpaceMovedOn =
+        !!activeSpaceId &&
+        activeSpaceId !== spaceId &&
+        app.spaces.has(activeSpaceId);
+      const routeSpaceRemoved = !app.spaces.has(spaceId);
+
+      if (activeSpaceMovedOn || routeSpaceRemoved) {
+        if (!app.token) return;
+
+        syncedSpaceIdRef.current = undefined;
+        if (activeSpaceMovedOn) {
+          app.spaces.setMostRecentSpace(activeSpaceId);
+          router.navigate(`/spaces/${activeSpaceId}`);
+        } else {
+          router.replace("/spaces");
+        }
+        return;
+      }
+    }
+
+    if (app.spaces.has(spaceId)) syncedSpaceIdRef.current = spaceId;
+    else if (app.isGatewayReady) return;
+
+    if (spaceId !== app.spaces.activeId) {
       app.spaces.setActive(spaceId);
       app.spaces.setMostRecentSpace(spaceId);
     }
-  }, [spaceId, channelId, bridgeId, onBridgeRoute, app]);
+
+    if (app.channels.active?.spaceId !== spaceId) {
+      app.channels.setPreferredActive();
+    }
+  }, [
+    spaceId,
+    channelId,
+    bridgeId,
+    onBridgeRoute,
+    app,
+    navigation,
+    router,
+    navigateToFallbackSpace,
+  ]);
 
   useEffect(() => {
     syncSpaceAndChannel();
-  }, [syncSpaceAndChannel, channelFromRoute?.id]);
+  }, [syncSpaceAndChannel, channelFromRoute?.id, spaceFromRoute?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -116,50 +215,55 @@ const SpacesDrawerLayout = () => {
   );
 
   useEffect(() => {
-    const wasOpen = prevDrawerOpenRef.current;
-    prevDrawerOpenRef.current = app.spacesDrawerOpen;
-    if (!wasOpen && app.spacesDrawerOpen && onDetailRoute && listSpaceId) {
-      const timeout = setTimeout(() => {
-        navigate(`/spaces/${listSpaceId}`, { replace: true });
-      }, DRAWER_ANIM_MS);
-      return () => clearTimeout(timeout);
-    }
-  }, [app.spacesDrawerOpen, onDetailRoute, listSpaceId, navigate]);
+    if (voice !== "1" || !channelFromRoute) return;
+    router.setParams({ voice: undefined });
+    if (channelFromRoute.isVoiceChannel) openVoiceSheet(channelFromRoute.id);
+  }, [channelFromRoute, openVoiceSheet, router, voice]);
 
   useEffect(() => {
-    if (channelId || onBridgeRoute) {
-      app.setSpacesDrawerOpen(false);
-    }
-  }, []);
+    if (!routePanel || panelRouteKeyRef.current === panelRouteKey) return;
+    panelRouteKeyRef.current = panelRouteKey;
+    app.setChatPanel("spaces", routePanel);
+  }, [app, panelRouteKey, routePanel]);
 
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (hasOpenSheets()) return false;
-        if (app.mode !== "spaces") return false;
+  const handlePanelChange = useCallback(
+    (panel: ChatPanel) => {
+      if (panel !== "chat" || bridgeId) return;
 
-        if (!app.spacesDrawerOpen) {
-          app.setSpacesDrawerOpen(true);
-          return true;
-        }
+      if (app.channels.active?.spaceId !== app.spaces.activeId) {
+        app.channels.setPreferredActive();
+      }
+      const activeChannel = app.channels.active;
+      if (!activeChannel?.spaceId || activeChannel.id === channelId) return;
 
-        if (onDetailRoute && listSpaceId) {
-          navigate(`/spaces/${listSpaceId}`, { replace: true });
-          return true;
-        }
+      navigate(`/spaces/channel/${activeChannel.id}`);
+    },
+    [app, bridgeId, channelId, navigate],
+  );
 
-        return false;
-      },
-    );
-    return () => subscription.remove();
-  }, [app, onDetailRoute, listSpaceId, navigate]);
+  const prefetchMembers = useCallback(() => {
+    if (!membersSpaceId || !membersChannelId) return;
+    app.gateway.ensureMemberList(membersSpaceId, membersChannelId);
+  }, [app, membersSpaceId, membersChannelId]);
 
   return (
-    <SwipeableDrawer
-      open={app.spacesDrawerOpen}
-      onOpenChange={(open) => app.setSpacesDrawerOpen(open)}
-      drawerContent={
+    <ChatPanels
+      scope="spaces"
+      initialPanel={routePanel}
+      onPanelChange={handlePanelChange}
+      rightEnabled={Boolean(membersChannel)}
+      onRightPanelPrefetch={prefetchMembers}
+      rightPanel={
+        membersChannel ? (
+          <Box style={{ flex: 1, position: "relative" }}>
+            <MemberListPanel channel={membersChannel} />
+            {activeSpace && (
+              <SpaceLockdownOverlay space={activeSpace} showMessage={false} />
+            )}
+          </Box>
+        ) : null
+      }
+      leftPanel={
         <Box
           style={{
             flex: 1,
@@ -170,11 +274,7 @@ const SpacesDrawerLayout = () => {
           <Box style={{ flex: 1, position: "relative" }}>
             <ChannelList />
             {activeSpace && (
-              <SpaceLockdownOverlay
-                space={activeSpace}
-                showMessage={false}
-                headerClearance={56}
-              />
+              <SpaceLockdownOverlay space={activeSpace} showMessage={false} />
             )}
           </Box>
         </Box>
@@ -194,8 +294,9 @@ const SpacesDrawerLayout = () => {
           <ChannelContentPane />
         )}
         {activeSpace && <SpaceLockdownOverlay space={activeSpace} />}
+        <SpaceLockdownGuard />
       </Box>
-    </SwipeableDrawer>
+    </ChatPanels>
   );
 };
 
