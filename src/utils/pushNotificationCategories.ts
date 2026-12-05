@@ -21,6 +21,7 @@ export function ensureDmReplyNotificationCategory() {
         },
         options: {
           opensAppToForeground: false,
+          isAuthenticationRequired: true,
         },
       },
     ],

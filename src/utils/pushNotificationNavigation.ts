@@ -5,6 +5,7 @@ export interface NotificationNavigationData {
   url?: unknown;
   channelId?: unknown;
   pushType?: unknown;
+  notificationType?: unknown;
 }
 
 export function resolveNotificationHref(
@@ -16,6 +17,10 @@ export function resolveNotificationHref(
       : undefined;
   const pushType =
     data.pushType === "dm" || data.pushType === "call" ? "dm" : "mention";
+  const isInboxPush = data.pushType === "inbox";
+
+  if (isInboxPush && data.notificationType === "scheduled_failed")
+    return "/inbox?tab=scheduled" as Href;
 
   const url = typeof data.url === "string" ? data.url : undefined;
   if (url) {
@@ -50,7 +55,8 @@ export function resolveNotificationHref(
     }
 
     if (path.startsWith("support/tickets/")) {
-      return `/${path}` as Href;
+      const ticketId = path.slice("support/tickets/".length);
+      if (ticketId) return `/settings/support/${ticketId}` as Href;
     }
   }
 
@@ -61,6 +67,8 @@ export function resolveNotificationHref(
 
     return `/spaces/channel/${channelId}` as Href;
   }
+
+  if (isInboxPush) return "/inbox" as Href;
 
   return null;
 }

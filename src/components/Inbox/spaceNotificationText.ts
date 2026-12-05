@@ -1,6 +1,16 @@
 import type { APINotification } from "@mutualzz/types";
 import type { TFunction } from "i18next";
 
+export const themeFontRemovedText = (
+  notification: APINotification,
+  t: TFunction,
+): string =>
+  t("notifications.themeFontRemoved", {
+    ns: "common",
+    font: notification.data.fontName ?? "",
+    theme: notification.data.themeName ?? "",
+  });
+
 export const spaceNotificationText = (
   notification: APINotification,
   t: TFunction,

@@ -1,3 +1,4 @@
+import { FriendRow } from "@components/Friends/FriendRow";
 import { IconButton } from "@components/IconButton";
 import { PinnedMessageCard } from "@components/Channel/PinnedMessageCard";
 import { ScheduledPostCard } from "@components/Feed/ScheduledPostCard";
@@ -8,19 +9,17 @@ import {
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
-import { useSheet } from "@hooks/useSheet";
 import {
   MESSAGE_SCHEDULE_PRESETS,
   resolveMessageSchedulePreset,
 } from "@mutualzz/client";
-import { PickTimeSheet, schedulePresetLabel } from "./PickTimeSheet";
-import { EditScheduledSheet } from "./EditScheduledSheet";
-import {
-  clearMentionCaches,
-  mentionsQueryKey,
-  removeMentionFromCaches,
-} from "./mentionsCache";
+import { schedulePresetLabel, usePickTimePage } from "./PickTimePage";
+import { useEditScheduledSheet } from "./EditScheduledPage";
+import type { MentionFilters } from "./mentionFilters";
+import { mentionsQueryKey, removeMentionFromCaches } from "./mentionsCache";
 import type { APINotification } from "@mutualzz/types";
+import { MAX_BOOKMARKS, MAX_REMINDERS } from "@mutualzz/validators";
+import dayjs from "dayjs";
 import { Box, Button, Typography, useTheme } from "@mutualzz/ui-native";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
@@ -32,7 +31,7 @@ import {
   CheckIcon,
   PaperPlaneTiltIcon,
   PlanetIcon,
-  SlidersHorizontalIcon,
+  TextAaIcon,
   TrayIcon,
   WarningCircleIcon,
   XIcon,
@@ -53,7 +52,11 @@ import {
   type InboxTab,
   useOpenChannel,
 } from "./InboxParts";
-import { spaceNotificationText } from "./spaceNotificationText";
+import {
+  spaceNotificationText,
+  themeFontRemovedText,
+} from "./spaceNotificationText";
+import { MentionedChannelItem, UnreadDMChannelItem } from "./ChannelInboxItems";
 
 const useIconColor = () => useTheme().theme.colors.primary;
 
@@ -201,6 +204,15 @@ const NotificationEntry = observer(
                 : undefined,
           };
         }
+        case "theme_font_removed":
+          return {
+            leading: (
+              <IconBubble>
+                <TextAaIcon size={18} weight="bold" color={iconColor} />
+              </IconBubble>
+            ),
+            text: themeFontRemovedText(notification, i18n.t),
+          };
       }
     })();
 
@@ -251,7 +263,6 @@ export const ForYouTab = observer(
   ({ onSelectTab }: { onSelectTab: (tab: InboxTab) => void }) => {
     const app = useAppStore();
     const { t } = useTranslation("common");
-    const { t: tChat } = useTranslation("chat");
     const iconColor = useIconColor();
     const [newIds] = useState(
       () =>
@@ -263,8 +274,9 @@ export const ForYouTab = observer(
     );
 
     useEffect(() => {
-      if (!app.notifications.loaded) void app.notifications.load();
-    }, [app.notifications]);
+      if (app.isGatewayReady && !app.notifications.loaded)
+        void app.notifications.load();
+    }, [app.isGatewayReady, app.notifications, app.notifications.loaded]);
 
     useEffect(() => {
       app.notifications.markAllRead();
@@ -287,65 +299,45 @@ export const ForYouTab = observer(
         />
       );
 
+    const startOfToday = dayjs().startOf("day").valueOf();
+    const todayNotifications = notifications.filter(
+      (notification) =>
+        new Date(notification.createdAt).getTime() >= startOfToday,
+    );
+    const earlierNotifications = notifications.filter(
+      (notification) =>
+        new Date(notification.createdAt).getTime() < startOfToday,
+    );
+
+    const renderNotification = (notification: APINotification) => (
+      <NotificationEntry
+        key={notification.id}
+        notification={notification}
+        isNew={newIds.has(notification.id)}
+        onSelectTab={onSelectTab}
+      />
+    );
+
     return (
       <Box style={{ gap: 16 }}>
         {incoming.length > 0 && (
-          <Box style={{ gap: 8 }}>
+          <Box style={{ gap: 4 }}>
             <SectionLabel>{t("notifications.friendRequests")}</SectionLabel>
-            {incoming.map((relationship) => {
-              const userId = relationship.otherUserIdForMe;
-              const user = userId ? app.users.get(userId) : undefined;
-              if (!userId || !user) return null;
-              return (
-                <Box
-                  key={relationship.id}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
-                >
-                  <UserAvatar user={user} size="md" />
-                  <Typography
-                    level="body-sm"
-                    style={{ flex: 1 }}
-                    truncate="single"
-                  >
-                    {user.displayName}
-                  </Typography>
-                  <Button
-                    size="sm"
-                    color="success"
-                    onPress={() =>
-                      void app.relationships.acceptFriendRequest(userId)
-                    }
-                  >
-                    {tChat("contextMenu.acceptFriendRequest")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="soft"
-                    onPress={() =>
-                      void app.relationships.declineFriendRequest(userId)
-                    }
-                  >
-                    {tChat("contextMenu.declineFriendRequest")}
-                  </Button>
-                </Box>
-              );
-            })}
+            {incoming.map((relationship) => (
+              <FriendRow key={relationship.id} relationship={relationship} />
+            ))}
           </Box>
         )}
-        {notifications.length > 0 && (
-          <Box>
-            {notifications.map((notification) => (
-              <NotificationEntry
-                key={notification.id}
-                notification={notification}
-                isNew={newIds.has(notification.id)}
-                onSelectTab={onSelectTab}
-              />
-            ))}
+        {todayNotifications.length > 0 && (
+          <Box style={{ gap: 2 }}>
+            <SectionLabel>{t("notifications.today")}</SectionLabel>
+            {todayNotifications.map(renderNotification)}
+          </Box>
+        )}
+        {earlierNotifications.length > 0 && (
+          <Box style={{ gap: 2 }}>
+            <SectionLabel>{t("notifications.earlier")}</SectionLabel>
+            {earlierNotifications.map(renderNotification)}
           </Box>
         )}
         {app.notifications.hasMore && (
@@ -367,14 +359,10 @@ export const UnreadsTab = observer(() => {
   const app = useAppStore();
   const { t } = useTranslation("common");
   const iconColor = useIconColor();
-  const openChannel = useOpenChannel();
+  const unreadDirectChannels = getUnreadDirectChannels(app);
+  const mentionedSpaceChannels = getMentionedSpaceChannels(app);
 
-  const channels = [
-    ...getUnreadDirectChannels(app),
-    ...getMentionedSpaceChannels(app),
-  ];
-
-  if (channels.length === 0)
+  if (unreadDirectChannels.length + mentionedSpaceChannels.length === 0)
     return (
       <InboxEmptyState
         icon={<TrayIcon size={40} weight="duotone" color={iconColor} />}
@@ -383,268 +371,115 @@ export const UnreadsTab = observer(() => {
       />
     );
 
-  const markRead = (channelId: string) => {
-    const lastMessage = app.channels.get(channelId)?.lastMessage;
-    if (lastMessage) void app.readStates.ack(channelId, lastMessage.id);
-  };
-
   return (
     <Box style={{ gap: 10 }}>
-      <Button
-        size="sm"
-        variant="soft"
-        onPress={() => channels.forEach((channel) => markRead(channel.id))}
-      >
-        {t("notifications.markAllAsRead")}
-      </Button>
-      {channels.map((channel) => {
-        const mentionCount =
-          app.readStates.get(channel.id)?.displayMentionCount ?? 0;
-        const preview = channel.lastMessage?.content?.trim();
-        return (
-          <InboxCard
-            key={channel.id}
-            icon={<ChannelAvatar channel={channel} />}
-            title={channelCardTitle(channel, t)}
-            subtitle={
-              channel.space
-                ? channel.space.name
-                : preview || t("notifications.sentAttachment")
-            }
-            onPress={() => openChannel(channel.id)}
-            actions={
-              <>
-                {mentionCount > 0 && (
-                  <Typography level="body-xs" weight="bold">
-                    @{mentionCount}
-                  </Typography>
-                )}
-                <IconButton
-                  variant="soft"
-                  padding={6}
-                  onPress={() => markRead(channel.id)}
-                  accessibilityLabel={t("notifications.markAllAsRead")}
-                >
-                  <CheckIcon size={14} weight="bold" />
-                </IconButton>
-              </>
-            }
+      {unreadDirectChannels.map((channel) => (
+        <UnreadDMChannelItem key={channel.id} channel={channel} />
+      ))}
+      {mentionedSpaceChannels.map((channel) => (
+        <MentionedChannelItem key={channel.id} channel={channel} />
+      ))}
+    </Box>
+  );
+});
+
+export const MentionsTab = observer(
+  ({ filters }: { filters: MentionFilters }) => {
+    const app = useAppStore();
+    const { t } = useTranslation("common");
+    const iconColor = useIconColor();
+    const openChannel = useOpenChannel();
+
+    const { includeEveryone, includeRoles } = filters;
+    const activeSpace = app.spaces.active;
+    const spaceId =
+      !filters.allSpaces && activeSpace ? activeSpace.id : undefined;
+    const queryKey = mentionsQueryKey(includeEveryone, includeRoles, spaceId);
+
+    const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
+      useInfiniteQuery({
+        queryKey,
+        queryFn: ({ pageParam }) =>
+          app.gateway.listMentions({
+            before: pageParam,
+            includeEveryone,
+            includeRoles,
+            spaceId,
+          }),
+        initialPageParam: undefined as string | undefined,
+        getNextPageParam: (lastPage) =>
+          lastPage.hasMore ? (lastPage.nextBefore ?? undefined) : undefined,
+        staleTime: Infinity,
+      });
+
+    const messages = data?.pages.flatMap((page) => page.messages) ?? [];
+
+    const dismiss = (messageId: string) => {
+      removeMentionFromCaches(app.queryClient, messageId);
+      void app.gateway.dismissMention(messageId);
+    };
+
+    return (
+      <Box style={{ gap: 10 }}>
+        {isLoading && <InboxListSkeleton label={t("notifications.loading")} />}
+
+        {!isLoading && messages.length === 0 && (
+          <InboxEmptyState
+            icon={<AtIcon size={40} weight="duotone" color={iconColor} />}
+            title={t("notifications.emptyMentionsTitle")}
+            description={t("notifications.emptyMentionsDescription")}
           />
-        );
-      })}
-    </Box>
-  );
-});
+        )}
 
-const FilterRow = ({
-  label,
-  checked,
-  onToggle,
-}: {
-  label: string;
-  checked: boolean;
-  onToggle: () => void;
-}) => {
-  const { theme } = useTheme();
-  return (
-    <Pressable
-      onPress={onToggle}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 16,
-        paddingVertical: 14,
-        paddingHorizontal: 12,
-        borderRadius: 8,
-        backgroundColor: pressed ? theme.colors.surface : "transparent",
-      })}
-    >
-      <Typography level="body-md" weight={600}>
-        {label}
-      </Typography>
-      <Box
-        style={{
-          width: 20,
-          height: 20,
-          borderRadius: 4,
-          borderWidth: 2,
-          alignItems: "center",
-          justifyContent: "center",
-          borderColor: checked ? theme.colors.primary : theme.colors.neutral,
-          backgroundColor: checked ? theme.colors.primary : "transparent",
-        }}
-      >
-        {checked && <CheckIcon size={12} weight="bold" color="#fff" />}
-      </Box>
-    </Pressable>
-  );
-};
+        {messages.map((message) => {
+          const channel = app.channels.get(message.channelId);
+          return (
+            <InboxCard
+              key={message.id}
+              icon={<ChannelAvatar channel={channel} />}
+              title={channelCardTitle(channel, t)}
+              subtitle={channel?.space?.name}
+              actions={
+                <>
+                  {!(
+                    app.readStates
+                      .get(message.channelId)
+                      ?.isReadUpTo(message.id) ?? false
+                  ) && <UnreadDot />}
+                  <IconButton
+                    variant="soft"
+                    padding={6}
+                    onPress={() => dismiss(message.id)}
+                    accessibilityLabel={t("notifications.removeMention")}
+                  >
+                    <CheckIcon size={14} weight="bold" />
+                  </IconButton>
+                </>
+              }
+            >
+              <PinnedMessageCard
+                message={message}
+                space={channel?.space}
+                onJump={() => openChannel(message.channelId, message.id)}
+              />
+            </InboxCard>
+          );
+        })}
 
-const MentionFilterSheet = ({
-  includeEveryone,
-  includeRoles,
-  onChangeEveryone,
-  onChangeRoles,
-}: {
-  includeEveryone: boolean;
-  includeRoles: boolean;
-  onChangeEveryone: (value: boolean) => void;
-  onChangeRoles: (value: boolean) => void;
-}) => {
-  const { t } = useTranslation("common");
-  const [everyone, setEveryone] = useState(includeEveryone);
-  const [roles, setRoles] = useState(includeRoles);
-
-  return (
-    <Box style={{ width: "100%", padding: 12, gap: 2 }}>
-      <FilterRow
-        label={t("notifications.filterEveryone")}
-        checked={everyone}
-        onToggle={() => {
-          setEveryone(!everyone);
-          onChangeEveryone(!everyone);
-        }}
-      />
-      <FilterRow
-        label={t("notifications.filterRoles")}
-        checked={roles}
-        onToggle={() => {
-          setRoles(!roles);
-          onChangeRoles(!roles);
-        }}
-      />
-    </Box>
-  );
-};
-
-export const MentionsTab = observer(() => {
-  const app = useAppStore();
-  const { t } = useTranslation("common");
-  const iconColor = useIconColor();
-  const openChannel = useOpenChannel();
-  const [includeEveryone, setIncludeEveryone] = useState(true);
-  const [includeRoles, setIncludeRoles] = useState(true);
-  const { openSheet } = useSheet();
-
-  const queryKey = mentionsQueryKey(includeEveryone, includeRoles, undefined);
-
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useInfiniteQuery({
-      queryKey,
-      queryFn: ({ pageParam }) =>
-        app.gateway.listMentions({
-          before: pageParam,
-          includeEveryone,
-          includeRoles,
-        }),
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: (lastPage) =>
-        lastPage.hasMore ? (lastPage.nextBefore ?? undefined) : undefined,
-      staleTime: Infinity,
-    });
-
-  const messages = data?.pages.flatMap((page) => page.messages) ?? [];
-
-  const dismiss = (messageId: string) => {
-    removeMentionFromCaches(app.queryClient, messageId);
-    void app.gateway.dismissMention(messageId);
-  };
-
-  return (
-    <Box style={{ gap: 10 }}>
-      <Box style={{ flexDirection: "row", gap: 6 }}>
-        <Button
-          size="sm"
-          variant={includeEveryone && includeRoles ? "soft" : "solid"}
-          color={includeEveryone && includeRoles ? "neutral" : "primary"}
-          startDecorator={<SlidersHorizontalIcon size={14} weight="bold" />}
-          onPress={() =>
-            openSheet(
-              "mention-filters",
-              <MentionFilterSheet
-                includeEveryone={includeEveryone}
-                includeRoles={includeRoles}
-                onChangeEveryone={setIncludeEveryone}
-                onChangeRoles={setIncludeRoles}
-              />,
-            )
-          }
-        >
-          {t("notifications.filterTitle")}
-        </Button>
-        <Button
-          size="sm"
-          variant="soft"
-          color="neutral"
-          startDecorator={<CheckIcon size={14} weight="bold" />}
-          onPress={() => {
-            clearMentionCaches(app.queryClient);
-            void app.gateway.clearAllMentions();
-          }}
-        >
-          {t("notifications.clearAllMentions")}
-        </Button>
-      </Box>
-
-      {isLoading && <InboxListSkeleton label={t("notifications.loading")} />}
-
-      {!isLoading && messages.length === 0 && (
-        <InboxEmptyState
-          icon={<AtIcon size={40} weight="duotone" color={iconColor} />}
-          title={t("notifications.emptyMentionsTitle")}
-          description={t("notifications.emptyMentionsDescription")}
-        />
-      )}
-
-      {messages.map((message) => {
-        const channel = app.channels.get(message.channelId);
-        return (
-          <InboxCard
-            key={message.id}
-            icon={<ChannelAvatar channel={channel} />}
-            title={channelCardTitle(channel, t)}
-            subtitle={channel?.space?.name}
-            actions={
-              <>
-                {!(
-                  app.readStates
-                    .get(message.channelId)
-                    ?.isReadUpTo(message.id) ?? false
-                ) && <UnreadDot />}
-                <IconButton
-                  variant="soft"
-                  padding={6}
-                  onPress={() => dismiss(message.id)}
-                  accessibilityLabel={t("notifications.removeMention")}
-                >
-                  <CheckIcon size={14} weight="bold" />
-                </IconButton>
-              </>
-            }
+        {hasNextPage && (
+          <Button
+            size="sm"
+            variant="plain"
+            disabled={isFetchingNextPage}
+            onPress={() => void fetchNextPage()}
           >
-            <PinnedMessageCard
-              message={message}
-              space={channel?.space}
-              onJump={() => openChannel(message.channelId, message.id)}
-            />
-          </InboxCard>
-        );
-      })}
-
-      {hasNextPage && (
-        <Button
-          size="sm"
-          variant="plain"
-          disabled={isFetchingNextPage}
-          onPress={() => void fetchNextPage()}
-        >
-          {t("notifications.loadMore")}
-        </Button>
-      )}
-    </Box>
-  );
-});
+            {t("notifications.loadMore")}
+          </Button>
+        )}
+      </Box>
+    );
+  },
+);
 
 export const BookmarksTab = observer(() => {
   const app = useAppStore();
@@ -685,6 +520,12 @@ export const BookmarksTab = observer(() => {
 
   return (
     <Box style={{ gap: 10 }}>
+      <Typography level="label-xs" textColor="muted">
+        {t("notifications.bookmarkCount", {
+          count: app.bookmarks.size,
+          max: MAX_BOOKMARKS,
+        })}
+      </Typography>
       {bookmarks.map((bookmark) => {
         const channel = app.channels.get(bookmark.channelId);
         return (
@@ -753,6 +594,12 @@ export const RemindersTab = observer(() => {
 
   return (
     <Box style={{ gap: 10 }}>
+      <Typography level="label-xs" textColor="muted">
+        {t("notifications.reminderCount", {
+          count: app.reminders.size,
+          max: MAX_REMINDERS,
+        })}
+      </Typography>
       {app.reminders.all
         .filter((reminder) => messagesById.has(reminder.messageId))
         .map((reminder) => {
@@ -807,32 +654,32 @@ export const ScheduledTab = observer(() => {
   const { t: tChat } = useTranslation("chat");
   const iconColor = useIconColor();
   const scheduledMessages = app.scheduledMessages.all;
-  const { openSheet } = useSheet();
+  const openEditScheduled = useEditScheduledSheet();
+  const openPickTime = usePickTimePage();
 
   const openReschedule = (id: string) => {
     const current = app.scheduledMessages.get(id);
     if (!current) return;
-    const sheetId = `reschedule-${id}`;
-    openSheet(
-      sheetId,
-      <PickTimeSheet
-        sheetId={sheetId}
-        title={tChat("scheduledMessages.rescheduleTitle")}
-        confirmLabel={tChat("scheduledMessages.reschedule")}
-        initial={new Date(current.scheduledFor)}
-        presets={MESSAGE_SCHEDULE_PRESETS.map((preset) => {
-          const time = resolveMessageSchedulePreset(preset);
-          return {
-            key: preset,
-            label: schedulePresetLabel(t, preset, time),
-            time,
-          };
-        })}
-        onConfirm={async (time) =>
-          (await app.scheduledMessages.edit(id, { scheduledFor: time })).ok
-        }
-      />,
-    );
+    openPickTime({
+      key: `reschedule-${id}`,
+      title: tChat("scheduledMessages.rescheduleTitle"),
+      presets: MESSAGE_SCHEDULE_PRESETS.map((preset) => ({
+        key: preset,
+        label: schedulePresetLabel(
+          t,
+          preset,
+          resolveMessageSchedulePreset(preset),
+        ),
+        resolve: () => resolveMessageSchedulePreset(preset),
+        value: "date",
+      })),
+      customLabel: tChat("reminders.custom"),
+      customTitle: tChat("scheduledMessages.rescheduleTitle"),
+      confirmLabel: tChat("scheduledMessages.reschedule"),
+      initial: new Date(current.scheduledFor),
+      onConfirm: async (time) =>
+        (await app.scheduledMessages.edit(id, { scheduledFor: time })).ok,
+    });
   };
 
   const scheduledPosts = app.posts.all
@@ -930,16 +777,7 @@ export const ScheduledTab = observer(() => {
                   <Button
                     size="sm"
                     variant="plain"
-                    onPress={() => {
-                      const sheetId = `edit-scheduled-${scheduled.id}`;
-                      openSheet(
-                        sheetId,
-                        <EditScheduledSheet
-                          sheetId={sheetId}
-                          scheduledMessageId={scheduled.id}
-                        />,
-                      );
-                    }}
+                    onPress={() => openEditScheduled(scheduled.id)}
                   >
                     {tChat("scheduledMessages.editText")}
                   </Button>

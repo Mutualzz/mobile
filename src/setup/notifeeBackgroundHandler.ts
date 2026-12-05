@@ -1,11 +1,13 @@
 import notifee, { EventType } from "@notifee/react-native";
+import { sendAndroidNotificationReply } from "@utils/notificationReply";
 import { DM_REPLY_ACTION_ID } from "@utils/pushNotificationCategories";
 import { openNotificationDeepLink } from "@utils/pushNotificationNavigation";
 import { sendBackgroundNotificationReply } from "@utils/pushNotifications";
 
 notifee.onBackgroundEvent(async ({ type, detail }) => {
-  const data = detail.notification?.data;
-  if (!data || typeof data !== "object") return;
+  const notification = detail.notification;
+  const data = notification?.data;
+  if (!notification || !data || typeof data !== "object") return;
 
   if (type === EventType.PRESS) {
     await openNotificationDeepLink(data);
@@ -24,9 +26,7 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
 
   if (!content || typeof channelId !== "string") return;
 
-  try {
-    await sendBackgroundNotificationReply(channelId, content);
-  } catch (error) {
-    console.warn("[push] background reply failed", error);
-  }
+  await sendAndroidNotificationReply(notification, () =>
+    sendBackgroundNotificationReply(channelId, content),
+  );
 });

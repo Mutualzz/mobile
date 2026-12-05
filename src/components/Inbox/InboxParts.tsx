@@ -1,11 +1,11 @@
+import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
-import { UserAvatar } from "@components/User/UserAvatar";
-import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
 import { Box, Paper, Typography, useTheme } from "@mutualzz/ui-native";
 import type { AppStore } from "@stores/App.store";
 import type { Channel } from "@stores/objects/Channel";
+import { useRouter } from "expo-router";
 import type { TFunction } from "i18next";
 import { observer } from "mobx-react-lite";
 import type { ReactNode } from "react";
@@ -86,7 +86,7 @@ export const useInboxCount = () => {
 
 export const useOpenChannel = () => {
   const app = useAppStore();
-  const { navigate } = useAppNavigation();
+  const router = useRouter();
 
   return (channelId: string, messageId?: string) => {
     const channel = app.channels.get(channelId);
@@ -94,8 +94,12 @@ export const useOpenChannel = () => {
 
     if (channel.space) {
       app.channels.setActive(channel.id);
-      navigate(`/spaces/channel/${channel.id}`);
-    } else navigate(`/@me/${channel.id}`);
+      app.setChatPanel("spaces", "chat");
+      router.dismissTo(`/spaces/channel/${channel.id}`);
+    } else {
+      app.setChatPanel("@me", "chat");
+      router.dismissTo(`/@me/${channel.id}`);
+    }
 
     if (messageId) app.requestJumpToMessage(channelId, messageId);
   };
@@ -137,12 +141,7 @@ export const ChannelAvatar = observer(
   ({ channel }: { channel: Channel | undefined }) => {
     if (!channel) return null;
     if (channel.space) return <SpaceIcon space={channel.space} size={32} />;
-    return (
-      <UserAvatar
-        user={channel.dmRecipient ?? channel.dmRecipientsList[0]}
-        size="md"
-      />
-    );
+    return <DMChannelIcon channel={channel} size={36} />;
   },
 );
 

@@ -1,6 +1,6 @@
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
-import notifee, { EventType } from "@notifee/react-native";
+import notifee, { EventType, type Notification } from "@notifee/react-native";
 import {
   dismissCallNotification,
   displayAndroidMessageNotification,
@@ -11,6 +11,7 @@ import {
   DM_REPLY_ACTION_ID,
   ensureDmReplyNotificationCategory,
 } from "@utils/pushNotificationCategories";
+import { sendAndroidNotificationReply } from "@utils/notificationReply";
 import { resolveNotificationHref } from "@utils/pushNotificationNavigation";
 import {
   consumePendingNavigation,
@@ -19,10 +20,10 @@ import {
 import {
   registerPushToken,
   sendNotificationReply,
-  unregisterPushToken,
 } from "@utils/pushNotifications";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
+import { usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 
@@ -92,8 +93,17 @@ async function navigateToNotificationTarget(
     try {
       await app.channels.resolve(channelId);
     } catch {
-    // ignore
-}
+      // ignore
+    }
+  }
+
+  const messageId = data.messageId;
+  if (
+    typeof channelId === "string" &&
+    typeof messageId === "string" &&
+    messageId.length > 0
+  ) {
+    app.requestJumpToMessage(channelId, messageId);
   }
 
   if (!app.isReady) {
@@ -101,7 +111,33 @@ async function navigateToNotificationTarget(
     return;
   }
 
+  const path = typeof href === "string" ? href : href.pathname;
+  if (path.startsWith("/@me/")) app.setChatPanel("@me", "chat");
+  else if (path.startsWith("/spaces/")) app.setChatPanel("spaces", "chat");
+
   navigate(href);
+}
+
+const handledReplyKeys = new Set<string>();
+
+async function sendResponseReply(
+  response: Notifications.NotificationResponse,
+  rest: ReturnType<typeof useAppStore>["rest"],
+) {
+  const content = response.userText?.trim();
+  const channelId = getNotificationData(response).channelId;
+
+  if (!content || typeof channelId !== "string") return;
+
+  const replyKey = `${response.notification.request.identifier}:${content}`;
+  if (handledReplyKeys.has(replyKey)) return;
+  handledReplyKeys.add(replyKey);
+
+  try {
+    await sendNotificationReply(rest, channelId, content);
+  } catch (error) {
+    console.warn("[push] reply failed", error);
+  }
 }
 
 async function handleNotificationResponse(
@@ -110,45 +146,37 @@ async function handleNotificationResponse(
   rest: ReturnType<typeof useAppStore>["rest"],
   app: ReturnType<typeof useAppStore>,
 ) {
-  const data = getNotificationData(response);
-
   if (response.actionIdentifier === DM_REPLY_ACTION_ID) {
-    const content = response.userText?.trim();
-    const channelId = data.channelId;
-
-    if (!content || typeof channelId !== "string") return;
-
-    try {
-      await sendNotificationReply(rest, channelId, content);
-    } catch (error) {
-      console.warn("[push] reply failed", error);
-    }
+    await sendResponseReply(response, rest);
     return;
   }
 
-  await navigateToNotificationTarget(data, navigate, app);
+  await navigateToNotificationTarget(
+    getNotificationData(response),
+    navigate,
+    app,
+  );
 }
 
 async function handleNotifeePress(
-  data: Record<string, unknown> | undefined,
+  notification: Notification | undefined,
   navigate: ReturnType<typeof useAppNavigation>["navigate"],
   rest: ReturnType<typeof useAppStore>["rest"],
   app: ReturnType<typeof useAppStore>,
   actionId?: string,
   input?: string,
 ) {
-  if (!data) return;
+  const data = notification?.data;
+  if (!notification || !data) return;
 
   if (actionId === DM_REPLY_ACTION_ID) {
     const content = input?.trim();
     const channelId = data.channelId;
     if (!content || typeof channelId !== "string") return;
 
-    try {
-      await sendNotificationReply(rest, channelId, content);
-    } catch (error) {
-      console.warn("[push] notifee reply failed", error);
-    }
+    await sendAndroidNotificationReply(notification, () =>
+      sendNotificationReply(rest, channelId, content),
+    );
     return;
   }
 
@@ -161,7 +189,9 @@ export function usePushNotifications(enabled: boolean) {
   const navigateRef = useRef(navigate);
   const restRef = useRef(app.rest);
   const appRef = useRef(app);
-  const pushTokenRef = useRef<string | null>(null);
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   navigateRef.current = navigate;
   restRef.current = app.rest;
   appRef.current = app;
@@ -182,15 +212,12 @@ export function usePushNotifications(enabled: boolean) {
     if (Platform.OS !== "android") return;
 
     return notifee.onForegroundEvent(({ type, detail }) => {
-      if (
-        type !== EventType.PRESS &&
-        type !== EventType.ACTION_PRESS
-      ) {
+      if (type !== EventType.PRESS && type !== EventType.ACTION_PRESS) {
         return;
       }
 
       void handleNotifeePress(
-        detail.notification?.data,
+        detail.notification,
         navigateRef.current,
         restRef.current,
         appRef.current,
@@ -218,11 +245,14 @@ export function usePushNotifications(enabled: boolean) {
       const response = await Notifications.getLastNotificationResponseAsync();
       if (!response) return;
 
-      const data = getNotificationData(response);
-      if (response.actionIdentifier === DM_REPLY_ACTION_ID) return;
+      if (response.actionIdentifier === DM_REPLY_ACTION_ID) {
+        await Notifications.clearLastNotificationResponseAsync();
+        await sendResponseReply(response, restRef.current);
+        return;
+      }
 
       await navigateToNotificationTarget(
-        data,
+        getNotificationData(response),
         navigateRef.current,
         appRef.current,
       );
@@ -236,7 +266,9 @@ export function usePushNotifications(enabled: boolean) {
     if (!enabled || !app.isReady) return;
 
     const href = consumePendingNavigation();
-    if (href) navigateRef.current(href);
+    if (href) {
+      navigateRef.current(href, { replace: pathnameRef.current === "/" });
+    }
   }, [enabled, app.isReady]);
 
   useEffect(() => {
@@ -261,7 +293,6 @@ export function usePushNotifications(enabled: boolean) {
         })
       ).data;
 
-      pushTokenRef.current = token;
       await registerPushToken(app.rest, token);
     })().catch((error) => {
       console.warn("[push] registration failed", error);
@@ -305,12 +336,6 @@ export function usePushNotifications(enabled: boolean) {
       mounted = false;
       receivedSub.remove();
       responseSub.remove();
-
-      const token = pushTokenRef.current;
-      pushTokenRef.current = null;
-      if (!token) return;
-
-      void unregisterPushToken(app.rest, token).catch(() => { return; });
     };
   }, [app.rest, app.token, enabled]);
 }

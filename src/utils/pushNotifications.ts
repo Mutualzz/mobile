@@ -19,19 +19,22 @@ async function getPersistedAuthToken(): Promise<string | null> {
   }
 }
 
+let registeredPushToken: string | null = null;
+
 export async function registerPushToken(rest: RESTType, token: string) {
+  registeredPushToken = token;
   await rest.post("/@me/push-token", {
     token,
     platform: Platform.OS,
   });
 }
 
-export async function unregisterPushToken(rest: RESTType, token?: string) {
-  await rest.delete("/@me/push-token", {}, token ? { token } : undefined);
-}
+export async function unregisterDevicePushToken(rest: RESTType) {
+  const token = registeredPushToken;
+  registeredPushToken = null;
+  if (!token) return;
 
-export async function clearRegisteredPushTokens(rest: RESTType) {
-  await unregisterPushToken(rest);
+  await rest.delete("/@me/push-token", {}, { token });
 }
 
 export async function sendNotificationReply(
