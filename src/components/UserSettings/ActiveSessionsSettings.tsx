@@ -1,4 +1,5 @@
 import { Button } from "@components/Button";
+import { Paper } from "@components/Paper";
 import { ListSkeleton } from "@components/Skeletons";
 import { useAppStore } from "@hooks/useStores";
 import {
@@ -13,7 +14,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 
 export const ActiveSessionsSettings = observer(() => {
   const { t } = useTranslation("settings");
@@ -29,10 +29,10 @@ export const ActiveSessionsSettings = observer(() => {
     mutationFn: (sessionId: string) => revokeMeSession(app, sessionId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ME_SESSIONS_QUERY_KEY });
-      Alert.alert(t("account.sessionRevoked"));
+      app.toasts.success(t("account.sessionRevoked"));
     },
     onError: (error) => {
-      Alert.alert(formatRestError(error, t("account.sessionRevokeError")));
+      app.toasts.error(formatRestError(error, t("account.sessionRevokeError")));
     },
   });
 
@@ -40,10 +40,10 @@ export const ActiveSessionsSettings = observer(() => {
     mutationFn: () => revokeOtherMeSessions(app),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ME_SESSIONS_QUERY_KEY });
-      Alert.alert(t("account.otherSessionsRevoked"));
+      app.toasts.success(t("account.otherSessionsRevoked"));
     },
     onError: (error) => {
-      Alert.alert(
+      app.toasts.error(
         formatRestError(error, t("account.otherSessionsRevokeError")),
       );
     },
@@ -52,19 +52,15 @@ export const ActiveSessionsSettings = observer(() => {
   const otherSessions = sessions.filter((session) => !session.current);
   const isPending = revokingSession || revokingOthers;
 
-  const handleRevokeOthers = () => {
-    Alert.alert(
-      t("account.logoutOtherSessions"),
-      t("account.logoutOtherSessionsConfirm"),
-      [
-        { text: t("common:cancel"), style: "cancel" },
-        {
-          text: t("account.logoutOtherSessions"),
-          style: "destructive",
-          onPress: () => revokeOthers(),
-        },
-      ],
-    );
+  const handleRevokeOthers = async () => {
+    const confirmed = await app.dialogs.confirm({
+      title: t("account.logoutOtherSessions"),
+      description: t("account.logoutOtherSessionsConfirm"),
+      confirmLabel: t("account.logoutOtherSessions"),
+      cancelLabel: t("common:cancel"),
+      danger: true,
+    });
+    if (confirmed) revokeOthers();
   };
 
   return (
@@ -90,17 +86,20 @@ export const ActiveSessionsSettings = observer(() => {
             </Button>
           )}
           {sessions.map((session) => (
-            <Box
+            <Paper
               key={session.sessionId}
+              variant="soft"
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 12,
+                borderRadius: 10,
+                padding: 6,
               }}
             >
-              <Box style={{ flex: 1, gap: 2 }}>
-                <Typography level="body-sm" weight={600}>
+              <Box style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                <Typography level="body-sm" weight="bold">
                   {session.current
                     ? t("account.currentSession")
                     : t("account.otherSession")}
@@ -122,7 +121,7 @@ export const ActiveSessionsSettings = observer(() => {
                   {t("account.revokeSession")}
                 </Button>
               )}
-            </Box>
+            </Paper>
           ))}
         </Box>
       )}

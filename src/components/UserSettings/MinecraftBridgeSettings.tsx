@@ -10,7 +10,7 @@ import {
   BridgeBansSection,
   BridgeMembersSection,
 } from "@components/UserSettings/BridgeMembersSection";
-import { CreateBridgeSheet } from "@components/UserSettings/CreateBridgeSheet";
+import { useBridgeSheets } from "@components/UserSettings/MinecraftBridge/BridgePages";
 import { BridgeHeader } from "@components/UserSettings/MinecraftBridge/BridgeHeader";
 import {
   BridgeCard,
@@ -21,7 +21,6 @@ import {
   PluginSetupSection,
 } from "@components/UserSettings/MinecraftBridge/PluginSetupSection";
 import { ServerCard } from "@components/UserSettings/MinecraftBridge/ServerCard";
-import { useOpenBottomSheet } from "@hooks/useOpenBottomSheet";
 import { useAppStore } from "@hooks/useStores";
 import { Box, Typography } from "@mutualzz/ui-native";
 import { useQuery } from "@tanstack/react-query";
@@ -33,8 +32,6 @@ import { ScrollView } from "react-native";
 type BridgeTab = "servers" | "players";
 
 const tabs: BridgeTab[] = ["servers", "players"];
-
-const CREATE_SHEET_ID = "create-bridge";
 
 const knownServerIdsOf = (detail: BridgeDetail) =>
   [
@@ -50,7 +47,7 @@ export const MinecraftBridgeSettings = observer(
   ({ spaceId }: { spaceId: string }) => {
     const { t } = useTranslation("settings");
     const app = useAppStore();
-    const { openBottomSheet, closeBottomSheet } = useOpenBottomSheet();
+    const { openCreateBridge } = useBridgeSheets();
     const spaceBridgePath = `/spaces/${spaceId}/bridge`;
 
     const [currentTab, setCurrentTab] = useState<BridgeTab>("servers");
@@ -93,15 +90,7 @@ export const MinecraftBridgeSettings = observer(
       setCurrentTab("servers");
     };
 
-    const openCreate = () =>
-      openBottomSheet(
-        CREATE_SHEET_ID,
-        <CreateBridgeSheet
-          spaceId={spaceId}
-          onClose={() => closeBottomSheet(CREATE_SHEET_ID)}
-          onCreated={handleBridgeCreated}
-        />,
-      );
+    const openCreate = () => openCreateBridge(spaceId, handleBridgeCreated);
 
     const resetAfterBridgeDelete = () => {
       setError(null);

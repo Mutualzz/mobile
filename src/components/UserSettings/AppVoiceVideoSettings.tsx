@@ -5,6 +5,7 @@ import {
   SettingsSection,
   SettingsSelectRow,
   SettingsSliderRow,
+  SettingsStackSection,
   SettingsToggleRow,
 } from "@components/UserSettings/SettingsField";
 import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
@@ -18,11 +19,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { type MediaStream, RTCView, mediaDevices } from "react-native-webrtc";
-
-const DEVICE_SHEET_PROPS = {
-  layout: "center" as const,
-  showCloseButton: false,
-};
+import { VoiceMicTest } from "@components/UserSettings/VoiceMicTest";
 
 function deviceLabel(device: VoiceMediaDevice | undefined, fallback: string) {
   if (!device) return fallback;
@@ -53,23 +50,24 @@ export const AppVoiceVideoSettings = observer(() => {
     selectedCamera?.deviceId ?? cameras[0]?.deviceId ?? null;
 
   const openDevicePicker = (
-    sheetId: string,
+    key: string,
     title: string,
+    caption: string | undefined,
     devices: VoiceMediaDevice[],
     selectedId: string | null,
     onSelect: (deviceId: string) => void,
   ) => {
-    openPicker(
-      sheetId,
+    openPicker({
+      key,
       title,
-      devices.map((device) => ({
+      caption,
+      options: devices.map((device) => ({
         value: device.deviceId,
         label: deviceLabel(device, t("voice.unknownDevice")),
       })),
-      selectedId ?? "",
+      selected: selectedId ?? "",
       onSelect,
-      DEVICE_SHEET_PROPS,
-    );
+    });
   };
 
   useEffect(() => {
@@ -97,8 +95,8 @@ export const AppVoiceVideoSettings = observer(() => {
             try {
               track.stop();
             } catch {
-    // ignore
-}
+              // ignore
+            }
           });
           return;
         }
@@ -119,217 +117,207 @@ export const AppVoiceVideoSettings = observer(() => {
           try {
             track.stop();
           } catch {
-    // ignore
-}
+            // ignore
+          }
         });
       }
       setTestStream(null);
     };
   }, [testingCamera, fallbackCameraId]);
 
+  const vadBlocked =
+    voice.hasActiveVoiceTarget && !voice.canUseVadInCurrentChannel;
+  const inputMode = voice.hasActiveVoiceTarget
+    ? voice.effectiveVoiceInputMode
+    : voice.voiceInputMode;
+
   return (
     <SettingsScroll>
-      <SettingsSection
-        title={t("voice.inputDevices")}
-        description={t("voice.inputDevicesDescription")}
-      >
-        <SettingsSelectRow
-          title={t("voice.microphone")}
-          value={deviceLabel(
-            selectedInput,
-            inputs.length === 0
-              ? t("voice.noMicrophones")
-              : t("voice.selectMicrophone"),
-          )}
-          onPress={() => {
-            if (inputs.length === 0) return;
-            openDevicePicker(
-              "voice-mic-picker",
-              t("voice.microphone"),
-              inputs.slice(),
-              voice.currentInputDeviceId,
-              (deviceId) => voice.setInputDeviceId(deviceId),
-            );
-          }}
-        />
-      </SettingsSection>
-
-      <SettingsSection
-        title={t("voice.speaker")}
-        description={t("voice.speakerDescriptionMobile")}
-      >
-        <SettingsSliderRow
-          title={t("voice.microphoneVolume")}
-          value={voice.microphoneVolume}
-          min={0}
-          max={200}
-          step={1}
-          formatValueLabel={(value) => `${value}%`}
-          onChange={(value) => voice.setMicrophoneVolume(value)}
-        />
-        <SettingsSliderRow
-          title={t("voice.speakerVolume")}
-          value={voice.speakerVolume}
-          min={0}
-          max={200}
-          step={1}
-          formatValueLabel={(value) => `${value}%`}
-          onChange={(value) => voice.setSpeakerVolume(value)}
-        />
-        <Typography level="body-xs" textColor="muted">
-          {t("voice.perUserVolumeDescription")}
-        </Typography>
-      </SettingsSection>
-
-      <SettingsSection>
-        <SettingsToggleRow
-          title={t("voice.noiseSuppression")}
-          description={t("voice.noiseSuppressionDescriptionMobile")}
-          checked={voice.noiseSuppression}
-          disabled={voice.noiseSuppressionPending}
-          onChange={(checked) => {
-            void voice.setNoiseSuppression(checked);
-          }}
-        />
-        {voice.noiseSuppressionPending ? (
+      <SettingsStackSection title={t("voice.title")} first>
+        <SettingsSection>
+          <SettingsSelectRow
+            title={t("voice.microphone")}
+            value={deviceLabel(selectedInput, t("voice.selectMicrophone"))}
+            onPress={() => {
+              if (inputs.length === 0) return;
+              openDevicePicker(
+                "voice-mic-picker",
+                t("voice.microphone"),
+                t("voice.inputDevicesDescription"),
+                inputs.slice(),
+                voice.currentInputDeviceId,
+                (deviceId) => voice.setInputDeviceId(deviceId),
+              );
+            }}
+          />
           <Typography level="body-xs" textColor="muted">
-            {t("voice.noiseSuppressionApplying")}
+            {t("voice.speakerDescriptionMobile")}
           </Typography>
-        ) : null}
-      </SettingsSection>
-
-      <SettingsSection
-        title={t("voice.inputMode")}
-        description={t("voice.inputModeDescription")}
-      >
-        <RadioGroup
-          value={voice.voiceInputMode}
-          color="primary"
-          variant="outlined"
-          size="sm"
-          spacing="sm"
-          onChange={(value) => {
-            if (value === "voice_activity" || value === "push_to_talk") {
-              voice.setVoiceInputMode(value as VoiceInputMode);
-            }
-          }}
-        >
-          <Radio value="voice_activity" label={t("voice.voiceActivityShort")} />
-          <Radio value="push_to_talk" label={t("voice.pushToTalkShort")} />
-        </RadioGroup>
-        {voice.isPushToTalkMode ? (
+          <SettingsSliderRow
+            title={t("voice.microphoneVolume")}
+            value={voice.microphoneVolume}
+            min={0}
+            max={200}
+            step={1}
+            formatValueLabel={(value) => `${value}%`}
+            onChange={(value) => voice.setMicrophoneVolume(value)}
+          />
+          <SettingsSliderRow
+            title={t("voice.speakerVolume")}
+            value={voice.speakerVolume}
+            min={0}
+            max={200}
+            step={1}
+            formatValueLabel={(value) => `${value}%`}
+            onChange={(value) => voice.setSpeakerVolume(value)}
+          />
           <Typography level="body-xs" textColor="muted">
-            {t("voice.pushToTalkHint")}
+            {t("voice.perUserVolumeDescription")}
           </Typography>
-        ) : null}
-      </SettingsSection>
-
-      <SettingsSection
-        title={t("voice.voiceActivitySection")}
-        description={t("voice.voiceActivityDescription")}
-      >
-        {voice.isPushToTalkMode ? (
+          <SettingsToggleRow
+            title={t("voice.noiseSuppression")}
+            description={t("voice.noiseSuppressionDescriptionMobile")}
+            checked={voice.noiseSuppression}
+            disabled={voice.noiseSuppressionPending}
+            onChange={(checked) => {
+              void voice.setNoiseSuppression(checked);
+            }}
+          />
+          {voice.noiseSuppressionPending ? (
+            <Typography level="body-xs" textColor="muted">
+              {t("voice.noiseSuppressionApplying")}
+            </Typography>
+          ) : null}
+          <VoiceMicTest />
           <Typography level="body-sm" textColor="muted">
-            {t("voice.sensitivityPttOnly")}
+            {t("voice.inputMode")}
           </Typography>
-        ) : (
-          <>
-            <SettingsToggleRow
-              title={t("voice.autoSensitivityShort")}
-              checked={voice.voiceInputSensitivityAuto}
-              onChange={(checked) => voice.setVoiceInputSensitivityAuto(checked)}
+          <RadioGroup
+            value={inputMode}
+            color="primary"
+            variant="outlined"
+            size="sm"
+            spacing="sm"
+            onChange={(value) => {
+              if (value === "voice_activity" || value === "push_to_talk") {
+                voice.setVoiceInputMode(value as VoiceInputMode);
+              }
+            }}
+          >
+            <Radio
+              value="voice_activity"
+              label={t("voice.voiceActivity")}
+              disabled={vadBlocked}
             />
-            {!voice.voiceInputSensitivityAuto ? (
-              <SettingsSliderRow
-                title={t("voice.inputSensitivity")}
-                value={voice.voiceInputSensitivity}
-                min={0}
-                max={100}
-                step={1}
-                formatValueLabel={(value) =>
-                  t("voice.sensitivityPercent", { value })
-                }
-                onChange={(value) => voice.setVoiceInputSensitivity(value)}
-              />
-            ) : null}
-          </>
-        )}
-      </SettingsSection>
+            <Radio value="push_to_talk" label={t("voice.pushToTalk")} />
+          </RadioGroup>
+          {vadBlocked ? (
+            <Typography level="body-xs" textColor="muted">
+              {t("voice.vadPermissionRequired")}
+            </Typography>
+          ) : null}
+          {inputMode === "push_to_talk" ? (
+            <Typography level="body-xs" textColor="muted">
+              {t("voice.pushToTalkHint")}
+            </Typography>
+          ) : null}
+          <SettingsToggleRow
+            title={t("voice.autoSensitivity")}
+            description={t("voice.autoSensitivityDescription")}
+            checked={voice.voiceInputSensitivityAuto}
+            onChange={(checked) => voice.setVoiceInputSensitivityAuto(checked)}
+          />
+          {!voice.voiceInputSensitivityAuto ? (
+            <SettingsSliderRow
+              title={t("voice.inputSensitivity")}
+              value={voice.voiceInputSensitivity}
+              min={0}
+              max={100}
+              step={1}
+              formatValueLabel={(value) =>
+                t("voice.sensitivityPercent", { value })
+              }
+              onChange={(value) => voice.setVoiceInputSensitivity(value)}
+            />
+          ) : null}
+        </SettingsSection>
+      </SettingsStackSection>
 
-      <SettingsSection
-        title={t("voice.camera")}
-        description={t("voice.cameraDescription")}
-      >
-        <SettingsSelectRow
-          title={t("voice.camera")}
-          value={deviceLabel(
-            selectedCamera,
-            cameras.length === 0
-              ? t("voice.noCameras")
-              : t("voice.selectCamera"),
-          )}
-          onPress={() => {
-            if (cameras.length === 0) return;
-            openDevicePicker(
-              "voice-camera-picker",
-              t("voice.camera"),
-              cameras.slice(),
-              voice.currentCameraDeviceId,
-              (deviceId) => voice.setCameraDeviceId(deviceId),
-            );
-          }}
-        />
+      <SettingsStackSection title={t("voice.camera")}>
+        <SettingsSection>
+          <SettingsSelectRow
+            title={t("voice.camera")}
+            value={deviceLabel(
+              selectedCamera,
+              cameras.length === 0
+                ? t("voice.noCameras")
+                : t("voice.selectCamera"),
+            )}
+            disabled={cameras.length === 0}
+            onPress={() => {
+              if (cameras.length === 0) return;
+              openDevicePicker(
+                "voice-camera-picker",
+                t("voice.camera"),
+                undefined,
+                cameras.slice(),
+                voice.currentCameraDeviceId,
+                (deviceId) => voice.setCameraDeviceId(deviceId),
+              );
+            }}
+          />
 
-        <View
-          style={{
-            width: "100%",
-            aspectRatio: 16 / 9,
-            borderRadius: 12,
-            overflow: "hidden",
-            backgroundColor: "#000",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          {testingCamera && testStream ? (
-            <View style={{ width: "100%", height: "100%" }}>
-              <RTCView
-                streamURL={testStream.toURL()}
-                style={{ width: "100%", height: "100%" }}
-                objectFit="cover"
-                mirror
-              />
-              <IconButton
-                padding={8}
-                color="danger"
-                accessibilityLabel={t("voice.stopCameraTest")}
-                onPress={() => setTestingCamera(false)}
-                style={{
-                  position: "absolute",
-                  top: 8,
-                  right: 8,
-                  backgroundColor: `${theme.colors.danger}cc`,
+          <View
+            style={{
+              width: "100%",
+              aspectRatio: 16 / 9,
+              borderRadius: 12,
+              overflow: "hidden",
+              backgroundColor: "#000",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {testingCamera && testStream ? (
+              <View style={{ width: "100%", height: "100%" }}>
+                <RTCView
+                  streamURL={testStream.toURL()}
+                  style={{ width: "100%", height: "100%" }}
+                  objectFit="cover"
+                  mirror={!voice.isBackCamera}
+                />
+                <IconButton
+                  padding={8}
+                  color="danger"
+                  accessibilityLabel={t("voice.stopCameraTest")}
+                  onPress={() => setTestingCamera(false)}
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right: 8,
+                    backgroundColor: `${theme.colors.danger}cc`,
+                  }}
+                >
+                  <XIcon size={16} weight="bold" color="#fff" />
+                </IconButton>
+              </View>
+            ) : (
+              <Button
+                color="neutral"
+                onPress={() => {
+                  if (!voice.currentCameraDeviceId && fallbackCameraId) {
+                    voice.setCameraDeviceId(fallbackCameraId);
+                  }
+                  setTestingCamera(true);
                 }}
+                disabled={cameras.length === 0}
               >
-                <XIcon size={16} weight="bold" color="#fff" />
-              </IconButton>
-            </View>
-          ) : (
-            <Button
-              color="neutral"
-              onPress={() => {
-                if (!voice.currentCameraDeviceId && fallbackCameraId) {
-                  voice.setCameraDeviceId(fallbackCameraId);
-                }
-                setTestingCamera(true);
-              }}
-              disabled={cameras.length === 0}
-            >
-              {t("voice.testCameraShort")}
-            </Button>
-          )}
-        </View>
-      </SettingsSection>
+                {t("voice.testCamera")}
+              </Button>
+            )}
+          </View>
+        </SettingsSection>
+      </SettingsStackSection>
     </SettingsScroll>
   );
 });

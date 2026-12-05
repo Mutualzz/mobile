@@ -1,32 +1,79 @@
-import { SettingsOptionPicker } from "@components/UserSettings/SettingsField";
-import { useSheet } from "@hooks/useSheet";
-import { BOTTOM_SHEET_PROPS } from "@utils/sheet";
+import type { SheetPageSize } from "@components/Sheet/Sheet.types";
+import { SheetPage } from "@components/Sheet/SheetPage";
+import { SheetRow } from "@components/Sheet/SheetRow";
+import { SheetSection } from "@components/Sheet/SheetSection";
+import { useSheet, useSheetPage } from "@hooks/useSheet";
+import { Typography } from "@mutualzz/ui-native";
+import { useCallback } from "react";
+import { StyleSheet, View } from "react-native";
 
-export function useSettingsOptionSheet() {
-  const { openSheet, closeSheet } = useSheet();
+export interface SettingsOption {
+  value: string;
+  label: string;
+}
+
+interface SettingsOptionSheetConfig {
+  key: string;
+  title: string;
+  caption?: string;
+  options: SettingsOption[];
+  selected: string;
+  onSelect: (value: string) => void;
+  size?: SheetPageSize;
+}
+
+const SettingsOptionPage = ({
+  caption,
+  options,
+  selected,
+  onSelect,
+}: Omit<SettingsOptionSheetConfig, "key" | "title" | "size">) => {
+  const page = useSheetPage();
 
   return (
-    sheetId: string,
-    title: string,
-    options: { value: string; label: string }[],
-    selected: string,
-    onSelect: (value: string) => void,
-    sheetProps: typeof BOTTOM_SHEET_PROPS = BOTTOM_SHEET_PROPS,
-    scrollable = false,
-  ) => {
-    openSheet(
-      sheetId,
-      <SettingsOptionPicker
-        title={title}
-        options={options}
-        selected={selected}
-        scrollable={scrollable}
-        onSelect={(value) => {
-          onSelect(value);
-          closeSheet(sheetId);
-        }}
-      />,
-      sheetProps,
-    );
-  };
+    <SheetPage>
+      <View style={styles.body}>
+        {caption ? (
+          <Typography level="body-sm" textColor="muted">
+            {caption}
+          </Typography>
+        ) : null}
+        <SheetSection>
+          {options.map((option) => (
+            <SheetRow
+              key={option.value}
+              label={option.label}
+              selectionRole="radio"
+              checked={option.value === selected}
+              onPress={() => {
+                onSelect(option.value);
+                void page.close();
+              }}
+            />
+          ))}
+        </SheetSection>
+      </View>
+    </SheetPage>
+  );
+};
+
+export function useSettingsOptionSheet() {
+  const { show } = useSheet();
+
+  return useCallback(
+    ({ key, title, size, ...pageProps }: SettingsOptionSheetConfig) =>
+      show(<SettingsOptionPage {...pageProps} />, {
+        key,
+        title,
+        size: size ?? "fit",
+      }),
+    [show],
+  );
 }
+
+const styles = StyleSheet.create({
+  body: {
+    gap: 12,
+    paddingBottom: 8,
+  },
+});

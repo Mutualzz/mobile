@@ -1,3 +1,5 @@
-import { UserSessionsSettingsScreen } from "@components/UserSettings/UserSessionsSettings";
+import { Redirect } from "expo-router";
 
-export default UserSessionsSettingsScreen;
+export default function LegacySessionsSettingsRedirect() {
+  return <Redirect href="/settings/security" />;
+}

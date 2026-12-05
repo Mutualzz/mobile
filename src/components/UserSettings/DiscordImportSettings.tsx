@@ -3,7 +3,6 @@ import {
   SettingsScroll,
   SettingsSection,
 } from "@components/UserSettings/SettingsField";
-import { SettingsScreen } from "@components/UserSettings/SettingsScreen";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import type {
@@ -43,7 +42,7 @@ import {
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 interface PreviewChannel {
@@ -520,195 +519,214 @@ function ImportProgressPanel({ progress }: { progress: ImportProgressState }) {
   );
 }
 
-export const DiscordImportSettings = observer(() => {
-  const app = useAppStore();
-  const account = app.account;
-  const { theme } = useTheme();
-  const { navigate } = useAppNavigation();
-  const { t } = useTranslation("settings");
-  const [guildId, setGuildId] = useState("");
-  const [spaceName, setSpaceName] = useState("");
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [selection, setSelection] = useState<ImportSelectionState | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importResult, setImportResult] = useState<DiscordImportResult | null>(
-    null,
-  );
-  const [progress, setProgress] = useState<ImportProgressState>(EMPTY_PROGRESS);
-  const [inviteCopied, setInviteCopied] = useState(false);
+const EmbeddedContainer = ({ children }: { children: ReactNode }) => (
+  <View style={{ gap: 16 }}>{children}</View>
+);
 
-  const { mutate: startDiscordAuthorization, isPending: authorizing } =
-    useMutation({
-      mutationFn: async () => {
+export const DiscordImportSettings = observer(
+  ({
+    embedded = false,
+    returnedGuildId: returnedGuildIdProp,
+  }: {
+    embedded?: boolean;
+    returnedGuildId?: string | null;
+  }) => {
+    const app = useAppStore();
+    const account = app.account;
+    const { theme } = useTheme();
+    const { navigate } = useAppNavigation();
+    const { t } = useTranslation("settings");
+    const [guildId, setGuildId] = useState("");
+    const [spaceName, setSpaceName] = useState("");
+    const [preview, setPreview] = useState<ImportPreview | null>(null);
+    const [selection, setSelection] = useState<ImportSelectionState | null>(
+      null,
+    );
+    const [previewError, setPreviewError] = useState<string | null>(null);
+    const [importError, setImportError] = useState<string | null>(null);
+    const [importResult, setImportResult] =
+      useState<DiscordImportResult | null>(null);
+    const [progress, setProgress] =
+      useState<ImportProgressState>(EMPTY_PROGRESS);
+    const [inviteCopied, setInviteCopied] = useState(false);
+
+    const { mutate: startDiscordAuthorization, isPending: authorizing } =
+      useMutation({
+        mutationFn: async () => {
+          setPreviewError(null);
+          const { url, state, verifier } = await app.rest.get<OAuthStart>(
+            "/@me/discord/import?client=mobile&verify=1",
+          );
+          rememberOAuthVerifier(state, verifier);
+          await Linking.openURL(url);
+        },
+        onError: (error: HttpException) => setPreviewError(error.message),
+      });
+
+    const { mutate: loadPreview, isPending: previewing } = useMutation({
+      mutationFn: (targetGuildId: string) =>
+        app.rest.post<ImportPreview>("/@me/discord-import/preview", {
+          guildId: targetGuildId,
+        }),
+      onSuccess: (data) => {
+        setPreview(data);
+        setSelection(selectEverything(data));
         setPreviewError(null);
-        const { url, state, verifier } = await app.rest.get<OAuthStart>(
-          "/@me/discord/import?client=mobile&verify=1",
-        );
-        rememberOAuthVerifier(state, verifier);
-        await Linking.openURL(url);
+        setImportError(null);
+        setImportResult(null);
+        if (!spaceName.trim()) setSpaceName(data.guild.name.slice(0, 100));
       },
-      onError: (error: HttpException) => setPreviewError(error.message),
+      onError: (error: HttpException) => {
+        setPreview(null);
+        setSelection(null);
+        setPreviewError(error.message);
+      },
     });
 
-  const { mutate: loadPreview, isPending: previewing } = useMutation({
-    mutationFn: (targetGuildId: string) =>
-      app.rest.post<ImportPreview>("/@me/discord-import/preview", {
-        guildId: targetGuildId,
-      }),
-    onSuccess: (data) => {
-      setPreview(data);
-      setSelection(selectEverything(data));
+    const { guild: returnedGuildParam } = useLocalSearchParams<{
+      guild?: string;
+    }>();
+    const returnedGuildId = returnedGuildIdProp ?? returnedGuildParam;
+    const handledGuildId = useRef<string | null>(null);
+
+    useEffect(() => {
+      if (!returnedGuildId || handledGuildId.current === returnedGuildId)
+        return;
+      handledGuildId.current = returnedGuildId;
+      setGuildId(returnedGuildId);
+      setSpaceName("");
+      setImportResult(null);
+      loadPreview(returnedGuildId);
+    }, [returnedGuildId, loadPreview]);
+
+    const { mutate: runImport, isPending: importing } = useMutation({
+      mutationFn: async () => {
+        if (!selection) throw new Error(t("discordImport.failed"));
+        setProgress(EMPTY_PROGRESS);
+        const ack = await app.gateway.importDiscordServer(
+          guildId.trim(),
+          spaceName.trim(),
+          {
+            channelIds: [...selection.channels],
+            roleIds: [...selection.roles],
+            emojiIds: [...selection.emojis],
+            stickerIds: [...selection.stickers],
+          },
+          (update: DiscordImportProgressPayload) =>
+            setProgress((previous) => ({
+              ...previous,
+              [update.stage]: {
+                completed: update.completed,
+                total: update.total,
+              },
+            })),
+        );
+        if (!ack.ok) throw new Error(ack.message ?? t("discordImport.failed"));
+        return ack;
+      },
+      onSuccess: (result) => {
+        setImportResult(result);
+        setImportError(null);
+      },
+      onError: (error: Error) => setImportError(error.message),
+    });
+
+    const resetImport = () => {
+      setPreview(null);
+      setSelection(null);
       setPreviewError(null);
       setImportError(null);
       setImportResult(null);
-      if (!spaceName.trim()) setSpaceName(data.guild.name.slice(0, 100));
-    },
-    onError: (error: HttpException) => {
-      setPreview(null);
-      setSelection(null);
-      setPreviewError(error.message);
-    },
-  });
-
-  const { guild: returnedGuildId } = useLocalSearchParams<{ guild?: string }>();
-  const handledGuildId = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!returnedGuildId || handledGuildId.current === returnedGuildId) return;
-    handledGuildId.current = returnedGuildId;
-    setGuildId(returnedGuildId);
-    setSpaceName("");
-    setImportResult(null);
-    loadPreview(returnedGuildId);
-  }, [returnedGuildId, loadPreview]);
-
-  const { mutate: runImport, isPending: importing } = useMutation({
-    mutationFn: async () => {
-      if (!selection) throw new Error(t("discordImport.failed"));
       setProgress(EMPTY_PROGRESS);
-      const ack = await app.gateway.importDiscordServer(
-        guildId.trim(),
-        spaceName.trim(),
-        {
-          channelIds: [...selection.channels],
-          roleIds: [...selection.roles],
-          emojiIds: [...selection.emojis],
-          stickerIds: [...selection.stickers],
-        },
-        (update: DiscordImportProgressPayload) =>
-          setProgress((previous) => ({
-            ...previous,
-            [update.stage]: {
-              completed: update.completed,
-              total: update.total,
-            },
-          })),
+    };
+
+    const setSelectedIds = (key: SelectionKey, ids: Iterable<string>) =>
+      setSelection((previous) =>
+        previous ? { ...previous, [key]: new Set(ids) } : previous,
       );
-      if (!ack.ok) throw new Error(ack.message ?? t("discordImport.failed"));
-      return ack;
-    },
-    onSuccess: (result) => {
-      setImportResult(result);
-      setImportError(null);
-    },
-    onError: (error: Error) => setImportError(error.message),
-  });
 
-  const resetImport = () => {
-    setPreview(null);
-    setSelection(null);
-    setPreviewError(null);
-    setImportError(null);
-    setImportResult(null);
-    setProgress(EMPTY_PROGRESS);
-  };
+    const toggleIds = (key: SelectionKey, ids: string[], include: boolean) =>
+      setSelection((previous) => {
+        if (!previous) return previous;
+        const next = new Set(previous[key]);
+        for (const id of ids) {
+          if (include) next.add(id);
+          else next.delete(id);
+        }
+        return { ...previous, [key]: next };
+      });
 
-  const setSelectedIds = (key: SelectionKey, ids: Iterable<string>) =>
-    setSelection((previous) =>
-      previous ? { ...previous, [key]: new Set(ids) } : previous,
-    );
+    const toggleId = (key: SelectionKey, id: string) =>
+      toggleIds(key, [id], !selection?.[key].has(id));
 
-  const toggleIds = (key: SelectionKey, ids: string[], include: boolean) =>
-    setSelection((previous) => {
-      if (!previous) return previous;
-      const next = new Set(previous[key]);
-      for (const id of ids) {
-        if (include) next.add(id);
-        else next.delete(id);
-      }
-      return { ...previous, [key]: next };
-    });
+    const toggleChannel = (channel: PreviewChannel) => {
+      if (!preview) return;
+      const include = !selection?.channels.has(channel.id);
+      const childIds =
+        channel.type === ChannelType.Category
+          ? preview.channels
+              .filter((child) => child.parentId === channel.id)
+              .map((child) => child.id)
+          : [];
+      toggleIds("channels", [channel.id, ...childIds], include);
+    };
 
-  const toggleId = (key: SelectionKey, id: string) =>
-    toggleIds(key, [id], !selection?.[key].has(id));
+    const copyInviteLink = async () => {
+      if (!importResult) return;
+      await Clipboard.setStringAsync(
+        Invite.constructUrl(importResult.inviteCode),
+      );
+      setInviteCopied(true);
+      setTimeout(() => setInviteCopied(false), 2000);
+    };
 
-  const toggleChannel = (channel: PreviewChannel) => {
-    if (!preview) return;
-    const include = !selection?.channels.has(channel.id);
-    const childIds =
-      channel.type === ChannelType.Category
-        ? preview.channels
-            .filter((child) => child.parentId === channel.id)
-            .map((child) => child.id)
-        : [];
-    toggleIds("channels", [channel.id, ...childIds], include);
-  };
+    const importedSpace = importResult
+      ? app.spaces.get(importResult.space.id)
+      : undefined;
 
-  const copyInviteLink = async () => {
-    if (!importResult) return;
-    await Clipboard.setStringAsync(
-      Invite.constructUrl(importResult.inviteCode),
-    );
-    setInviteCopied(true);
-    setTimeout(() => setInviteCopied(false), 2000);
-  };
+    const openImportedSpace = () => {
+      if (!importedSpace) return;
+      app.spaces.setActive(importedSpace.id);
+      navigate(`/spaces/${importedSpace.id}`);
+    };
 
-  const importedSpace = importResult
-    ? app.spaces.get(importResult.space.id)
-    : undefined;
+    const selectedChannelCount =
+      preview && selection
+        ? preview.channels.filter(
+            (channel) =>
+              channel.type !== ChannelType.Category &&
+              selection.channels.has(channel.id),
+          ).length
+        : 0;
+    const totalChannelCount =
+      preview?.channels.filter(
+        (channel) => channel.type !== ChannelType.Category,
+      ).length ?? 0;
+    const selectedExpressionCount =
+      (selection?.emojis.size ?? 0) + (selection?.stickers.size ?? 0);
+    const maxExpressions = preview?.maxExpressions ?? 100;
+    const isOverExpressionLimit = selectedExpressionCount > maxExpressions;
+    const hasAnythingSelected =
+      selection !== null &&
+      (selection.channels.size > 0 ||
+        selection.roles.size > 0 ||
+        selectedExpressionCount > 0);
+    const isSelectionLocked = importing || Boolean(importResult);
+    const canImport =
+      Boolean(preview) &&
+      Boolean(spaceName.trim()) &&
+      hasAnythingSelected &&
+      !isOverExpressionLimit &&
+      !importing;
+    const showProgress =
+      importing || Boolean(importResult) || Boolean(importError);
 
-  const openImportedSpace = () => {
-    if (!importedSpace) return;
-    app.spaces.setActive(importedSpace.id);
-    navigate(`/spaces/${importedSpace.id}`);
-  };
+    if (!account) return null;
 
-  const selectedChannelCount =
-    preview && selection
-      ? preview.channels.filter(
-          (channel) =>
-            channel.type !== ChannelType.Category &&
-            selection.channels.has(channel.id),
-        ).length
-      : 0;
-  const totalChannelCount =
-    preview?.channels.filter((channel) => channel.type !== ChannelType.Category)
-      .length ?? 0;
-  const selectedExpressionCount =
-    (selection?.emojis.size ?? 0) + (selection?.stickers.size ?? 0);
-  const maxExpressions = preview?.maxExpressions ?? 100;
-  const isOverExpressionLimit = selectedExpressionCount > maxExpressions;
-  const hasAnythingSelected =
-    selection !== null &&
-    (selection.channels.size > 0 ||
-      selection.roles.size > 0 ||
-      selectedExpressionCount > 0);
-  const isSelectionLocked = importing || Boolean(importResult);
-  const canImport =
-    Boolean(preview) &&
-    Boolean(spaceName.trim()) &&
-    hasAnythingSelected &&
-    !isOverExpressionLimit &&
-    !importing;
-  const showProgress =
-    importing || Boolean(importResult) || Boolean(importError);
+    const Container = embedded ? EmbeddedContainer : SettingsScroll;
 
-  if (!account) return null;
-
-  return (
-    <SettingsScreen title={t("pages.discordImport")}>
-      <SettingsScroll>
+    return (
+      <Container>
         <Typography textColor="muted" level="body-sm">
           {t("discordImport.intro")}
         </Typography>
@@ -1073,13 +1091,15 @@ export const DiscordImportSettings = observer(() => {
                     ) : null}
                   </Box>
                 </Box>
-                <Button
-                  disabled={!importedSpace}
-                  loading={!importedSpace}
-                  onPress={openImportedSpace}
-                >
-                  {t("discordImport.openSpace")}
-                </Button>
+                {!embedded ? (
+                  <Button
+                    disabled={!importedSpace}
+                    loading={!importedSpace}
+                    onPress={openImportedSpace}
+                  >
+                    {t("discordImport.openSpace")}
+                  </Button>
+                ) : null}
                 <Button
                   variant="outlined"
                   onPress={() => void copyInviteLink()}
@@ -1102,9 +1122,7 @@ export const DiscordImportSettings = observer(() => {
             ) : null}
           </SettingsSection>
         ) : null}
-      </SettingsScroll>
-    </SettingsScreen>
-  );
-});
-
-export default DiscordImportSettings;
+      </Container>
+    );
+  },
+);

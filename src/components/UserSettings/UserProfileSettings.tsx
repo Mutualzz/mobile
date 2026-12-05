@@ -1,26 +1,30 @@
 import { Paper } from "@components/Paper";
 import { AvatarStudioMethodCards } from "@components/Avatar/AvatarStudioMethodCards";
 import { Button } from "@components/Button";
+import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { UserAvatar } from "@components/User/UserAvatar";
-import { SettingsSection, SettingsScroll } from "@components/UserSettings/SettingsField";
+import {
+  SettingsCard,
+  SettingsScroll,
+  SettingsStackSection,
+} from "@components/UserSettings/SettingsField";
 import { useSettingsIconColor } from "@components/UserSettings/settingsTheme";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import type { APIPrivateUser } from "@mutualzz/types";
-import { Box, Divider, Input, Typography } from "@mutualzz/ui-native";
+import { Box, Typography } from "@mutualzz/ui-native";
 import { useScaledSettingsProfileCardMetrics } from "@utils/accessibilityLayout";
 import { getErrorMessage } from "@utils/errors";
 import type { ColorLike } from "@mutualzz/ui-core";
 import { observer } from "mobx-react-lite";
-import {
-  PaletteIcon,
-} from "phosphor-react-native";
-import { useEffect, useState } from "react";
+import { PaletteIcon } from "phosphor-react-native";
+import { useState } from "react";
 import ImagePicker from "react-native-image-crop-picker";
 import { useTranslation } from "react-i18next";
 
 export const UserProfileSettings = observer(() => {
   const { t } = useTranslation("settings");
+  const { t: tSpace } = useTranslation("space");
   const app = useAppStore();
   const { navigate } = useAppNavigation();
   const primaryIconColor = useSettingsIconColor("primary");
@@ -28,41 +32,11 @@ export const UserProfileSettings = observer(() => {
   const embossed = app.settings?.preferEmbossed;
   const cardMetrics = useScaledSettingsProfileCardMetrics();
 
-  const [globalName, setGlobalName] = useState(account?.globalName ?? "");
-  const [savingName, setSavingName] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setGlobalName(account?.globalName ?? "");
-  }, [account?.globalName]);
-
   if (!account) return null;
-
-  const trimmedName = globalName.trim();
-  const hasNameChanges = trimmedName !== (account.globalName ?? "");
-
-  const saveDisplayName = async () => {
-    if (!hasNameChanges || savingName || !trimmedName) return;
-
-    setSavingName(true);
-    setError(null);
-
-    try {
-      const updated = await app.rest.patch<APIPrivateUser>("@me", {
-        globalName: trimmedName,
-      });
-      if (updated) {
-        app.setUser(updated);
-        app.users.update(updated);
-      }
-    } catch (e) {
-      setError(getErrorMessage(e, t("profile.failedUpdateDisplayName")));
-    } finally {
-      setSavingName(false);
-    }
-  };
 
   const uploadAvatar = () => {
     if (uploadingAvatar) return;
@@ -97,14 +71,18 @@ export const UserProfileSettings = observer(() => {
             app.setUser(updated);
             app.users.update(updated);
           }
-        } catch (e) {
-          setError(getErrorMessage(e, t("profile.failedUploadAvatar")));
+        } catch (uploadError) {
+          setError(
+            getErrorMessage(uploadError, t("profile.failedUploadAvatar")),
+          );
         } finally {
           setUploadingAvatar(false);
           void ImagePicker.clean();
         }
       })
-      .catch(() => { return; })
+      .catch(() => {
+        return;
+      })
       .finally(() => {
         void ImagePicker.clean();
       });
@@ -124,8 +102,8 @@ export const UserProfileSettings = observer(() => {
         app.setUser(updated);
         app.users.update(updated);
       }
-    } catch (e) {
-      setError(getErrorMessage(e, t("profile.failedRemoveAvatar")));
+    } catch (removeError) {
+      setError(getErrorMessage(removeError, t("profile.failedRemoveAvatar")));
     } finally {
       setRemovingAvatar(false);
     }
@@ -133,138 +111,147 @@ export const UserProfileSettings = observer(() => {
 
   return (
     <SettingsScroll>
-      <Paper
-        style={{
-          borderRadius: 12,
-          overflow: "hidden",
-        }}
-        elevation={embossed ? 2 : 0}
-      >
-        <Paper
-          variant="solid"
-          color={account.accentColor as ColorLike}
+      <SettingsStackSection title={t("nav.avatar")} first>
+        <SettingsCard
+          gap={0}
           style={{
-            height: cardMetrics.bannerHeight,
-            width: "100%",
-            borderRadius: 0,
-          }}
-        />
-        <Box
-          style={{
-            flexDirection: "row",
-            alignItems: "flex-end",
-            gap: 12,
-            paddingHorizontal: 16,
-            paddingBottom: 16,
-            marginTop: -cardMetrics.avatarOverlap,
+            paddingVertical: 0,
+            paddingHorizontal: 0,
+            overflow: "hidden",
           }}
         >
-          <UserAvatar user={account} size={cardMetrics.avatarSize} />
-          <Box style={{ flex: 1, minWidth: 0, paddingBottom: 4, gap: 2 }}>
-            <Typography level="title-md" weight={700}>
-              {account.displayName}
-            </Typography>
-            <Typography level="body-sm" textColor="muted">
-              @{account.username}
-            </Typography>
+          <Paper
+            variant="solid"
+            color={account.accentColor as ColorLike}
+            style={{
+              height: cardMetrics.bannerHeight,
+              width: "100%",
+              borderRadius: 0,
+            }}
+          />
+          <Box
+            style={{
+              flexDirection: "row",
+              alignItems: "flex-end",
+              gap: 6,
+              paddingHorizontal: 8,
+              paddingBottom: 8,
+              marginTop: -cardMetrics.avatarOverlap,
+            }}
+          >
+            <UserAvatar user={account} size={cardMetrics.avatarSize} badge />
+            <Box style={{ flex: 1, minWidth: 0, paddingBottom: 2, gap: 1 }}>
+              <Typography level="title-md" weight={600}>
+                {account.displayName}
+              </Typography>
+              <Typography level="body-sm" style={{ opacity: 0.75 }}>
+                @{account.username}
+              </Typography>
+            </Box>
           </Box>
-        </Box>
-      </Paper>
+        </SettingsCard>
 
-      <SettingsSection
-        title={t("profile.avatarStudio")}
-        description={t("profile.avatarStudioDescriptionMobile")}
-      >
-        <Button
-          color="primary"
-          disabled={uploadingAvatar}
-          onPress={uploadAvatar}
+        <SettingsCard
+          title={t("profile.avatarStudio")}
+          description={t("profile.avatarStudioDescriptionDesktop")}
         >
-          {uploadingAvatar
-            ? t("expressions.uploading")
-            : t("profile.uploadAvatar")}
-        </Button>
-      </SettingsSection>
+          <Button
+            color="primary"
+            onPress={() => navigate("/settings/avatar-editor")}
+          >
+            {t("profile.openAvatarStudio")}
+          </Button>
+        </SettingsCard>
 
-      <AvatarStudioMethodCards
-        embossed={embossed}
-        onUpload={uploadAvatar}
-        onDraw={() =>
-          navigate({
-            pathname: "/settings/avatar-editor",
-            params: { method: "draw" },
-          })
-        }
-        onAvatars={() =>
-          navigate({
-            pathname: "/settings/avatar-editor",
-            params: { method: "avatars" },
-          })
-        }
-      />
-
-      <Button
-        disabled={removingAvatar || !account.avatar}
-        color="danger"
-        size="sm"
-        onPress={() => removeAvatar()}
-        style={{ alignSelf: "flex-start" }}
-      >
-        {t("profile.removeCurrentAvatar")}
-      </Button>
-
-      <Divider lineColor="muted" style={{ opacity: 0.35 }} />
-
-      <SettingsSection
-        title={t("account.displayName")}
-        description={t("profile.displayNameDescription")}
-      >
-        <Input
-          value={globalName}
-          onChangeText={setGlobalName}
-          placeholder={account.username}
-          maxLength={32}
+        <AvatarStudioMethodCards
+          embossed={embossed}
+          onUpload={uploadAvatar}
+          onDraw={() =>
+            navigate({
+              pathname: "/settings/avatar-editor",
+              params: { method: "draw" },
+            })
+          }
+          onAvatars={() =>
+            navigate({
+              pathname: "/settings/avatar-editor",
+              params: { method: "avatars" },
+            })
+          }
         />
 
-        <Box style={{ gap: 4 }}>
-          <Typography level="body-xs" textColor="muted">
-            {t("account.username")}
-          </Typography>
-          <Typography level="body-md">@{account.username}</Typography>
-        </Box>
+        <Button
+          disabled={removingAvatar || !account.avatar}
+          color="danger"
+          size="sm"
+          onPress={() => removeAvatar()}
+          style={{ alignSelf: "flex-start" }}
+        >
+          {t("profile.removeCurrentAvatar")}
+        </Button>
 
         {error ? (
           <Typography level="body-sm" color="danger" variant="plain">
             {error}
           </Typography>
         ) : null}
+      </SettingsStackSection>
 
-        <Button
-          color="primary"
-          disabled={!hasNameChanges || !trimmedName || savingName}
-          onPress={() => void saveDisplayName()}
-        >
-          {savingName ? t("profile.saving") : t("profile.saveChanges")}
-        </Button>
-      </SettingsSection>
+      <SettingsStackSection title={t("profile.profilePage")}>
+        <SettingsCard description={t("profile.profilePageDescription")}>
+          <Button
+            color="primary"
+            startDecorator={
+              <PaletteIcon weight="fill" size={18} color={primaryIconColor} />
+            }
+            onPress={() => navigate("/settings/profile-editor")}
+          >
+            {t("profile.customizeProfile")}
+          </Button>
+        </SettingsCard>
+      </SettingsStackSection>
 
-      <Divider lineColor="muted" style={{ opacity: 0.35 }} />
-
-      <SettingsSection
-        title={t("profile.profilePage")}
-        description={t("profile.profilePageDescription")}
+      <SettingsStackSection
+        title={tSpace("spaceProfile.settingsTitle")}
+        description={tSpace("spaceProfile.description")}
       >
-        <Button
-          color="primary"
-          startDecorator={
-            <PaletteIcon weight="fill" size={18} color={primaryIconColor} />
-          }
-          onPress={() => navigate("/settings/profile-editor")}
-        >
-          {t("profile.customizeProfile")}
-        </Button>
-      </SettingsSection>
+        <SettingsCard gap={12}>
+          {app.spaces.positioned.length === 0 ? (
+            <Typography level="body-sm" textColor="muted">
+              {tSpace("spaceProfile.noSpaces")}
+            </Typography>
+          ) : (
+            app.spaces.positioned.map((space) => (
+              <Box
+                key={space.id}
+                style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
+              >
+                <SpaceIcon space={space} size={32} />
+                <Typography
+                  level="body-sm"
+                  weight={500}
+                  numberOfLines={1}
+                  style={{ flex: 1, minWidth: 0 }}
+                >
+                  {space.name}
+                </Typography>
+                <Button
+                  size="sm"
+                  color="neutral"
+                  onPress={() =>
+                    navigate({
+                      pathname: "/settings/profile-editor",
+                      params: { spaceId: space.id },
+                    })
+                  }
+                >
+                  {tSpace("spaceProfile.openInEditor")}
+                </Button>
+              </Box>
+            ))
+          )}
+        </SettingsCard>
+      </SettingsStackSection>
     </SettingsScroll>
   );
 });
-

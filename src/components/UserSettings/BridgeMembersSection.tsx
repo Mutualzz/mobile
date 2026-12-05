@@ -1,9 +1,8 @@
-import { PlayerModerationSheet } from "@components/Bridge/PlayerModerationSheet";
+import { usePlayerModerationSheet } from "@components/Bridge/PlayerModerationPage";
 import { ListSkeleton } from "@components/Skeletons";
 import { Button } from "@components/Button";
 import { MinecraftAvatar } from "@components/Minecraft/MinecraftAvatar";
 import { useBridgeServerLabel } from "@hooks/useBridgeInventory";
-import { useOpenBottomSheet } from "@hooks/useOpenBottomSheet";
 import { useAppStore } from "@hooks/useStores";
 import type { ModerationResult } from "@mutualzz/client";
 import { Box, InputDefault, Typography } from "@mutualzz/ui-native";
@@ -16,10 +15,8 @@ import {
 import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 
 const MEMBERS_PAGE_SIZE = 30;
-const MODERATION_SHEET_ID = "bridge-settings-moderation";
 
 interface BridgeMemberRow {
   userId: string;
@@ -43,7 +40,6 @@ export const BridgeMembersSection = observer(
     const { t } = useTranslation("settings");
     const { t: tChat } = useTranslation("chat");
     const app = useAppStore();
-    const { openBottomSheet, closeBottomSheet } = useOpenBottomSheet();
     const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
 
@@ -72,18 +68,15 @@ export const BridgeMembersSection = observer(
     const members =
       membersQuery.data?.pages.flatMap((page) => page.members) ?? [];
 
+    const openModeration = usePlayerModerationSheet();
     const openBan = (minecraftUuid: string, minecraftName: string) =>
-      openBottomSheet(
-        MODERATION_SHEET_ID,
-        <PlayerModerationSheet
-          spaceId={spaceId}
-          bridgeId={bridgeId}
-          action="ban"
-          minecraftUuid={minecraftUuid}
-          minecraftName={minecraftName}
-          onClose={() => closeBottomSheet(MODERATION_SHEET_ID)}
-        />,
-      );
+      openModeration({
+        spaceId,
+        bridgeId,
+        action: "ban",
+        minecraftUuid,
+        minecraftName,
+      });
 
     return (
       <Box style={{ gap: 8 }}>
@@ -191,18 +184,20 @@ export const BridgeBansSection = observer(
         ),
       onSuccess: ({ results }) => {
         const failed = results.filter((result) => !result.ok);
-        Alert.alert(
-          failed.length === 0
-            ? t("minecraftBridge.unbanDone")
-            : t("minecraftBridge.unbanPartial", {
-                servers: failed
-                  .map((result) => labelFor(result.serverId))
-                  .join(", "),
-              }),
-        );
+        if (failed.length === 0) {
+          app.toasts.success(t("minecraftBridge.unbanDone"));
+        } else {
+          app.toasts.error(
+            t("minecraftBridge.unbanPartial", {
+              servers: failed
+                .map((result) => labelFor(result.serverId))
+                .join(", "),
+            }),
+          );
+        }
         void queryClient.invalidateQueries({ queryKey: bansKey });
       },
-      onError: (error: Error) => Alert.alert(error.message),
+      onError: (error: Error) => app.toasts.error(error.message),
     });
 
     const bans = bansQuery.data?.bans ?? [];

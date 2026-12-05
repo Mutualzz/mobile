@@ -4,8 +4,11 @@ import {
   SettingsSection,
   SettingsSelectRow,
   SettingsSliderRow,
+  SettingsStackSection,
   SettingsToggleRow,
 } from "@components/UserSettings/SettingsField";
+import { QuickReactionEmojiSlots } from "@components/UserSettings/QuickReactionEmojiSlots";
+import { Box, Typography } from "@mutualzz/ui-native";
 import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
 import { useAppStore } from "@hooks/useStores";
 import { clearRecentEmojisStorage } from "@hooks/useRecentEmojis";
@@ -23,11 +26,9 @@ import {
   type MessageDisplay,
   type TimestampFormat,
 } from "@mutualzz/types";
-import { Divider } from "@mutualzz/ui-native";
 import { applyChatFontScale } from "@utils/chatFontScale";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 
 export const AppMessagesSettings = observer(() => {
   const { t } = useTranslation("settings");
@@ -36,7 +37,6 @@ export const AppMessagesSettings = observer(() => {
   const openPicker = useSettingsOptionSheet();
 
   if (!settings) return null;
-
 
   const patch = (next: Partial<AccountSettingsPatch>) => {
     settings.patchSettings(next);
@@ -51,169 +51,175 @@ export const AppMessagesSettings = observer(() => {
 
   const clearRecents = () => {
     void clearRecentEmojisStorage().then(() => {
-      Alert.alert(t("composer.clearRecentEmojisDone"));
+      app.toasts.success(t("composer.clearRecentEmojisDone"));
     });
   };
 
   return (
     <SettingsScroll>
-      <SettingsSection title={t("textAndChat.title")}>
-        <SettingsSelectRow
-          title={t("textAndChat.messageDisplay")}
-          description={t("textAndChat.messageDisplayDescription")}
-          value={messageDisplayLabel(settings.messageDisplay)}
-          onPress={() =>
-            openPicker(
-              "messages-display",
-              t("textAndChat.messageDisplay"),
-              MESSAGE_DISPLAY_OPTIONS.map((value) => ({
-                value,
-                label: messageDisplayLabel(value),
-              })),
-              settings.messageDisplay,
-              (value) => patch({ messageDisplay: value as MessageDisplay }),
-            )
-          }
-        />
+      <SettingsStackSection title={t("textAndChat.displayTitle")} first>
+        <SettingsSection>
+          <SettingsSelectRow
+            title={t("textAndChat.messageDisplay")}
+            description={t("textAndChat.messageDisplayDescription")}
+            value={messageDisplayLabel(settings.messageDisplay)}
+            onPress={() =>
+              openPicker({
+                key: "messages-display",
+                title: t("textAndChat.messageDisplay"),
+                caption: t("textAndChat.messageDisplayDescription"),
+                options: MESSAGE_DISPLAY_OPTIONS.map((value) => ({
+                  value,
+                  label: messageDisplayLabel(value),
+                })),
+                selected: settings.messageDisplay,
+                onSelect: (value) =>
+                  patch({ messageDisplay: value as MessageDisplay }),
+              })
+            }
+          />
 
-        <Divider />
+          <SettingsSliderRow
+            title={t("textAndChat.chatFontScale")}
+            description={t("textAndChat.chatFontScaleDescription")}
+            min={CHAT_FONT_SCALE_MIN}
+            max={CHAT_FONT_SCALE_MAX}
+            step={CHAT_FONT_SCALE_STEP}
+            value={settings.chatFontScale}
+            formatValueLabel={(value) => `${Math.round(value * 100)}%`}
+            onPreviewChange={applyChatFontScale}
+            onChange={(scale) => {
+              applyChatFontScale(scale);
+              patch({ chatFontScale: scale });
+            }}
+          />
 
-        <SettingsSliderRow
-          title={t("textAndChat.chatFontScale")}
-          description={t("textAndChat.chatFontScaleDescription")}
-          min={CHAT_FONT_SCALE_MIN}
-          max={CHAT_FONT_SCALE_MAX}
-          step={CHAT_FONT_SCALE_STEP}
-          value={settings.chatFontScale}
-          formatValueLabel={(value) => `${Math.round(value * 100)}%`}
-          onPreviewChange={applyChatFontScale}
-          onChange={(scale) => {
-            applyChatFontScale(scale);
-            patch({ chatFontScale: scale });
-          }}
-        />
+          <SettingsSelectRow
+            title={t("textAndChat.timestampFormat")}
+            description={t("textAndChat.timestampFormatDescription")}
+            value={timestampLabel(settings.timestampFormat)}
+            onPress={() =>
+              openPicker({
+                key: "messages-timestamp",
+                title: t("textAndChat.timestampFormat"),
+                caption: t("textAndChat.timestampFormatDescription"),
+                options: TIMESTAMP_FORMAT_OPTIONS.map((value) => ({
+                  value,
+                  label: timestampLabel(value),
+                })),
+                selected: settings.timestampFormat,
+                onSelect: (value) =>
+                  patch({ timestampFormat: value as TimestampFormat }),
+              })
+            }
+          />
 
-        <Divider />
+          <SettingsToggleRow
+            title={t("textAndChat.showRoleColorsInMessages")}
+            description={t("textAndChat.showRoleColorsInMessagesDescription")}
+            checked={settings.showRoleColorsInMessages}
+            onChange={(checked) => patch({ showRoleColorsInMessages: checked })}
+          />
 
-        <SettingsSelectRow
-          title={t("textAndChat.timestampFormat")}
-          description={t("textAndChat.timestampFormatDescription")}
-          value={timestampLabel(settings.timestampFormat)}
-          onPress={() =>
-            openPicker(
-              "messages-timestamp",
-              t("textAndChat.timestampFormat"),
-              TIMESTAMP_FORMAT_OPTIONS.map((value) => ({
-                value,
-                label: timestampLabel(value),
-              })),
-              settings.timestampFormat,
-              (value) => patch({ timestampFormat: value as TimestampFormat }),
-            )
-          }
-        />
+          <SettingsToggleRow
+            title={t("textAndChat.showTypingIndicators")}
+            description={t("textAndChat.showTypingIndicatorsDescription")}
+            checked={settings.showTypingIndicators}
+            onChange={(checked) => patch({ showTypingIndicators: checked })}
+          />
 
-        <Divider />
+          <SettingsToggleRow
+            title={t("textAndChat.confirmDeletes")}
+            description={t("textAndChat.confirmDeletesDescription")}
+            checked={app.confirmDeletes}
+            onChange={(checked) => app.setConfirmDeletes(checked)}
+          />
+        </SettingsSection>
+      </SettingsStackSection>
 
-        <Divider />
+      <SettingsStackSection title={t("textAndChat.mediaTitle")}>
+        <SettingsSection>
+          <SettingsToggleRow
+            title={t("textAndChat.showLinkEmbeds")}
+            description={t("textAndChat.showLinkEmbedsDescription")}
+            checked={settings.showLinkEmbeds}
+            onChange={(checked) => patch({ showLinkEmbeds: checked })}
+          />
+          <SettingsToggleRow
+            title={t("textAndChat.gifAutoplay")}
+            description={t("textAndChat.gifAutoplayDescription")}
+            checked={settings.gifAutoplay}
+            onChange={(checked) => patch({ gifAutoplay: checked })}
+          />
+          <SettingsToggleRow
+            title={t("textAndChat.revealAllSpoilers")}
+            description={t("textAndChat.revealAllSpoilersDescription")}
+            checked={settings.revealAllSpoilers}
+            onChange={(checked) => patch({ revealAllSpoilers: checked })}
+          />
+        </SettingsSection>
+      </SettingsStackSection>
 
-        <SettingsToggleRow
-          title={t("textAndChat.showRoleColorsInMessages")}
-          description={t("textAndChat.showRoleColorsInMessagesDescription")}
-          checked={settings.showRoleColorsInMessages}
-          onChange={(checked) => patch({ showRoleColorsInMessages: checked })}
-        />
+      <SettingsStackSection title={t("composer.title")}>
+        <SettingsSection>
+          <Box style={{ gap: 5 }}>
+            <Typography level="body-md" weight="bold">
+              {t("composer.quickReactions")}
+            </Typography>
+            <QuickReactionEmojiSlots
+              value={settings.quickReactionEmojis}
+              onChange={(quickReactionEmojis) => patch({ quickReactionEmojis })}
+            />
+          </Box>
+          <SettingsActionRow
+            title={t("composer.clearRecentEmojis")}
+            description={t("composer.clearRecentEmojisDescription")}
+            actionLabel={t("composer.clearRecentEmojisAction")}
+            onPress={clearRecents}
+          />
 
-        <Divider />
+          <SettingsToggleRow
+            title={t("composer.showEmojiPicker")}
+            description={t("composer.showEmojiPickerDescription")}
+            checked={settings.showEmojiPicker}
+            onChange={(checked) => patch({ showEmojiPicker: checked })}
+          />
 
-        <SettingsToggleRow
-          title={t("textAndChat.showLinkEmbeds")}
-          description={t("textAndChat.showLinkEmbedsDescription")}
-          checked={settings.showLinkEmbeds}
-          onChange={(checked) => patch({ showLinkEmbeds: checked })}
-        />
+          <SettingsToggleRow
+            title={t("composer.showGifPicker")}
+            description={t("composer.showGifPickerDescription")}
+            checked={settings.showGifPicker}
+            onChange={(checked) => patch({ showGifPicker: checked })}
+          />
 
-        <Divider />
+          <SettingsToggleRow
+            title={t("composer.showStickerPicker")}
+            description={t("composer.showStickerPickerDescription")}
+            checked={settings.showStickerPicker}
+            onChange={(checked) => patch({ showStickerPicker: checked })}
+          />
 
-        <SettingsToggleRow
-          title={t("textAndChat.gifAutoplay")}
-          description={t("textAndChat.gifAutoplayDescription")}
-          checked={settings.gifAutoplay}
-          onChange={(checked) => patch({ gifAutoplay: checked })}
-        />
+          <SettingsToggleRow
+            title={t("composer.showMarkdownToolbar")}
+            description={t("composer.showMarkdownToolbarDescription")}
+            checked={settings.showMarkdownToolbar}
+            onChange={(checked) => patch({ showMarkdownToolbar: checked })}
+          />
 
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("textAndChat.revealAllSpoilers")}
-          description={t("textAndChat.revealAllSpoilersDescription")}
-          checked={settings.revealAllSpoilers}
-          onChange={(checked) => patch({ revealAllSpoilers: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("textAndChat.showTypingIndicators")}
-          description={t("textAndChat.showTypingIndicatorsDescription")}
-          checked={settings.showTypingIndicators}
-          onChange={(checked) => patch({ showTypingIndicators: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("textAndChat.sendTypingIndicators")}
-          description={t("textAndChat.sendTypingIndicatorsDescription")}
-          checked={settings.sendTypingIndicators}
-          onChange={(checked) => patch({ sendTypingIndicators: checked })}
-        />
-      </SettingsSection>
-
-      <SettingsSection title={t("composer.title")}>
-        <SettingsActionRow
-          title={t("composer.clearRecentEmojis")}
-          description={t("composer.clearRecentEmojisDescription")}
-          actionLabel={t("composer.clearRecentEmojisAction")}
-          onPress={clearRecents}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("composer.showEmojiPicker")}
-          description={t("composer.showEmojiPickerDescription")}
-          checked={settings.showEmojiPicker}
-          onChange={(checked) => patch({ showEmojiPicker: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("composer.showGifPicker")}
-          description={t("composer.showGifPickerDescription")}
-          checked={settings.showGifPicker}
-          onChange={(checked) => patch({ showGifPicker: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("composer.showStickerPicker")}
-          description={t("composer.showStickerPickerDescription")}
-          checked={settings.showStickerPicker}
-          onChange={(checked) => patch({ showStickerPicker: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("composer.replyWithMention")}
-          description={t("composer.replyWithMentionDescription")}
-          checked={settings.replyWithMention}
-          onChange={(checked) => patch({ replyWithMention: checked })}
-        />
-      </SettingsSection>
+          <SettingsToggleRow
+            title={t("composer.replyWithMention")}
+            description={t("composer.replyWithMentionDescription")}
+            checked={settings.replyWithMention}
+            onChange={(checked) => patch({ replyWithMention: checked })}
+          />
+          <SettingsToggleRow
+            title={t("appearance.convertEmoticons")}
+            description={t("appearance.convertEmoticonsDescription")}
+            checked={settings.convertEmoticons}
+            onChange={(checked) => patch({ convertEmoticons: checked })}
+          />
+        </SettingsSection>
+      </SettingsStackSection>
     </SettingsScroll>
   );
 });

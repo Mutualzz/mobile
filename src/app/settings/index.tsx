@@ -1,166 +1,129 @@
-import { Button } from "@components/Button";
 import { Screen } from "@components/Screen/Screen";
-import {
-  SettingsNavButton,
-  SettingsNavSection,
-} from "@components/UserSettings/SettingsField";
+import { SheetRow } from "@components/Sheet/SheetRow";
+import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
+import { UserAvatar } from "@components/User/UserAvatar";
 import { SettingsHeader } from "@components/UserSettings/SettingsHeader";
-import { useSettingsIconColor } from "@components/UserSettings/settingsTheme";
+import { SettingsIconTile } from "@components/UserSettings/SettingsIconTile";
+import { SettingsIdentityCard } from "@components/UserSettings/SettingsIdentityCard";
 import {
-  type UserSettingsSidebarCategories,
-  type UserSettingsSidebarPage,
-} from "@contexts/UserSettingsSidebar.context";
-import {
-  BellIcon,
-  ChatTextIcon,
-  DevicesIcon,
-  LifebuoyIcon,
-  DiscordLogoIcon,
-  HeartIcon,
-  LinkSimpleIcon,
-  MicrophoneIcon,
-  PaletteIcon,
-  PaintBrushIcon,
-  ShieldIcon,
-  SignOutIcon,
-  SmileyIcon,
-  UserGearIcon,
-} from "phosphor-react-native";
-import { useAppStore } from "@hooks/useStores";
+  userSettingsCategories,
+  userSettingsFooterLinks,
+} from "@components/UserSettings/userSettingsPages";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import {
-  settingsCategoryTitleKeys,
-  settingsPageTitleKeys,
-} from "@mutualzz/i18n";
-import { Box, ButtonGroup } from "@mutualzz/ui-native";
-import { type Href } from "expo-router";
+import { useAppStore } from "@hooks/useStores";
+import { Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
-import { type ComponentType } from "react";
+import { LifebuoyIcon, SignOutIcon } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
-import { Linking } from "react-native";
-import type { IconProps } from "phosphor-react-native";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
 
-type SettingsPages = Record<UserSettingsSidebarCategories, Pages[]>;
-
-interface Pages {
-  label: UserSettingsSidebarPage;
-  Icon: ComponentType<IconProps>;
-}
-
-const settingsPages: SettingsPages = {
-  "user-settings": [
-    { label: "my-account", Icon: UserGearIcon },
-    { label: "sessions", Icon: DevicesIcon },
-    { label: "profile", Icon: PaintBrushIcon },
-    { label: "expressions", Icon: SmileyIcon },
-    { label: "connections", Icon: LinkSimpleIcon },
-    { label: "discord-import", Icon: DiscordLogoIcon },
-  ],
-  "app-settings": [
-    { label: "appearance", Icon: PaletteIcon },
-    { label: "messages", Icon: ChatTextIcon },
-    { label: "notifications", Icon: BellIcon },
-    { label: "privacy", Icon: ShieldIcon },
-    { label: "voice_and_video", Icon: MicrophoneIcon },
-  ],
-};
+const IDENTITY_AVATAR_SIZE = 44;
 
 const SettingsIndex = () => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
+  const { theme } = useTheme();
   const { navigate } = useAppNavigation();
-  const navIconColor = useSettingsIconColor("info");
-  const dangerIconColor = useSettingsIconColor("danger");
+  const account = app.account;
 
-  if (!app.account) return;
+  if (!account) return null;
 
-  const categories = Object.entries(settingsPages);
-
-  const pageLabel = (label: UserSettingsSidebarPage) => {
-    const key =
-      settingsPageTitleKeys[label as keyof typeof settingsPageTitleKeys];
-    return key ? t(key) : label;
+  const openLink = (url: string) => {
+    Linking.openURL(url).catch(() => undefined);
   };
 
   return (
-    <Screen
-      style={{
-        flexDirection: "column",
-        justifyContent: "flex-start",
-        alignItems: "stretch",
-        paddingVertical: 16,
-        gap: 16,
-        borderTopWidth: 0,
-        borderBottomWidth: 0,
-        borderLeftWidth: 0,
-        borderRightWidth: 0,
-      }}
-    >
+    <Screen style={styles.screen}>
       <SettingsHeader title={t("title")} />
-      {categories.map(([category, pages]) => (
-        <Box key={category}>
-          <SettingsNavSection
-            title={t(
-              settingsCategoryTitleKeys[
-                category as keyof typeof settingsCategoryTitleKeys
-              ],
-            )}
-          >
-            <ButtonGroup
-              orientation="vertical"
-              variant="plain"
-              spacing={1.25}
-              horizontalAlign="left"
-              fullWidth
-            >
-              {pages.map((page) => (
-                <Button
-                  startDecorator={
-                    <page.Icon weight="fill" size={20} color={navIconColor} />
-                  }
-                  key={`user-settings-sidebar-${page.label}`}
-                  padding={4}
-                  style={{ minWidth: 0 }}
-                  onPress={() => navigate(`/settings/${page.label}` as Href)}
-                >
-                  {pageLabel(page.label)}
-                </Button>
-              ))}
-            </ButtonGroup>
-          </SettingsNavSection>
-        </Box>
-      ))}
-
-      <SettingsNavButton
-        label={t("helpAndSupport")}
-        icon={<LifebuoyIcon weight="fill" size={20} color={navIconColor} />}
-        onPress={() => navigate("/settings/support")}
-      />
-
-      {app.account?.isStaff ? (
-        <SettingsNavButton
-          label={t("staffPanel")}
-          icon={<ShieldIcon weight="fill" size={20} color={navIconColor} />}
-          onPress={() => navigate("/staff")}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <SettingsIdentityCard
+          icon={<UserAvatar user={account} size={IDENTITY_AVATAR_SIZE} />}
+          title={account.displayName}
+          titleNameStyle={
+            app.users.get(account.id)?.displayNameStyle ??
+            account.displayNameStyle
+          }
+          titleUserId={account.id}
+          subtitle={`@${account.username}`}
+          accentColor={account.accentColor}
+          onPress={() => navigate("/settings/profile")}
         />
-      ) : null}
-
-      <SettingsNavButton
-        label={t("credits")}
-        icon={<HeartIcon weight="fill" size={20} color={navIconColor} />}
-        onPress={() => {
-          Linking.openURL("https://mutualzz.com/credits").catch(() => {});
-        }}
-      />
-
-      <SettingsNavButton
-        label={t("logOut")}
-        icon={<SignOutIcon weight="fill" size={20} color={dangerIconColor} />}
-        onPress={() => app.logout()}
-        color="danger"
-      />
+        <SheetSections>
+          {userSettingsCategories.map((category) => (
+            <SheetSection key={category.id} label={t(category.titleKey)}>
+              {category.pages.map((page) => (
+                <SheetRow
+                  key={page.id}
+                  label={t(page.titleKey)}
+                  start={<SettingsIconTile Icon={page.Icon} />}
+                  caret
+                  onPress={() => navigate(page.href)}
+                />
+              ))}
+            </SheetSection>
+          ))}
+          <SheetSection>
+            <SheetRow
+              label={t("helpAndSupport")}
+              start={<SettingsIconTile Icon={LifebuoyIcon} />}
+              caret
+              onPress={() => navigate("/settings/support")}
+            />
+            <SheetRow
+              label={t("logOut")}
+              start={<SettingsIconTile Icon={SignOutIcon} danger />}
+              danger
+              onPress={() => void app.logout()}
+            />
+          </SheetSection>
+        </SheetSections>
+        <View style={styles.links}>
+          {userSettingsFooterLinks.map((footerLink) => (
+            <Typography
+              key={footerLink.url}
+              level="body-xs"
+              accessibilityRole="link"
+              style={{ color: theme.colors.info }}
+              onPress={() => openLink(footerLink.url)}
+            >
+              {t(footerLink.labelKey)}
+            </Typography>
+          ))}
+        </View>
+      </ScrollView>
     </Screen>
   );
 };
 
 export default observer(SettingsIndex);
+
+const styles = StyleSheet.create({
+  screen: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    borderTopWidth: 0,
+    borderBottomWidth: 0,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 32,
+    gap: 16,
+  },
+  links: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 10,
+    rowGap: 4,
+    paddingHorizontal: 4,
+  },
+});

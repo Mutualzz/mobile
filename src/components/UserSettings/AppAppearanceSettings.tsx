@@ -1,51 +1,44 @@
-import { ThemeCreatorSheet } from "@components/UserSettings/ThemeCreatorSheet";
-import { AppAppearanceExtrasSettings } from "@components/UserSettings/AppAppearanceExtrasSettings";
+import { useAppNavigation } from "@hooks/useAppNavigation";
 import { AdaptiveIconSwatch } from "@components/UserSettings/AdaptiveIconSwatch";
+import { ThemeList } from "@components/Theme/ThemeList";
 import {
-  SectionHeader,
-  ThemeGrid,
-  ThemeSwatch,
-} from "@components/Theme/ThemePicker";
-import {
+  SettingsCard,
   SettingsScroll,
-  SettingsSection,
-  SettingsSelectRow,
-  SettingsToggleRow,
 } from "@components/UserSettings/SettingsField";
-import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
-import { Paper } from "@components/Paper";
 import { IconButton } from "@components/IconButton";
-import { useSheet } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import {
-  type AppLocale,
-  localeNativeNames,
-  supportedLocales,
-} from "@mutualzz/i18n";
-import {
   CheckIcon,
+  MagnifyingGlassIcon,
   PaletteIcon,
   RepeatIcon,
-  TrashIcon,
 } from "phosphor-react-native";
-import { baseDarkTheme, baseLightTheme, type ColorLike } from "@mutualzz/ui-core";
+import {
+  baseDarkTheme,
+  baseLightTheme,
+  type ColorLike,
+} from "@mutualzz/ui-core";
 import { Box, Divider, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Theme as StoreTheme } from "@stores/objects/Theme";
 import { Theme } from "@stores/objects/Theme";
-import { getPreferredLocale, setPreferredLocale } from "../../i18n";
-import { getThemeSwatchStops, type ThemeSwatchStop } from "@utils/themeSwatch";
 import {
   useScaledSquareSize,
   useScaledThemeSwatchSize,
 } from "@utils/accessibilityLayout";
-import { FULL_SHEET_PROPS } from "@utils/sheet";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useColorScheme, Pressable, View } from "react-native";
+import { useColorScheme, Pressable, StyleSheet, View } from "react-native";
 
-const LANGUAGE_PICKER_SHEET_ID = "language-picker";
 const SWATCH_SIZE = 64;
+
+const SectionHeader = ({ title }: { title: string }) => (
+  <Divider lineColor="muted" style={{ marginTop: 8, marginBottom: 4 }}>
+    <Typography level="body-sm" weight={700}>
+      {title}
+    </Typography>
+  </Divider>
+);
 
 const SelectionBadge = ({
   badgeIcon = "check",
@@ -128,93 +121,43 @@ const IconSwatch = ({
   );
 };
 
-export const AppAppearanceSettings = observer(() => {
+const useThemeGroups = () => {
+  const app = useAppStore();
+  const defaultColorThemes = app.themes.all
+    .filter((theme) => !theme.author)
+    .filter((theme) => theme.id !== "baseDark" && theme.id !== "baseLight");
+  const userThemes = app.themes.all.filter(
+    (theme) => theme.author && !theme.spaceId,
+  );
+  return { defaultColorThemes, userThemes };
+};
+
+export const AppThemeSettings = observer(() => {
   const { t } = useTranslation("settings");
-  const { t: tCommon } = useTranslation("common");
   const app = useAppStore();
   const settings = app.settings;
   const { theme: currentTheme, changeTheme, type: currentType } = useTheme();
   const prefersDark = useColorScheme() === "dark";
-  const { openSheet, closeSheet } = useSheet();
-  const openPicker = useSettingsOptionSheet();
+  const { navigate } = useAppNavigation();
   const [deletingThemeId, setDeletingThemeId] = useState<string | null>(null);
-  const [preferredLocale, setPreferredLocaleState] = useState<
-    AppLocale | "system"
-  >("system");
-
-  useEffect(() => {
-    void getPreferredLocale().then((locale) => {
-      setPreferredLocaleState(locale ?? "system");
-    });
-  }, []);
-
-  const selectLocale = (locale: AppLocale | "system") => {
-    setPreferredLocaleState(locale);
-    void setPreferredLocale(locale);
-  };
-
-  const selectedLocaleLabel =
-    preferredLocale === "system"
-      ? tCommon("language.systemDefault")
-      : localeNativeNames[preferredLocale];
-
-  const languageOptions: { value: string; label: string }[] = [
-    { value: "system", label: tCommon("language.systemDefault") },
-    ...supportedLocales.map((locale) => ({
-      value: locale,
-      label: localeNativeNames[locale],
-    })),
-  ];
-
-  const openLanguagePicker = () => {
-    openPicker(
-      LANGUAGE_PICKER_SHEET_ID,
-      tCommon("language.title"),
-      languageOptions,
-      preferredLocale,
-      (value) => selectLocale(value as AppLocale | "system"),
-      { layout: "center", showCloseButton: false },
-      true,
-    );
-  };
 
   const openThemeCreator = () => {
     app.themeCreator.setSpaceId(null);
-    openSheet(
-      "theme-creator",
-      <ThemeCreatorSheet
-        embedded
-        onClose={() => closeSheet("theme-creator")}
-      />,
-      FULL_SHEET_PROPS,
-    );
+    navigate("/settings/theme-creator");
+  };
+
+  const browseThemes = () => {
+    app.themeCreator.setSpaceId(null);
+    app.themeCreator.setStartPage("library");
+    navigate("/settings/theme-creator");
   };
 
   if (!settings) return null;
 
-  const defaultThemes = [baseDarkTheme, baseLightTheme];
+  const systemTheme = prefersDark ? baseDarkTheme : baseLightTheme;
 
-  const defaultColorThemes = app.themes.all
-    .filter((theme) => !theme.author)
-    .filter((theme) => theme.id !== "baseDark" && theme.id !== "baseLight");
-
-  const normalThemes = defaultColorThemes.filter(
-    (theme) => theme.style === "normal",
-  );
-
-  const gradientThemes = defaultColorThemes.filter(
-    (theme) => theme.style === "gradient",
-  );
-
-  const userThemes = app.themes.all.filter(
-    (theme) => theme.author && !theme.spaceId,
-  );
-
-  const isThemeSelected = (theme: StoreTheme | typeof baseDarkTheme) =>
-    theme.id === currentTheme.id && currentType === theme.type;
-
-  const handleThemeChange = (theme: StoreTheme | typeof baseDarkTheme) => {
-    if (theme.id === currentTheme.id && currentType === theme.type) return;
+  const handleThemeChange = (theme: StoreTheme) => {
+    if (currentType && theme.id === currentTheme.id) return;
 
     changeTheme(Theme.toEmotion(theme));
     settings.setCurrentTheme(theme.id);
@@ -231,6 +174,77 @@ export const AppAppearanceSettings = observer(() => {
     app.themes.setCurrentType(null);
   };
 
+  const handleDeleteTheme = async (themeId: string) => {
+    if (deletingThemeId) return;
+
+    setDeletingThemeId(themeId);
+
+    try {
+      await app.rest.delete<{ id: string }>(`@me/themes/${themeId}`);
+      const deletingCurrent = currentTheme.id === themeId;
+
+      app.themes.remove(themeId);
+
+      if (deletingCurrent) {
+        changeTheme(Theme.toEmotion(systemTheme));
+        settings.setCurrentTheme(systemTheme.id);
+        app.themes.setCurrentTheme(systemTheme.id);
+        app.themes.setCurrentType(systemTheme.type);
+        void settings.sync();
+      }
+    } finally {
+      setDeletingThemeId(null);
+    }
+  };
+
+  return (
+    <SettingsScroll>
+      <SettingsCard gap={10}>
+        <Box style={styles.header}>
+          <Typography level="body-lg" weight={700}>
+            {t("appearance.themes")}
+          </Typography>
+          <Box style={styles.headerActions}>
+            <IconButton
+              size="sm"
+              variant="soft"
+              accessibilityLabel={t("appearance.createCustomTheme")}
+              onPress={openThemeCreator}
+            >
+              <PaletteIcon weight="fill" />
+            </IconButton>
+            <IconButton
+              size="sm"
+              variant="soft"
+              accessibilityLabel={t("appearance.browseThemes")}
+              onPress={browseThemes}
+            >
+              <MagnifyingGlassIcon weight="bold" />
+            </IconButton>
+          </Box>
+        </Box>
+        <ThemeList
+          selectedId={currentType ? currentTheme.id : null}
+          onSelect={handleThemeChange}
+          noneLabel={t("appearance.syncWithSystem")}
+          noneTheme={systemTheme}
+          onSelectNone={handleSyncWithSystem}
+          onDelete={(themeId) => void handleDeleteTheme(themeId)}
+        />
+      </SettingsCard>
+    </SettingsScroll>
+  );
+});
+
+export const AppIconSettings = observer(() => {
+  const { t } = useTranslation("settings");
+  const app = useAppStore();
+  const settings = app.settings;
+  const { theme: currentTheme } = useTheme();
+  const { defaultColorThemes, userThemes } = useThemeGroups();
+
+  if (!settings) return null;
+
   const currentIconId = app.themes.currentIcon;
 
   const handleIconChange = (iconId: string | null) => {
@@ -241,239 +255,75 @@ export const AppAppearanceSettings = observer(() => {
     void settings.sync();
   };
 
-  const handleDeleteTheme = async (theme: StoreTheme) => {
-    if (deletingThemeId) return;
-
-    setDeletingThemeId(theme.id);
-
-    try {
-      await app.rest.delete<{ id: string }>(`@me/themes/${theme.id}`);
-      const deletingCurrent = currentTheme.id === theme.id;
-
-      app.themes.remove(theme.id);
-
-      if (deletingCurrent) {
-        const fallback = prefersDark ? baseDarkTheme : baseLightTheme;
-        changeTheme(Theme.toEmotion(fallback));
-        settings.setCurrentTheme(fallback.id);
-        app.themes.setCurrentTheme(fallback.id);
-        app.themes.setCurrentType(fallback.type);
-        void settings.sync();
-      }
-    } finally {
-      setDeletingThemeId(null);
-    }
-  };
-
-  const systemBaseTheme = prefersDark ? baseDarkTheme : baseLightTheme;
-  const systemStops = getThemeSwatchStops(
-    systemBaseTheme.colors.background,
-    systemBaseTheme.colors.primary,
-  );
-
   return (
     <SettingsScroll>
-        <SettingsSection
-          title={tCommon("language.title")}
-          description={tCommon("language.description")}
-        >
-          <SettingsSelectRow
-            title={tCommon("language.title")}
-            value={selectedLocaleLabel}
-            onPress={openLanguagePicker}
-          />
-        </SettingsSection>
-
-        <Paper
+      <SettingsCard
+        gap={12}
+        title={t("appearance.icons")}
+        description={t("appearance.iconsDescriptionMobile")}
+      >
+        <SectionHeader title={t("appearance.defaultIcons")} />
+        <Box
           style={{
-            padding: 16,
-            borderRadius: 12,
-            gap: 12,
-            minWidth: 0,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 10,
+            paddingVertical: 8,
           }}
-          elevation={app.settings?.preferEmbossed ? 2 : 0}
         >
-          <Box
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              minWidth: 0,
-            }}
-          >
+          <IconSwatch
+            primaryColor={currentTheme.colors.primary}
+            selected={!currentIconId}
+            badgeIcon={currentIconId ? "sync" : "check"}
+            alwaysShowBadge
+            onPress={() => handleIconChange(null)}
+          />
+          {defaultColorThemes.map((iconTheme) => (
+            <IconSwatch
+              key={`icon-${iconTheme.id}`}
+              primaryColor={iconTheme.colors.primary}
+              selected={currentIconId === iconTheme.id}
+              onPress={() => handleIconChange(iconTheme.id)}
+            />
+          ))}
+        </Box>
+
+        {userThemes.length > 0 && (
+          <>
+            <SectionHeader title={t("appearance.yourIcons")} />
             <Box
               style={{
                 flexDirection: "row",
-                alignItems: "center",
-                gap: 8,
-                flexShrink: 1,
-                minWidth: 0,
+                flexWrap: "wrap",
+                gap: 10,
+                paddingVertical: 8,
               }}
             >
-              <Typography level="body-md" weight={700}>
-                {t("appearance.themes")}
-              </Typography>
-              <IconButton
-                padding={6}
-                size={16}
-                variant="soft"
-                onPress={openThemeCreator}
-              >
-                <PaletteIcon weight="fill" />
-              </IconButton>
+              {userThemes.map((iconTheme) => (
+                <IconSwatch
+                  key={`user-icon-${iconTheme.id}`}
+                  primaryColor={iconTheme.colors.primary}
+                  selected={currentIconId === iconTheme.id}
+                  onPress={() => handleIconChange(iconTheme.id)}
+                />
+              ))}
             </Box>
-          </Box>
-
-          <SettingsToggleRow
-            title={t("appearance.preferEmbossedShort")}
-            checked={settings.preferEmbossed}
-            onChange={() => {
-              settings.togglePreferEmbossed();
-            }}
-          />
-
-          <SectionHeader title={t("appearance.defaultThemes")} />
-          <Box
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: 10,
-              paddingVertical: 8,
-            }}
-          >
-            {defaultThemes.map((theme) => (
-              <ThemeSwatch
-                key={theme.id}
-                stops={getThemeSwatchStops(
-                  theme.colors.background,
-                  theme.colors.primary,
-                )}
-                selected={isThemeSelected(theme)}
-                onPress={() => handleThemeChange(theme)}
-              />
-            ))}
-            <ThemeSwatch
-              stops={systemStops}
-              selected={!currentType}
-              badgeIcon={currentType ? "sync" : "check"}
-              alwaysShowBadge
-              onPress={handleSyncWithSystem}
-            />
-          </Box>
-
-          {userThemes.length > 0 && (
-            <>
-              <SectionHeader title={t("appearance.yourThemes")} />
-              <ThemeGrid
-                themes={userThemes}
-                isSelected={isThemeSelected}
-                onSelect={handleThemeChange}
-                onDelete={(theme) => void handleDeleteTheme(theme)}
-                deletingId={deletingThemeId}
-              />
-            </>
-          )}
-
-          <SectionHeader title={t("appearance.colorThemes")} />
-
-          <Typography level="body-xs" weight={700}>
-            {t("appearance.normal")}
-          </Typography>
-          <ThemeGrid
-            themes={normalThemes}
-            isSelected={isThemeSelected}
-            onSelect={handleThemeChange}
-          />
-
-          <Typography level="body-xs" weight={700}>
-            {t("appearance.gradient")}
-          </Typography>
-          <ThemeGrid
-            themes={gradientThemes}
-            isSelected={isThemeSelected}
-            onSelect={handleThemeChange}
-          />
-        </Paper>
-
-        <Paper
-          style={{
-            padding: 16,
-            borderRadius: 12,
-            gap: 12,
-            minWidth: 0,
-          }}
-          elevation={app.settings?.preferEmbossed ? 2 : 0}
-        >
-          <Typography level="body-md" weight={700}>
-            {t("appearance.icons")}
-          </Typography>
-          <Typography level="body-xs" textColor="muted">
-            {t("appearance.iconsDescriptionMobile")}
-          </Typography>
-
-          <SectionHeader title={t("appearance.defaultIcons")} />
-          <Box
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: 10,
-              paddingVertical: 8,
-            }}
-          >
-            <IconSwatch
-              primaryColor={currentTheme.colors.primary}
-              selected={!currentIconId}
-              badgeIcon={currentIconId ? "sync" : "check"}
-              alwaysShowBadge
-              onPress={() => handleIconChange(null)}
-            />
-            {defaultColorThemes.map((iconTheme) => (
-              <IconSwatch
-                key={`icon-${iconTheme.id}`}
-                primaryColor={iconTheme.colors.primary}
-                selected={currentIconId === iconTheme.id}
-                onPress={() => handleIconChange(iconTheme.id)}
-              />
-            ))}
-          </Box>
-
-          {userThemes.length > 0 && (
-            <>
-              <SectionHeader title={t("appearance.yourIcons")} />
-              <Box
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: 10,
-                  paddingVertical: 8,
-                }}
-              >
-                {userThemes.map((iconTheme) => (
-                  <IconSwatch
-                    key={`user-icon-${iconTheme.id}`}
-                    primaryColor={iconTheme.colors.primary}
-                    selected={currentIconId === iconTheme.id}
-                    onPress={() => handleIconChange(iconTheme.id)}
-                  />
-                ))}
-              </Box>
-            </>
-          )}
-        </Paper>
-
-        <SettingsSection title={t("appearance.convertEmoticons")}>
-          <SettingsToggleRow
-            title={t("appearance.convertEmoticons")}
-            description={t("appearance.convertEmoticonsDescription")}
-            checked={settings.convertEmoticons}
-            onChange={(checked) => {
-              settings.patchSettings({ convertEmoticons: checked });
-              void settings.sync();
-            }}
-          />
-        </SettingsSection>
-        <AppAppearanceExtrasSettings />
+          </>
+        )}
+      </SettingsCard>
     </SettingsScroll>
   );
+});
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minWidth: 0,
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: 6,
+  },
 });

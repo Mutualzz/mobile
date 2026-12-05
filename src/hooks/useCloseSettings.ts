@@ -11,6 +11,8 @@ export function useCloseSettings() {
     }
     if (router.canGoBack()) {
       router.back();
+      return;
     }
+    router.replace("/");
   }, [router]);
 }

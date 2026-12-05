@@ -2,18 +2,15 @@ import { Button } from "@components/Button";
 import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
 import { SettingsSection } from "@components/UserSettings/SettingsField";
-import { ExpressionUploadSheet } from "@components/UserSettings/ExpressionUploadSheet";
+import { useExpressionUpload } from "@components/UserSettings/ExpressionUploadPage";
 import { useAppStore } from "@hooks/useStores";
-import { useSheet } from "@hooks/useSheet";
 import { ExpressionType } from "@mutualzz/types";
 import { Box, Typography } from "@mutualzz/ui-native";
 import type { Expression } from "@stores/objects/Expression";
-import { BOTTOM_SHEET_PROPS } from "@utils/sheet";
 import { useExpressionThumbnailStyle } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
 import { TrashIcon } from "phosphor-react-native";
-import { InteractionManager, Image } from "react-native";
-import ImagePicker from "react-native-image-crop-picker";
+import { Image } from "react-native";
 import { useTranslation } from "react-i18next";
 
 const EMOJI_LIMIT = 100;
@@ -81,7 +78,7 @@ const EmojiSection = ({
 export const UserEmojisTab = observer(() => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
-  const { openSheet, closeSheet } = useSheet();
+  const uploadExpression = useExpressionUpload(ExpressionType.Emoji);
   const account = app.account;
 
   if (!account) return null;
@@ -96,32 +93,7 @@ export const UserEmojisTab = observer(() => {
   const handleUpload = () => {
     if (emojis.length >= EMOJI_LIMIT) return;
 
-    ImagePicker.openPicker({
-      mediaType: "photo",
-      cropping: false,
-    })
-      .then((image) => {
-        const fileName =
-          image.filename ?? image.path.split("/").pop() ?? "emoji.png";
-        const sheetId = "expression-upload";
-
-        InteractionManager.runAfterInteractions(() => {
-          setTimeout(() => {
-            openSheet(
-              sheetId,
-              <ExpressionUploadSheet
-                type={ExpressionType.Emoji}
-                uri={image.path}
-                mimeType={image.mime ?? "image/png"}
-                fileName={fileName}
-                onClose={() => closeSheet(sheetId)}
-              />,
-              BOTTOM_SHEET_PROPS,
-            );
-          }, 300);
-        });
-      })
-      .catch(() => { return; });
+    void uploadExpression();
   };
 
   return (

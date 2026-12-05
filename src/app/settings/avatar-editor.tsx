@@ -1,6 +1,5 @@
 import { AvatarDefaultsPanel } from "@components/Avatar/AvatarDefaultsPanel";
 import { AvatarDrawDraftsSection } from "@components/Avatar/AvatarDrawDraftsSection";
-import { AvatarDrawEditor } from "@components/Avatar/AvatarDrawEditor";
 import { AvatarPreviousPanel } from "@components/Avatar/AvatarPreviousPanel";
 import {
   type AvatarStudioTab,
@@ -8,19 +7,20 @@ import {
   isAvatarStudioTab,
 } from "@components/Avatar/AvatarStudioTabs";
 import { Button } from "@components/Button";
+import { Paper } from "@components/Paper";
+import { UserAvatar } from "@components/User/UserAvatar";
 import { SettingsScreen } from "@components/UserSettings/SettingsScreen";
 import { SettingsSection } from "@components/UserSettings/SettingsField";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
-import { ImageFormat, type APIPrivateUser } from "@mutualzz/types";
+import type { APIPrivateUser } from "@mutualzz/types";
 import { Box, Typography } from "@mutualzz/ui-native";
-import { useScaledAvatarEditorSizes } from "@utils/accessibilityLayout";
 import { getErrorMessage } from "@utils/errors";
 import { useLocalSearchParams } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, ScrollView } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import ImagePicker from "react-native-image-crop-picker";
 
 const TAB_DESCRIPTION_KEYS = {
@@ -29,6 +29,13 @@ const TAB_DESCRIPTION_KEYS = {
   avatars: "profile.methodDefaultsDescription",
   previous: "profile.methodPreviousDescription",
 } as const;
+
+const AVATAR_PREVIEWS = [
+  { labelKey: "profile.previewMemberList", size: 32 },
+  { labelKey: "profile.previewSidebar", size: 48 },
+  { labelKey: "profile.previewMessages", size: 40 },
+  { labelKey: "profile.previewProfile", size: 72 },
+] as const;
 
 const TAB_TITLE_KEYS = {
   upload: "profile.methodUpload",
@@ -40,17 +47,15 @@ const TAB_TITLE_KEYS = {
 export default observer(function AvatarEditorScreen() {
   const { t } = useTranslation("settings");
   const app = useAppStore();
-  const { back } = useAppNavigation();
+  const { back, navigate } = useAppNavigation();
   const { method } = useLocalSearchParams<{ method?: string }>();
   const account = app.account;
-  const avatarSizes = useScaledAvatarEditorSizes();
 
   const [tab, setTab] = useState<AvatarStudioTab>(
     isAvatarStudioTab(method) ? method : "upload",
   );
   const [saving, setSaving] = useState(false);
-  const [drawOpen, setDrawOpen] = useState(false);
-  const [drawDraftId, setDrawDraftId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!account) return null;
@@ -116,9 +121,26 @@ export default observer(function AvatarEditorScreen() {
       t("profile.failedRestoreAvatar"),
     );
 
-  const openDrawEditor = (draftId?: string) => {
-    setDrawDraftId(draftId ?? null);
-    setDrawOpen(true);
+  const openDrawEditor = (draftId?: string) =>
+    navigate(
+      draftId
+        ? `/settings/avatar-draw?draftId=${encodeURIComponent(draftId)}`
+        : "/settings/avatar-draw",
+    );
+
+  const removeAvatar = async () => {
+    setRemoving(true);
+    try {
+      const updated = await app.rest.patch<APIPrivateUser>("@me", {
+        avatar: null,
+      });
+      account.update(updated);
+      app.toasts.success(t("profile.avatarRemoved"));
+    } catch {
+      app.toasts.error(t("profile.failedRemoveAvatar"));
+    } finally {
+      setRemoving(false);
+    }
   };
 
   const changeTab = (nextTab: AvatarStudioTab) => {
@@ -128,32 +150,38 @@ export default observer(function AvatarEditorScreen() {
 
   return (
     <SettingsScreen
-      title={t("profile.avatarStudio")}
+      title={t("account.editAvatar")}
       contentStyle={{ flex: 1 }}
+      headerRight={
+        <Button
+          color="danger"
+          size="sm"
+          disabled={!account.avatar || removing}
+          onPress={() => void removeAvatar()}
+        >
+          {t("profile.remove")}
+        </Button>
+      }
     >
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 32 }}
       >
-        <Box style={{ alignItems: "center", paddingVertical: 4 }}>
-          <Image
-            accessibilityLabel={t("profile.currentAvatar")}
-            source={{
-              uri:
-                account.avatarUrl ??
-                account.constructAvatarUrl(
-                  false,
-                  "light",
-                  128,
-                  ImageFormat.PNG,
-                ),
-            }}
-            style={{
-              width: avatarSizes.current,
-              height: avatarSizes.current,
-              borderRadius: 999,
-            }}
-          />
-        </Box>
+        <Paper variant="soft" style={styles.previewCard}>
+          <UserAvatar user={account} size={128} badge />
+          <Typography level="body-xs" textColor="muted">
+            {account.displayName}
+          </Typography>
+          <Box style={styles.previewSizes}>
+            {AVATAR_PREVIEWS.map((preview) => (
+              <Box key={preview.labelKey} style={styles.previewSize}>
+                <UserAvatar user={account} size={preview.size} />
+                <Typography level="body-xs" textColor="muted">
+                  {t(preview.labelKey)}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+        </Paper>
 
         <AvatarStudioTabs tab={tab} onTabChange={changeTab} disabled={saving} />
 
@@ -176,7 +204,7 @@ export default observer(function AvatarEditorScreen() {
               disabled={saving}
               onPress={() => openDrawEditor()}
             >
-              {t("profile.avatar.draw.drawAvatarTitle")}
+              {t("profile.methodDraw")}
             </Button>
           )}
           {tab === "avatars" && (
@@ -204,16 +232,28 @@ export default observer(function AvatarEditorScreen() {
           </Typography>
         )}
       </ScrollView>
-
-      <AvatarDrawEditor
-        visible={drawOpen}
-        initialDraftId={drawDraftId}
-        onClose={() => {
-          setDrawOpen(false);
-          setDrawDraftId(null);
-        }}
-        onUploaded={() => back()}
-      />
     </SettingsScreen>
   );
+});
+
+const styles = StyleSheet.create({
+  previewCard: {
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+  },
+  previewSizes: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-around",
+    alignSelf: "stretch",
+    gap: 8,
+    marginTop: 4,
+  },
+  previewSize: {
+    alignItems: "center",
+    gap: 4,
+    flex: 1,
+  },
 });

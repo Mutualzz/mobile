@@ -1,15 +1,40 @@
 import { Button } from "@components/Button";
+import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
-import { Box, Slider, Switch, Typography } from "@mutualzz/ui-native";
-import { useAppStore } from "@hooks/useStores";
-import { Pressable, ScrollView } from "react-native";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CaretRightIcon, CheckIcon } from "phosphor-react-native";
+import { Box, Divider, Slider, Switch, Typography } from "@mutualzz/ui-native";
+import {
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import { formatColor } from "@mutualzz/ui-core";
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  ArrowCounterClockwiseIcon,
+  CaretRightIcon,
+} from "phosphor-react-native";
 import { useTheme } from "@mutualzz/ui-native";
+import Animated, { type AnimatedRef } from "react-native-reanimated";
 
-export function SettingsScroll({ children }: { children: ReactNode }) {
+export function SettingsScroll({
+  children,
+  scrollRef,
+}: {
+  children: ReactNode;
+  scrollRef?: AnimatedRef<Animated.ScrollView>;
+}) {
   return (
-    <ScrollView
+    <Animated.ScrollView
+      ref={scrollRef}
       style={{ flex: 1 }}
       contentContainerStyle={{
         padding: 16,
@@ -19,75 +44,85 @@ export function SettingsScroll({ children }: { children: ReactNode }) {
       keyboardShouldPersistTaps="handled"
     >
       {children}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
-export function SettingsNavSection({
+function SettingsRowText({
   title,
+  description,
+}: {
+  title: string;
+  description?: ReactNode;
+}) {
+  return (
+    <Box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+      <Typography level="body-md" weight="bold">
+        {title}
+      </Typography>
+      {description ? (
+        typeof description === "string" ? (
+          <Typography level="body-sm" textColor="muted">
+            {description}
+          </Typography>
+        ) : (
+          description
+        )
+      ) : null}
+    </Box>
+  );
+}
+
+function flattenChildren(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? flattenChildren(child.props.children)
+      : [child],
+  );
+}
+
+export function SettingsCard({
+  title,
+  description,
+  gap = 8,
+  style,
   children,
 }: {
-  title?: string;
-  children: ReactNode;
+  title?: ReactNode;
+  description?: ReactNode;
+  gap?: number;
+  style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
 }) {
-  const app = useAppStore();
-
   return (
     <Paper
-      style={{
-        marginHorizontal: 12,
-        padding: 12,
-        borderRadius: 12,
-        flexDirection: "column",
-        minWidth: 0,
-      }}
-      elevation={app.settings?.preferEmbossed ? 3 : 0}
+      variant="outlined"
+      style={[
+        {
+          paddingVertical: 12,
+          paddingHorizontal: 16,
+          borderRadius: 12,
+          gap,
+          minWidth: 0,
+        },
+        style,
+      ]}
     >
-      {title ? (
-        <Typography level="body-sm" textColor="muted">
-          {title}
-        </Typography>
+      {title || description ? (
+        <Box style={{ gap: 2 }}>
+          {title ? (
+            <Typography level="body-md" weight="bold">
+              {title}
+            </Typography>
+          ) : null}
+          {description ? (
+            <Typography level="body-sm" textColor="muted">
+              {description}
+            </Typography>
+          ) : null}
+        </Box>
       ) : null}
       {children}
-    </Paper>
-  );
-}
-
-export function SettingsNavButton({
-  label,
-  icon,
-  onPress,
-  color,
-}: {
-  label: string;
-  icon: ReactNode;
-  onPress: () => void;
-  color?: "danger" | "neutral";
-}) {
-  const app = useAppStore();
-
-  return (
-    <Paper
-      elevation={app.settings?.preferEmbossed ? 3 : 0}
-      style={{
-        marginHorizontal: 12,
-        borderRadius: 12,
-        flexDirection: "column",
-        minWidth: 0,
-      }}
-    >
-      <Button
-        variant="plain"
-        color={color}
-        fullWidth
-        padding={12}
-        horizontalAlign="left"
-        style={{ borderRadius: 12, minWidth: 0 }}
-        startDecorator={icon}
-        onPress={onPress}
-      >
-        {label}
-      </Button>
     </Paper>
   );
 }
@@ -101,27 +136,111 @@ export function SettingsSection({
   description?: string;
   children?: ReactNode;
 }) {
-  const app = useAppStore();
-
   return (
-    <Box style={{ gap: 12 }}>
+    <Box style={{ gap: 10 }}>
       {title ? (
-        <Typography level="body-md" weight={700}>
+        <Typography level="title-sm" weight={700}>
           {title}
         </Typography>
       ) : null}
-      <Paper
-        style={{ padding: 16, borderRadius: 12, gap: 12, minWidth: 0 }}
-        elevation={app.settings?.preferEmbossed ? 2 : 0}
-      >
+      <SettingsCard gap={12} description={description}>
+        {flattenChildren(children).map((child, index) => (
+          <Fragment key={`${index}:${isValidElement(child) ? child.key : ""}`}>
+            {index > 0 && (
+              <Divider lineColor="muted" style={{ opacity: 0.25 }} />
+            )}
+            {child}
+          </Fragment>
+        ))}
+      </SettingsCard>
+    </Box>
+  );
+}
+
+export function SettingsStackSection({
+  title,
+  description,
+  first = false,
+  children,
+}: {
+  title: string;
+  description?: string;
+  first?: boolean;
+  children?: ReactNode;
+}) {
+  const { theme } = useTheme();
+
+  return (
+    <Box
+      style={[
+        { gap: 12 },
+        !first && {
+          marginTop: 8,
+          paddingTop: 24,
+          borderTopWidth: 1,
+          borderTopColor: formatColor(theme.typography.colors.primary, {
+            alpha: 12,
+            format: "hexa",
+          }),
+        },
+      ]}
+    >
+      <Box style={{ gap: 2 }}>
+        <Typography level="title-md" weight={700} accessibilityRole="header">
+          {title}
+        </Typography>
         {description ? (
-          <Typography level="body-xs" textColor="muted">
+          <Typography level="body-sm" textColor="muted">
             {description}
           </Typography>
         ) : null}
-        {children}
-      </Paper>
+      </Box>
+      {children}
     </Box>
+  );
+}
+
+export interface SettingsTabOption {
+  id: string;
+  label: string;
+}
+
+export function SettingsTabs({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: SettingsTabOption[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ flexGrow: 0 }}
+      contentContainerStyle={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+      }}
+      accessibilityRole="tablist"
+    >
+      {tabs.map((tab) => (
+        <Button
+          key={tab.id}
+          size="sm"
+          variant={tab.id === value ? "soft" : "plain"}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab.id === value }}
+          onPress={() => onChange(tab.id)}
+        >
+          {tab.label}
+        </Button>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -146,29 +265,17 @@ export function SettingsActionRow({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 12,
+        gap: 8,
       }}
     >
-      <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Typography level="body-sm" weight={600}>
-          {title}
-        </Typography>
-        {description ? (
-          typeof description === "string" ? (
-            <Typography level="body-xs" textColor="muted">
-              {description}
-            </Typography>
-          ) : (
-            description
-          )
-        ) : null}
-      </Box>
+      <SettingsRowText title={title} description={description} />
       <Button
         variant="outlined"
         color={actionColor}
         size="sm"
         disabled={actionDisabled}
         onPress={onPress}
+        style={{ flexShrink: 0 }}
       >
         {actionLabel}
       </Button>
@@ -182,12 +289,14 @@ export function SettingsToggleRow({
   checked,
   disabled,
   onChange,
+  beforeSwitch,
 }: {
   title: string;
   description?: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
+  beforeSwitch?: ReactNode;
 }) {
   return (
     <Box
@@ -195,29 +304,15 @@ export function SettingsToggleRow({
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
-        gap: 12,
+        gap: 8,
         opacity: disabled ? 0.5 : 1,
       }}
     >
-      <Box style={{ flex: 1, gap: 2 }}>
-        <Typography level="body-sm" weight={700}>
-          {title}
-        </Typography>
-        {description ? (
-          typeof description === "string" ? (
-            <Typography level="body-xs" textColor="muted">
-              {description}
-            </Typography>
-          ) : (
-            description
-          )
-        ) : null}
+      <SettingsRowText title={title} description={description} />
+      <Box style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {beforeSwitch}
+        <Switch checked={checked} disabled={disabled} onChange={onChange} />
       </Box>
-      <Switch
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-      />
     </Box>
   );
 }
@@ -226,11 +321,13 @@ export function SettingsSelectRow({
   title,
   description,
   value,
+  disabled = false,
   onPress,
 }: {
   title: string;
   description?: string;
   value: string;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const { theme } = useTheme();
@@ -238,19 +335,12 @@ export function SettingsSelectRow({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={{ gap: 8 }}
+      style={{ gap: 5, opacity: disabled ? 0.5 : 1 }}
     >
-      <Box style={{ gap: 2 }}>
-        <Typography level="body-sm" weight={700}>
-          {title}
-        </Typography>
-        {description ? (
-          <Typography level="body-xs" textColor="muted">
-            {description}
-          </Typography>
-        ) : null}
-      </Box>
+      <SettingsRowText title={title} description={description} />
       <Box
         style={{
           flexDirection: "row",
@@ -289,6 +379,8 @@ export function SettingsSliderRow({
   formatValueLabel,
   onChange,
   onPreviewChange,
+  onReset,
+  resetLabel,
   commitDebounceMs = SLIDER_COMMIT_DEBOUNCE_MS,
 }: {
   title: string;
@@ -301,6 +393,8 @@ export function SettingsSliderRow({
   formatValueLabel?: (value: number) => string;
   onChange: (value: number) => void;
   onPreviewChange?: (value: number) => void;
+  onReset?: () => void;
+  resetLabel?: string;
   commitDebounceMs?: number;
 }) {
   const [localValue, setLocalValue] = useState(value);
@@ -320,14 +414,6 @@ export function SettingsSliderRow({
     };
   }, [localValue, onChange]);
 
-  const commit = (next: number) => {
-    if (commitTimerRef.current) {
-      clearTimeout(commitTimerRef.current);
-      commitTimerRef.current = null;
-    }
-    onChange(next);
-  };
-
   const scheduleCommit = (next: number) => {
     if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
     commitTimerRef.current = setTimeout(() => {
@@ -340,28 +426,29 @@ export function SettingsSliderRow({
     formatValueLabel?.(localValue) ?? valueLabel ?? String(localValue);
 
   return (
-    <Box style={{ gap: 8 }}>
+    <Box style={{ gap: 5 }}>
       <Box
         style={{
           flexDirection: "row",
           justifyContent: "space-between",
           alignItems: "flex-start",
-          gap: 12,
+          gap: 8,
         }}
       >
-        <Box style={{ flex: 1, gap: 2 }}>
-          <Typography level="body-sm" weight={700}>
-            {title}
-          </Typography>
-          {description ? (
-            <Typography level="body-xs" textColor="muted">
-              {description}
-            </Typography>
-          ) : null}
-        </Box>
-        <Typography level="body-xs" textColor="muted">
+        <SettingsRowText title={title} description={description} />
+        <Typography level="body-sm" textColor="muted">
           {resolvedLabel}
         </Typography>
+        {onReset ? (
+          <IconButton
+            size="sm"
+            variant="plain"
+            accessibilityLabel={resetLabel}
+            onPress={onReset}
+          >
+            <ArrowCounterClockwiseIcon size={14} />
+          </IconButton>
+        ) : null}
       </Box>
       <Slider
         min={min}
@@ -406,100 +493,5 @@ export function SettingsListRow({
     >
       {children}
     </Pressable>
-  );
-}
-
-export function SettingsOptionPicker({
-  title,
-  options,
-  selected,
-  onSelect,
-  scrollable,
-  emptyLabel,
-}: {
-  title: string;
-  options: { value: string; label: string }[];
-  selected: string;
-  onSelect: (value: string) => void;
-  scrollable?: boolean;
-  emptyLabel?: string;
-}) {
-  const { theme } = useTheme();
-  const app = useAppStore();
-
-  const rows = options.map((option) => {
-    const active = option.value === selected;
-
-    return (
-      <Pressable
-        key={option.value}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        onPress={() => onSelect(option.value)}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingVertical: 10,
-          paddingHorizontal: 12,
-          borderRadius: 8,
-          backgroundColor: active
-            ? `${theme.colors.primary}18`
-            : undefined,
-        }}
-      >
-        <Typography
-          level="body-sm"
-          weight={active ? 600 : undefined}
-          style={{ flex: 1 }}
-          truncate="single"
-        >
-          {option.label}
-        </Typography>
-        {active ? (
-          <CheckIcon
-            size={16}
-            weight="bold"
-            color={theme.colors.success}
-          />
-        ) : null}
-      </Pressable>
-    );
-  });
-
-  return (
-    <Paper
-      elevation={app.settings?.preferEmbossed ? 4 : 2}
-      style={{
-        width: "100%",
-        alignSelf: "stretch",
-        borderRadius: 16,
-        padding: 8,
-        gap: 2,
-      }}
-    >
-      <Typography
-        level="body-md"
-        weight={700}
-        style={{ paddingHorizontal: 12, paddingVertical: 8 }}
-      >
-        {title}
-      </Typography>
-      {emptyLabel && options.length === 0 ? (
-        <Typography
-          level="body-sm"
-          textColor="muted"
-          style={{ paddingHorizontal: 12, paddingBottom: 8 }}
-        >
-          {emptyLabel}
-        </Typography>
-      ) : scrollable ? (
-        <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
-          {rows}
-        </ScrollView>
-      ) : (
-        rows
-      )}
-    </Paper>
   );
 }

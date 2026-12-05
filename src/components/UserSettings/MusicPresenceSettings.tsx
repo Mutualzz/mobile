@@ -4,7 +4,7 @@ import {
   SettingsToggleRow,
 } from "@components/UserSettings/SettingsField";
 import { useAppStore } from "@hooks/useStores";
-import { Button, Checkbox, Divider, Typography } from "@mutualzz/ui-native";
+import { Button, Checkbox, Typography } from "@mutualzz/ui-native";
 import { MEDIA_APPS } from "@presence/mediaApps";
 import {
   isMediaAccessGranted,
@@ -47,7 +47,6 @@ export const MusicPresenceSettings = observer(() => {
             actionLabel={t("notifications.musicAccessAction")}
             onPress={openMediaAccessSettings}
           />
-          <Divider />
         </>
       )}
 
@@ -64,8 +63,6 @@ export const MusicPresenceSettings = observer(() => {
 
       {accessGranted && musicPresence.shareMusicActivity && (
         <>
-          <Divider />
-
           <SettingsToggleRow
             title={tCommon("customStatus.syncLyrics")}
             checked={musicPresence.syncLyrics}
@@ -74,8 +71,6 @@ export const MusicPresenceSettings = observer(() => {
               refreshPresence();
             }}
           />
-
-          <Divider />
 
           <View
             style={{

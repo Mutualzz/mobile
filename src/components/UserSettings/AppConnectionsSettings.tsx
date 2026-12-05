@@ -1,126 +1,77 @@
 import { Button } from "@components/Button";
 import {
-  SettingsActionRow,
+  SettingsCard,
   SettingsScroll,
-  SettingsSection,
   SettingsToggleRow,
 } from "@components/UserSettings/SettingsField";
-import { SettingsScreen } from "@components/UserSettings/SettingsScreen";
 import { useAppStore } from "@hooks/useStores";
-import { Box, Divider, Typography } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import {
+  CONNECTIONS_HEALTH_QUERY_KEY,
+  connectionErrorMessage,
+  FALLBACK_CONNECTION_PROVIDERS,
   USER_CONNECTIONS_QUERY_KEY,
   type ConnectionProvider,
+  type ConnectionsHealthDto,
   type ProviderConnectionDto,
 } from "@mutualzz/client";
 import {
+  ArrowSquareOutIcon,
   DiscordLogoIcon,
   GithubLogoIcon,
-  LinkSimpleIcon,
   SteamLogoIcon,
   TwitchLogoIcon,
 } from "phosphor-react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, View } from "react-native";
-import type { ComponentType, ReactNode } from "react";
-import type { IconProps } from "phosphor-react-native";
+import { Linking, StyleSheet } from "react-native";
+import type { ReactNode } from "react";
 import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
-const PROVIDER_ICONS: Record<ConnectionProvider, ComponentType<IconProps>> = {
-  github: GithubLogoIcon,
-  twitch: TwitchLogoIcon,
-  steam: SteamLogoIcon,
+const ICON_SIZE = 28;
+
+const PROVIDER_ICONS: Record<ConnectionProvider, ReactNode> = {
+  github: <GithubLogoIcon size={ICON_SIZE} weight="fill" />,
+  twitch: <TwitchLogoIcon size={ICON_SIZE} weight="fill" />,
+  steam: <SteamLogoIcon size={ICON_SIZE} weight="fill" />,
 };
 
-function ConnectionCard({
+function ConnectionHeader({
   icon,
   name,
   status,
   action,
-  connected,
-  shareTitle,
-  shareDescription,
-  shareChecked,
-  onShareChange,
-  sharePending,
-  externalUrl,
-  openProfileLabel,
 }: {
   icon: ReactNode;
   name: string;
-  status: string;
-  action: ReactNode;
-  connected: boolean;
-  shareTitle: string;
-  shareDescription: string;
-  shareChecked: boolean;
-  onShareChange: (checked: boolean) => void;
-  sharePending?: boolean;
-  externalUrl?: string | null;
-  openProfileLabel: string;
+  status?: string;
+  action?: ReactNode;
 }) {
   return (
-    <SettingsSection>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 10,
-            flex: 1,
-          }}
-        >
-          {icon}
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Typography level="body-md" weight="bold">
-              {name}
-            </Typography>
+    <Box style={styles.headerRow}>
+      <Box style={styles.headerIdentity}>
+        {icon}
+        <Box style={styles.headerText}>
+          <Typography level="body-md" weight="bold">
+            {name}
+          </Typography>
+          {status ? (
             <Typography level="body-sm" textColor="muted">
               {status}
             </Typography>
-          </View>
-        </View>
-        {action}
-      </View>
-
-      {connected ? (
-        <>
-          <Divider />
-          <SettingsToggleRow
-            title={shareTitle}
-            description={shareDescription}
-            checked={shareChecked}
-            disabled={sharePending}
-            onChange={onShareChange}
-          />
-          {externalUrl ? (
-            <Button
-              size="sm"
-              variant="plain"
-              startDecorator={<LinkSimpleIcon size={16} />}
-              onPress={() => Linking.openURL(externalUrl)}
-            >
-              {openProfileLabel}
-            </Button>
           ) : null}
-        </>
-      ) : null}
-    </SettingsSection>
+        </Box>
+      </Box>
+      {action}
+    </Box>
   );
 }
 
 export const AppConnectionsSettings = observer(() => {
   const { t } = useTranslation("settings");
   const { t: tCommon } = useTranslation("common");
+  const { theme } = useTheme();
   const app = useAppStore();
   const queryClient = useQueryClient();
 
@@ -129,6 +80,13 @@ export const AppConnectionsSettings = observer(() => {
     queryFn: () =>
       app.rest.get<{ providers: ProviderConnectionDto[] }>("/@me/connections"),
     staleTime: 30_000,
+  });
+
+  const healthQuery = useQuery({
+    queryKey: CONNECTIONS_HEALTH_QUERY_KEY,
+    queryFn: () =>
+      app.rest.get<ConnectionsHealthDto>("/@me/connections/health"),
+    staleTime: 120_000,
   });
 
   const connectProviderMutation = useMutation({
@@ -141,10 +99,9 @@ export const AppConnectionsSettings = observer(() => {
       rememberOAuthVerifier(state, verifier);
       await Linking.openURL(url);
     },
-    onError: () => {
-      Alert.alert(
-        t("connections.connectFailed"),
-        t("connections.connectError"),
+    onError: (error: { message?: string }) => {
+      app.toasts.error(
+        connectionErrorMessage(error, t("connections.connectError"), t),
       );
     },
   });
@@ -160,13 +117,14 @@ export const AppConnectionsSettings = observer(() => {
   });
 
   const shareProviderMutation = useMutation({
-    mutationFn: (opts: {
+    mutationFn: (options: {
       provider: ConnectionProvider;
       shareOnProfile: boolean;
     }) =>
-      app.rest.patch(`/@me/connections/${opts.provider}`, {
-        shareOnProfile: opts.shareOnProfile,
-      }),
+      app.rest.patch<ProviderConnectionDto, { shareOnProfile: boolean }>(
+        `/@me/connections/${options.provider}`,
+        { shareOnProfile: options.shareOnProfile },
+      ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: USER_CONNECTIONS_QUERY_KEY,
@@ -174,144 +132,254 @@ export const AppConnectionsSettings = observer(() => {
     },
   });
 
-  const confirmDisconnect = (name: string, onConfirm: () => void) => {
-    Alert.alert(
-      t("connections.disconnectConfirm.title", { name }),
-      t("connections.disconnectConfirm.body", { name }),
-      [
-        {
-          text: t("connections.disconnectConfirm.confirm"),
-          style: "destructive",
-          onPress: onConfirm,
-        },
-        { text: tCommon("cancel"), style: "cancel" },
-      ],
-    );
+  const confirmDisconnect = async (name: string, onConfirm: () => void) => {
+    const confirmed = await app.dialogs.confirm({
+      title: t("connections.disconnectConfirm.title", { name }),
+      description: t("connections.disconnectConfirm.body", { name }),
+      confirmLabel: t("connections.disconnectConfirm.confirm"),
+      cancelLabel: tCommon("cancel"),
+      danger: true,
+    });
+    if (confirmed) onConfirm();
   };
 
-  const providers = providersQuery.data?.providers ?? [];
   const isDiscordLinked = Boolean(app.account?.discordId);
 
-  const toggleDiscordLink = () => {
-    const account = app.account;
-    if (!account) return;
-
-    if (account.discordId) {
-      confirmDisconnect("Discord", () => {
-        void app.rest.delete("/@me/discord").then(() => {
-          account.discordId = null;
-        });
-      });
-      return;
-    }
-
-    void app.rest
-      .get<OAuthStart>("/@me/discord/link?client=mobile&verify=1")
-      .then(({ url, state, verifier }) => {
-        rememberOAuthVerifier(state, verifier);
-        return Linking.openURL(url);
-      });
+  const linkDiscord = async () => {
+    const { url, state, verifier } = await app.rest.get<OAuthStart>(
+      "/@me/discord/link?client=mobile&verify=1",
+    );
+    rememberOAuthVerifier(state, verifier);
+    await Linking.openURL(url);
   };
+
+  const unlinkDiscord = async () => {
+    await app.rest.delete("/@me/discord");
+    if (app.account) app.account.discordId = null;
+  };
+
+  const providers =
+    providersQuery.data?.providers ??
+    FALLBACK_CONNECTION_PROVIDERS.map((provider) => ({
+      provider,
+      available: healthQuery.data?.[provider] ?? false,
+      connected: false,
+      displayName: null,
+      externalUrl: null,
+      shareOnProfile: true,
+      expired: false,
+    }));
+
+  const showProvidersSkeleton =
+    providersQuery.isPending && !providersQuery.data;
+
+  const isConnecting = (provider: ConnectionProvider) =>
+    connectProviderMutation.isPending &&
+    connectProviderMutation.variables === provider;
 
   return (
     <SettingsScroll>
-      <SettingsSection>
-        <Box style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <DiscordLogoIcon size={24} weight="fill" />
-          <Box style={{ flex: 1 }}>
-            <SettingsActionRow
-              title="Discord"
-              description={
-                isDiscordLinked
-                  ? t("connections.discord.linked")
-                  : t("connections.discord.unlinked")
-              }
-              actionLabel={
-                isDiscordLinked
-                  ? t("discord.unlinkDiscord")
-                  : t("discord.linkDiscord")
-              }
-              actionColor={isDiscordLinked ? "danger" : "primary"}
-              onPress={toggleDiscordLink}
-            />
-          </Box>
-        </Box>
-      </SettingsSection>
-      {providers.map((provider) => {
-        const Icon = PROVIDER_ICONS[provider.provider];
-        const status = provider.connected
-          ? provider.displayName ||
-            t(`connections.${provider.provider}.connected`)
-          : provider.available
-            ? t(`connections.${provider.provider}.disconnected`)
-            : t("connections.notConfigured");
-
-        return (
-          <ConnectionCard
-            key={provider.provider}
-            icon={<Icon size={24} weight="fill" />}
-            name={t(`connections.${provider.provider}.name`)}
-            status={status}
-            connected={provider.connected}
-            shareTitle={t("connections.showOnProfile")}
-            shareDescription={t("connections.showOnProfileDescription")}
-            shareChecked={provider.shareOnProfile}
-            sharePending={shareProviderMutation.isPending}
-            onShareChange={(checked) =>
-              shareProviderMutation.mutate({
-                provider: provider.provider,
-                shareOnProfile: checked,
-              })
+      <Box style={styles.cards}>
+        <SettingsCard>
+          <ConnectionHeader
+            icon={<DiscordLogoIcon size={ICON_SIZE} weight="fill" />}
+            name="Discord"
+            status={
+              isDiscordLinked
+                ? t("connections.discord.linked")
+                : t("connections.discord.unlinked")
             }
-            externalUrl={provider.externalUrl}
-            openProfileLabel={t("connections.openProfile")}
             action={
-              provider.connected ? (
+              isDiscordLinked ? (
                 <Button
                   size="sm"
-                  color="danger"
                   variant="outlined"
+                  color="danger"
                   onPress={() =>
-                    confirmDisconnect(
-                      t(`connections.${provider.provider}.name`),
-                      () =>
-                        disconnectProviderMutation.mutate(provider.provider),
+                    void confirmDisconnect(
+                      "Discord",
+                      () => void unlinkDiscord(),
                     )
                   }
                 >
-                  {t(`connections.${provider.provider}.disconnect`)}
-                </Button>
-              ) : provider.available ? (
-                <Button
-                  size="sm"
-                  loading={
-                    connectProviderMutation.isPending &&
-                    connectProviderMutation.variables === provider.provider
-                  }
-                  onPress={() =>
-                    connectProviderMutation.mutate(provider.provider)
-                  }
-                >
-                  {t(`connections.${provider.provider}.connect`)}
+                  {t("discord.unlinkDiscord")}
                 </Button>
               ) : (
-                <Typography level="body-sm" textColor="muted">
-                  {t("connections.unavailable")}
-                </Typography>
+                <Button
+                  size="sm"
+                  variant="solid"
+                  onPress={() => void linkDiscord()}
+                >
+                  {t("discord.linkDiscord")}
+                </Button>
               )
             }
           />
-        );
-      })}
+        </SettingsCard>
+
+        {showProvidersSkeleton
+          ? FALLBACK_CONNECTION_PROVIDERS.map((provider) => (
+              <SettingsCard
+                key={`skeleton-${provider}`}
+                style={styles.skeletonCard}
+              >
+                <ConnectionHeader
+                  icon={PROVIDER_ICONS[provider]}
+                  name={t(`connections.${provider}.name`)}
+                />
+              </SettingsCard>
+            ))
+          : providers.map((provider) => {
+              const name = t(`connections.${provider.provider}.name`);
+              const status = provider.connected
+                ? provider.displayName ||
+                  t(`connections.${provider.provider}.connected`)
+                : provider.available
+                  ? t(`connections.${provider.provider}.disconnected`)
+                  : t("connections.notConfigured");
+
+              return (
+                <SettingsCard key={provider.provider}>
+                  <ConnectionHeader
+                    icon={PROVIDER_ICONS[provider.provider]}
+                    name={name}
+                    status={status}
+                    action={
+                      provider.connected ? (
+                        <Button
+                          size="sm"
+                          variant="outlined"
+                          color="danger"
+                          loading={
+                            disconnectProviderMutation.isPending &&
+                            disconnectProviderMutation.variables ===
+                              provider.provider
+                          }
+                          onPress={() =>
+                            void confirmDisconnect(name, () =>
+                              disconnectProviderMutation.mutate(
+                                provider.provider,
+                              ),
+                            )
+                          }
+                        >
+                          {t(`connections.${provider.provider}.disconnect`)}
+                        </Button>
+                      ) : provider.available ? (
+                        <Button
+                          size="sm"
+                          variant="solid"
+                          loading={isConnecting(provider.provider)}
+                          onPress={() =>
+                            connectProviderMutation.mutate(provider.provider)
+                          }
+                        >
+                          {t(`connections.${provider.provider}.connect`)}
+                        </Button>
+                      ) : (
+                        <Typography level="body-sm" textColor="muted">
+                          {t("connections.unavailable")}
+                        </Typography>
+                      )
+                    }
+                  />
+
+                  {provider.connected && provider.externalUrl ? (
+                    <Button
+                      size="sm"
+                      variant="plain"
+                      startDecorator={<ArrowSquareOutIcon size={16} />}
+                      style={styles.openProfile}
+                      onPress={() =>
+                        void Linking.openURL(provider.externalUrl ?? "")
+                      }
+                    >
+                      {t("connections.openProfile")}
+                    </Button>
+                  ) : null}
+
+                  {provider.connected && provider.expired ? (
+                    <Box style={styles.expiredRow}>
+                      <Typography
+                        level="body-sm"
+                        textColor={theme.colors.danger}
+                        style={styles.expiredText}
+                      >
+                        {t("connections.expired")}
+                      </Typography>
+                      <Button
+                        size="sm"
+                        variant="solid"
+                        loading={isConnecting(provider.provider)}
+                        onPress={() =>
+                          connectProviderMutation.mutate(provider.provider)
+                        }
+                      >
+                        {t("connections.reconnect")}
+                      </Button>
+                    </Box>
+                  ) : null}
+
+                  {provider.connected ? (
+                    <SettingsToggleRow
+                      title={t("connections.showOnProfile")}
+                      description={t("connections.showOnProfileDescription")}
+                      checked={provider.shareOnProfile}
+                      disabled={shareProviderMutation.isPending}
+                      onChange={(checked) =>
+                        shareProviderMutation.mutate({
+                          provider: provider.provider,
+                          shareOnProfile: checked,
+                        })
+                      }
+                    />
+                  ) : null}
+                </SettingsCard>
+              );
+            })}
+      </Box>
     </SettingsScroll>
   );
 });
 
-export const AppConnectionsSettingsScreen = observer(() => {
-  const { t } = useTranslation("settings");
-  return (
-    <SettingsScreen title={t("pages.connections")} contentStyle={{ flex: 1 }}>
-      <AppConnectionsSettings />
-    </SettingsScreen>
-  );
+const styles = StyleSheet.create({
+  cards: {
+    gap: 10,
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  headerIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  skeletonCard: {
+    opacity: 0.45,
+    minHeight: 72,
+    justifyContent: "center",
+  },
+  openProfile: {
+    alignSelf: "flex-start",
+  },
+  expiredRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  expiredText: {
+    flex: 1,
+    minWidth: 0,
+  },
 });

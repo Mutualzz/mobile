@@ -1,5 +1,6 @@
 import {
   SettingsActionRow,
+  SettingsScroll,
   SettingsSection,
   SettingsSelectRow,
   SettingsToggleRow,
@@ -7,23 +8,18 @@ import {
 import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
 import { useAppStore } from "@hooks/useStores";
 import { uiDensityLabelKey, type AccountSettingsPatch } from "@mutualzz/client";
-import {
-  UI_DENSITY_OPTIONS,
-  type UiDensity,
-} from "@mutualzz/types";
+import { UI_DENSITY_OPTIONS, type UiDensity } from "@mutualzz/types";
 import { applyUiDensity } from "@mutualzz/ui-core";
-import { Divider } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 
-export const AppAppearanceExtrasSettings = observer(() => {
+export const AppLayoutSettings = observer(() => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
   const settings = app.settings;
   const openPicker = useSettingsOptionSheet();
 
   if (!settings) return null;
-
 
   const patch = (next: Partial<AccountSettingsPatch>) => {
     settings.patchSettings(next);
@@ -32,35 +28,36 @@ export const AppAppearanceExtrasSettings = observer(() => {
 
   const uiDensityLabel = (value: UiDensity) => t(uiDensityLabelKey(value));
 
-  const densityOptions = UI_DENSITY_OPTIONS.map((value) => ({
-    value,
-    label: uiDensityLabel(value),
-  }));
-
   return (
-    <>
-      <SettingsSection title={t("appearance.uiDensityTitle")}>
+    <SettingsScroll>
+      <SettingsSection>
         <SettingsSelectRow
           title={t("appearance.uiDensity")}
           description={t("appearance.uiDensityDescription")}
           value={uiDensityLabel(settings.uiDensity)}
           onPress={() =>
-            openPicker(
-              "appearance-ui-density",
-              t("appearance.uiDensity"),
-              densityOptions,
-              settings.uiDensity,
-              (value) => {
+            openPicker({
+              key: "appearance-ui-density",
+              title: t("appearance.uiDensity"),
+              caption: t("appearance.uiDensityDescription"),
+              options: UI_DENSITY_OPTIONS.map((value) => ({
+                value,
+                label: uiDensityLabel(value),
+              })),
+              selected: settings.uiDensity,
+              onSelect: (value) => {
                 const uiDensity = value as UiDensity;
                 applyUiDensity(uiDensity);
                 patch({ uiDensity });
               },
-            )
+            })
           }
         />
-      </SettingsSection>
-
-      <SettingsSection title={t("layout.title")}>
+        <SettingsToggleRow
+          title={t("appearance.preferEmbossed")}
+          checked={settings.preferEmbossed}
+          onChange={() => settings.togglePreferEmbossed()}
+        />
         <SettingsToggleRow
           title={t("layout.defaultMemberListVisible")}
           description={t("layout.defaultMemberListVisibleDescription")}
@@ -70,18 +67,15 @@ export const AppAppearanceExtrasSettings = observer(() => {
             app.setMemberListVisible(checked);
           }}
         />
+      </SettingsSection>
 
-        <Divider />
-
+      <SettingsSection>
         <SettingsActionRow
           title={t("layout.resetCollapsedCategories")}
           description={t("layout.resetCollapsedCategoriesDescription")}
           actionLabel={t("layout.resetCollapsedCategoriesAction")}
           onPress={() => app.channels.resetCollapsedCategories()}
         />
-
-        <Divider />
-
         <SettingsActionRow
           title={t("layout.resetSpaceOrder")}
           description={t("layout.resetSpaceOrderDescription")}
@@ -89,33 +83,6 @@ export const AppAppearanceExtrasSettings = observer(() => {
           onPress={() => settings.resetSpaceOrder()}
         />
       </SettingsSection>
-
-      <SettingsSection title={t("accessibility.title")}>
-        <SettingsToggleRow
-          title={t("accessibility.reducedMotion")}
-          description={t("accessibility.reducedMotionDescription")}
-          checked={settings.reducedMotion}
-          onChange={(checked) => patch({ reducedMotion: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("accessibility.highContrast")}
-          description={t("accessibility.highContrastDescription")}
-          checked={settings.highContrast}
-          onChange={(checked) => patch({ highContrast: checked })}
-        />
-
-        <Divider />
-
-        <SettingsToggleRow
-          title={t("privacy.dontShowLinkWarning")}
-          description={t("privacy.dontShowLinkWarningDescription")}
-          checked={app.dontShowLinkWarning}
-          onChange={(checked) => app.setDontShowLinkWarning(checked)}
-        />
-      </SettingsSection>
-    </>
+    </SettingsScroll>
   );
 });

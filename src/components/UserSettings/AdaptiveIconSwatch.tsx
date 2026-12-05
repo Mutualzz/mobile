@@ -10,7 +10,10 @@ interface Props {
   size?: number;
 }
 
-export const AdaptiveIconSwatch = ({ primaryColor, size = DEFAULT_SIZE }: Props) => {
+export const AdaptiveIconSwatch = ({
+  primaryColor,
+  size = DEFAULT_SIZE,
+}: Props) => {
   const swatchSize = useScaledThemeSwatchSize(size);
 
   return (
