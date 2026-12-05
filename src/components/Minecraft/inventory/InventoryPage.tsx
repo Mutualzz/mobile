@@ -1,32 +1,27 @@
 import { Button } from "@components/Button";
-import { IconButton } from "@components/IconButton";
 import {
   useBridgeServerLabel,
   useInventoryEdits,
   useMyBridgeInventory,
   usePlayerBridgeInventory,
 } from "@hooks/useBridgeInventory";
-import { useSheet } from "@hooks/useSheet";
+import { SheetPage } from "@components/Sheet/SheetPage";
+import { useSheet, useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import {
   type BridgeInventory,
   inventoryQueryKey,
   knownPlayersQueryKey,
 } from "@mutualzz/client";
-import { Box, Typography } from "@mutualzz/ui-native";
+import { Box, CircularProgress, Typography } from "@mutualzz/ui-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
-import { XIcon } from "phosphor-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import type { ServerEditing } from "./inventoryEditing";
 import { ServerInventory } from "./ServerInventory";
 
-export const INVENTORY_SHEET_ID = "bridge-inventory";
-
-const InventorySheetLayout = ({
-  name,
+const InventoryPageLayout = ({
   inventories,
   isLoading,
   live,
@@ -35,7 +30,6 @@ const InventorySheetLayout = ({
   labelFor,
   editingFor,
 }: {
-  name: string;
   inventories: BridgeInventory[];
   isLoading: boolean;
   live: boolean;
@@ -43,86 +37,61 @@ const InventorySheetLayout = ({
   actions?: ReactNode;
   labelFor: (serverId: string) => string;
   editingFor?: (serverId: string) => ServerEditing | undefined;
-}) => {
-  const { t } = useTranslation("settings");
-  const { closeSheet } = useSheet();
-
-  return (
-    <Box style={{ flex: 1, width: "100%", minHeight: 0 }}>
-      <Box
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          paddingHorizontal: 16,
-          paddingTop: 8,
-          paddingBottom: 4,
-          gap: 8,
-        }}
-      >
-        <Typography
-          level="body-lg"
-          weight="bold"
-          truncate="single"
-          style={{ flex: 1 }}
-        >
-          {t("minecraftBridge.inventoryTitle", { name })}
+}) => (
+  <SheetPage>
+    <Box style={{ gap: 16 }}>
+      {actions}
+      {isLoading ? (
+        <Box style={{ alignItems: "center", paddingVertical: 24 }}>
+          <CircularProgress size="sm" />
+        </Box>
+      ) : emptyMessage ? (
+        <Typography level="body-sm" textColor="muted">
+          {emptyMessage}
         </Typography>
-        <IconButton padding={8} onPress={() => closeSheet(INVENTORY_SHEET_ID)}>
-          <XIcon size={20} />
-        </IconButton>
-      </Box>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 32 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {actions}
-        {!isLoading && emptyMessage && (
-          <Typography level="body-sm" textColor="muted">
-            {emptyMessage}
-          </Typography>
-        )}
-        {inventories.map((snapshot) => (
-          <ServerInventory
-            key={snapshot.serverId}
-            snapshot={snapshot}
-            live={live}
-            serverLabel={labelFor(snapshot.serverId)}
-            editing={editingFor?.(snapshot.serverId)}
-          />
-        ))}
-      </ScrollView>
+      ) : null}
+      {inventories.map((snapshot) => (
+        <ServerInventory
+          key={snapshot.serverId}
+          snapshot={snapshot}
+          live={live}
+          serverLabel={labelFor(snapshot.serverId)}
+          editing={editingFor?.(snapshot.serverId)}
+        />
+      ))}
     </Box>
-  );
-};
-
-export const MyInventorySheet = observer(
-  ({ bridgeId }: { bridgeId: string }) => {
-    const { t } = useTranslation("settings");
-    const { link, inventories, isLoading, live } =
-      useMyBridgeInventory(bridgeId);
-    const labelFor = useBridgeServerLabel(bridgeId);
-
-    const emptyMessage = !link
-      ? t("minecraftBridge.inventoryNotLinked")
-      : inventories.length === 0
-        ? t("minecraftBridge.inventoryEmpty")
-        : null;
-
-    return (
-      <InventorySheetLayout
-        name={link?.minecraftName ?? ""}
-        inventories={inventories}
-        isLoading={isLoading}
-        live={live}
-        emptyMessage={emptyMessage}
-        labelFor={labelFor}
-      />
-    );
-  },
+  </SheetPage>
 );
 
-export const PlayerInventorySheet = observer(
+const MyInventoryPage = observer(({ bridgeId }: { bridgeId: string }) => {
+  const { t } = useTranslation("settings");
+  const { link, inventories, isLoading, live } = useMyBridgeInventory(bridgeId);
+  const labelFor = useBridgeServerLabel(bridgeId);
+  const { setTitle } = useSheetPage();
+  const minecraftName = link?.minecraftName ?? "";
+
+  useEffect(() => {
+    setTitle(t("minecraftBridge.inventoryTitle", { name: minecraftName }));
+  }, [setTitle, t, minecraftName]);
+
+  const emptyMessage = !link
+    ? t("minecraftBridge.inventoryNotLinked")
+    : inventories.length === 0
+      ? t("minecraftBridge.inventoryEmpty")
+      : null;
+
+  return (
+    <InventoryPageLayout
+      inventories={inventories}
+      isLoading={isLoading}
+      live={live}
+      emptyMessage={emptyMessage}
+      labelFor={labelFor}
+    />
+  );
+});
+
+const PlayerInventoryPage = observer(
   ({
     bridgeId,
     spaceId,
@@ -137,7 +106,7 @@ export const PlayerInventorySheet = observer(
     const { t } = useTranslation("settings");
     const app = useAppStore();
     const queryClient = useQueryClient();
-    const { closeSheet } = useSheet();
+    const page = useSheetPage();
     const [confirming, setConfirming] = useState(false);
     const { inventories, isLoading, live } = usePlayerBridgeInventory(
       bridgeId,
@@ -175,13 +144,12 @@ export const PlayerInventorySheet = observer(
         void queryClient.invalidateQueries({
           queryKey: knownPlayersQueryKey(bridgeId),
         });
-        closeSheet(INVENTORY_SHEET_ID);
+        void page.close();
       },
     });
 
     return (
-      <InventorySheetLayout
-        name={minecraftName}
+      <InventoryPageLayout
         inventories={inventories}
         isLoading={isLoading}
         live={live}
@@ -193,6 +161,7 @@ export const PlayerInventorySheet = observer(
         labelFor={labelFor}
         editingFor={editingFor}
         actions={
+          !live &&
           inventories.length > 0 && (
             <Box style={{ alignItems: "flex-start" }}>
               <Button
@@ -215,3 +184,40 @@ export const PlayerInventorySheet = observer(
     );
   },
 );
+
+export function useMyInventorySheet() {
+  const { show } = useSheet();
+  const { t } = useTranslation("settings");
+
+  return useCallback(
+    (bridgeId: string) =>
+      show(<MyInventoryPage bridgeId={bridgeId} />, {
+        key: `bridge-inventory-${bridgeId}`,
+        title: t("minecraftBridge.inventoryTitle", { name: "" }),
+        size: "tall",
+      }),
+    [show, t],
+  );
+}
+
+export function usePlayerInventoryPage() {
+  const { push } = useSheetPage();
+  const { t } = useTranslation("settings");
+
+  return useCallback(
+    (target: {
+      bridgeId: string;
+      spaceId: string;
+      minecraftUuid: string;
+      minecraftName: string;
+    }) =>
+      push(<PlayerInventoryPage {...target} />, {
+        key: `bridge-inventory-${target.bridgeId}-${target.minecraftUuid}`,
+        title: t("minecraftBridge.inventoryTitle", {
+          name: target.minecraftName,
+        }),
+        size: "tall",
+      }),
+    [push, t],
+  );
+}

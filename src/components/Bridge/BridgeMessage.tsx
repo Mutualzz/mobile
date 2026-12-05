@@ -557,6 +557,7 @@ interface Props {
 }
 
 export const BridgeMessage = observer(({ entry, header }: Props) => {
+  const { t } = useTranslation("settings");
 
   if (entry.kind === "advancement" && entry.advancement) {
     return <AdvancementCard entry={entry} details={entry.advancement} />;
@@ -591,6 +592,16 @@ export const BridgeMessage = observer(({ entry, header }: Props) => {
                 ·
               </Typography>
               <BridgeTime at={entry.at} />
+              {entry.pending ? (
+                <Typography level="body-xs" textColor="muted">
+                  {t("minecraftBridge.pendingSend")}
+                </Typography>
+              ) : null}
+              {entry.failed ? (
+                <Typography level="body-xs" textColor="muted">
+                  {t("minecraftBridge.failedSend")}
+                </Typography>
+              ) : null}
             </Box>
           )}
           <MessageContentText sending={entry.pending} failed={entry.failed}>

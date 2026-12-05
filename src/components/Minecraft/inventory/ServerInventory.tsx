@@ -1,3 +1,4 @@
+import { useAppStore } from "@hooks/useStores";
 import {
   ARMOR_SLOTS,
   type BridgeInventory,
@@ -12,7 +13,7 @@ import { Box, Typography } from "@mutualzz/ui-native";
 import type { InventoryEditOp } from "@mutualzz/validators";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 import type { ServerEditing, SlotFlash } from "./inventoryEditing";
 import { PendingEditList, PendingEditsBar } from "./PendingEdits";
 import { SlotEditor } from "./SlotEditor";
@@ -33,6 +34,7 @@ export const ServerInventory = ({
   editing?: ServerEditing;
 }) => {
   const { t } = useTranslation("settings");
+  const app = useAppStore();
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState<string | null>(null);
   const [flash, setFlash] = useState<SlotFlash | null>(null);
@@ -63,7 +65,7 @@ export const ServerInventory = ({
     if (!editing) return;
     const ack = await editing.send(op);
     if (!ack.ok) {
-      Alert.alert(ack.message);
+      app.toasts.error(ack.message);
       return;
     }
     if (ack.edit) myEdits.current.add(ack.edit.id);
@@ -72,7 +74,7 @@ export const ServerInventory = ({
   const cancel = async (editId: string) => {
     if (!editing) return;
     const ack = await editing.cancel(editId);
-    if (!ack.ok) Alert.alert(ack.message);
+    if (!ack.ok) app.toasts.error(ack.message);
   };
 
   useEffect(() => {
@@ -97,7 +99,7 @@ export const ServerInventory = ({
       )
       .sort(compareEditIds);
     if (rejected.length > 0) {
-      Alert.alert(
+      app.toasts.error(
         t(
           rejected.length > 1
             ? "minecraftBridge.inventoryEditRejectedMore"

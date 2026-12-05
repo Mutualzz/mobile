@@ -204,11 +204,12 @@ export const BridgeChannelList = observer(
       <Paper
         style={{
           flex: 1,
-          padding: 12,
+          padding: spaceId ? 0 : 12,
           marginHorizontal: spaceId ? 8 : 12,
           borderWidth: 0,
+          ...(spaceId ? { backgroundColor: "transparent" } : {}),
         }}
-        elevation={app.settings?.preferEmbossed ? 2 : 0}
+        elevation={spaceId ? 0 : app.settings?.preferEmbossed ? 2 : 0}
       >
         {!spaceId && (
           <Typography

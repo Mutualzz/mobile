@@ -6,7 +6,6 @@ import {
 } from "@app-types/bridge";
 import { Button } from "@components/Button";
 import { Paper } from "@components/Paper";
-import { useOpenBottomSheet } from "@hooks/useOpenBottomSheet";
 import { useAppStore } from "@hooks/useStores";
 import { Box, Divider, Typography } from "@mutualzz/ui-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,9 +16,7 @@ import {
   BridgeSection,
   useCopyFeedback,
 } from "./BridgeSettingsParts";
-import { SetupServerSheet } from "./SetupServerSheet";
-
-const SETUP_SHEET_ID = "bridge-setup-server";
+import { useBridgeSheets } from "./BridgePages";
 
 export const FreshConfigCard = ({
   bridgeId,
@@ -29,17 +26,10 @@ export const FreshConfigCard = ({
   config: PluginConfig;
 }) => {
   const { t } = useTranslation("settings");
-  const { openBottomSheet, closeBottomSheet } = useOpenBottomSheet();
+  const { openSetupServer } = useBridgeSheets();
   const { copied, copyText } = useCopyFeedback<"config">();
 
-  const openSetup = () =>
-    openBottomSheet(
-      SETUP_SHEET_ID,
-      <SetupServerSheet
-        bridgeId={bridgeId}
-        onClose={() => closeBottomSheet(SETUP_SHEET_ID)}
-      />,
-    );
+  const openSetup = () => openSetupServer(bridgeId);
 
   return (
     <BridgeCard>
@@ -98,17 +88,10 @@ export const PluginSetupSection = observer(
     const { t } = useTranslation("settings");
     const app = useAppStore();
     const queryClient = useQueryClient();
-    const { openBottomSheet, closeBottomSheet } = useOpenBottomSheet();
+    const { openSetupServer } = useBridgeSheets();
     const { copied, copyText } = useCopyFeedback<"template">();
 
-    const openSetup = () =>
-      openBottomSheet(
-        SETUP_SHEET_ID,
-        <SetupServerSheet
-          bridgeId={detail.id}
-          onClose={() => closeBottomSheet(SETUP_SHEET_ID)}
-        />,
-      );
+    const openSetup = () => openSetupServer(detail.id);
 
     const rotateMutation = useMutation({
       mutationFn: () =>

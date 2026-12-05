@@ -1,6 +1,5 @@
 import type { BridgeDetail } from "@app-types/bridge";
 import { Button } from "@components/Button";
-import { useOpenBottomSheet } from "@hooks/useOpenBottomSheet";
 import { useAppStore } from "@hooks/useStores";
 import { minecraftServerLabel } from "@mutualzz/client";
 import { Box, InputDefault, Typography } from "@mutualzz/ui-native";
@@ -10,16 +9,11 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BridgeCard } from "./BridgeSettingsParts";
 import {
-  DiscordBindingSheet,
+  useBridgeSheets,
   type DiscordBinding,
-} from "./DiscordBindingSheet";
-import { RemoveServerSheet } from "./RemoveServerSheet";
+  type VoiceBinding,
+} from "./BridgePages";
 import { ServerSettingsSection } from "./ServerSettingsSection";
-import { VoiceBindingSheet, type VoiceBinding } from "./VoiceBindingSheet";
-
-const DISCORD_SHEET_ID = "bridge-discord-binding";
-const VOICE_SHEET_ID = "bridge-voice-binding";
-const REMOVE_SHEET_ID = "bridge-remove-server";
 
 const formatLastSeen = (iso?: string | null) => {
   if (!iso) return null;
@@ -73,12 +67,14 @@ export const ServerCard = observer(
     const { t: tCommon } = useTranslation("common");
     const app = useAppStore();
     const queryClient = useQueryClient();
-    const { openBottomSheet, closeBottomSheet } = useOpenBottomSheet();
+    const { openDiscordBinding, openVoiceBinding, openRemoveServer } =
+      useBridgeSheets();
 
     const server = detail.servers.find(
       (knownServer) => knownServer.serverId === serverId,
     );
     const serverName = minecraftServerLabel(server ?? { serverId });
+    const serverTarget = { spaceId, serverId, serverName };
     const online = detail.connectedServers.includes(serverId);
     const lastSeen = formatLastSeen(server?.lastSeenAt);
     const discordBinding = detail.discordBindings.find(
@@ -129,40 +125,16 @@ export const ServerCard = observer(
     });
 
     const openDiscordSheet = (binding?: DiscordBinding) =>
-      openBottomSheet(
-        DISCORD_SHEET_ID,
-        <DiscordBindingSheet
-          spaceId={spaceId}
-          serverId={serverId}
-          serverName={serverName}
-          binding={binding}
-          onClose={() => closeBottomSheet(DISCORD_SHEET_ID)}
-        />,
-      );
+      openDiscordBinding(serverTarget, binding);
 
     const openVoiceSheet = (binding?: VoiceBinding) =>
-      openBottomSheet(
-        VOICE_SHEET_ID,
-        <VoiceBindingSheet
-          spaceId={spaceId}
-          serverId={serverId}
-          serverName={serverName}
-          binding={binding}
-          onClose={() => closeBottomSheet(VOICE_SHEET_ID)}
-        />,
-      );
+      openVoiceBinding(serverTarget, binding);
 
     const openRemoveSheet = () =>
-      openBottomSheet(
-        REMOVE_SHEET_ID,
-        <RemoveServerSheet
-          bridgeId={detail.id}
-          serverId={serverId}
-          serverName={serverName}
-          ownToken={server?.ownToken ?? false}
-          onClose={() => closeBottomSheet(REMOVE_SHEET_ID)}
-        />,
-      );
+      openRemoveServer(detail.id, {
+        ...serverTarget,
+        ownToken: server?.ownToken ?? false,
+      });
 
     const startRenaming = () => {
       setNameDraft(serverName);

@@ -1,8 +1,13 @@
 import type { InventorySlot, SlotContainer } from "@mutualzz/client";
 import { formatColor } from "@mutualzz/ui-core";
-import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import {
+  Box,
+  CircularProgress,
+  Typography,
+  useTheme,
+} from "@mutualzz/ui-native";
 import { ClockIcon } from "phosphor-react-native";
-import { ActivityIndicator, Pressable } from "react-native";
+import { Pressable } from "react-native";
 import type { SlotFlash } from "./inventoryEditing";
 import { ItemIcon } from "./ItemIcon";
 
@@ -90,10 +95,10 @@ const Slot = ({
       {pending && (
         <Box style={{ position: "absolute", top: 2, left: 2 }}>
           {live ? (
-            <ActivityIndicator
-              size="small"
+            <CircularProgress
+              size={10}
+              strokeWidth={2}
               color={theme.typography.colors.primary}
-              style={{ transform: [{ scale: 0.55 }], margin: -6 }}
             />
           ) : (
             <ClockIcon size={10} color={theme.typography.colors.primary} />

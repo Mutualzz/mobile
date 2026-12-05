@@ -1,7 +1,6 @@
 import type { BridgeDetail, MinecraftLink } from "@app-types/bridge";
 import { Button } from "@components/Button";
-import { DeleteBridgeSheet } from "@components/UserSettings/DeleteBridgeSheet";
-import { useOpenBottomSheet } from "@hooks/useOpenBottomSheet";
+import { useBridgeSheets } from "./BridgePages";
 import { useAppStore } from "@hooks/useStores";
 import { Box, Divider, InputDefault, Typography } from "@mutualzz/ui-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,8 +9,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BridgeCard } from "./BridgeSettingsParts";
 import { AccountLinkRow } from "./LinkAccount";
-
-const DELETE_SHEET_ID = "delete-bridge";
 
 export const BridgeHeader = observer(
   ({
@@ -31,7 +28,7 @@ export const BridgeHeader = observer(
     const { t: tCommon } = useTranslation("common");
     const app = useAppStore();
     const queryClient = useQueryClient();
-    const { openBottomSheet, closeBottomSheet } = useOpenBottomSheet();
+    const { openDeleteBridge } = useBridgeSheets();
     const [renaming, setRenaming] = useState(false);
     const [nameDraft, setNameDraft] = useState(bridge.name);
 
@@ -73,17 +70,7 @@ export const BridgeHeader = observer(
       setRenaming(true);
     };
 
-    const openDelete = () =>
-      openBottomSheet(
-        DELETE_SHEET_ID,
-        <DeleteBridgeSheet
-          spaceId={spaceId}
-          bridgeId={bridge.id}
-          bridgeName={bridge.name}
-          onClose={() => closeBottomSheet(DELETE_SHEET_ID)}
-          onDeleted={onRemoved}
-        />,
-      );
+    const openDelete = () => openDeleteBridge(spaceId, bridge, onRemoved);
 
     return (
       <BridgeCard>

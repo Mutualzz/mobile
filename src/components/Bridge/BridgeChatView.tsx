@@ -12,31 +12,21 @@ import type { BridgeDetail } from "@app-types/bridge";
 import type { BridgeFeedEntry } from "@stores/BridgeChat.store";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  BridgePlayersSheet,
-  PLAYERS_SHEET_ID,
-} from "@components/Bridge/BridgePlayersSheet";
-import {
-  INVENTORY_SHEET_ID,
-  MyInventorySheet,
-} from "@components/Minecraft/inventory/InventorySheet";
-import { useSheet } from "@hooks/useSheet";
-import { FULL_SHEET_PROPS } from "@utils/sheet";
-import {
-  ArrowLeftIcon,
-  BackpackIcon,
-  CubeIcon,
-  UsersIcon,
-} from "phosphor-react-native";
+import { useBridgePlayersSheet } from "@components/Bridge/BridgePlayersPage";
+import { useMyInventorySheet } from "@components/Minecraft/inventory/InventoryPage";
+import { BackpackIcon, CubeIcon, UsersIcon } from "phosphor-react-native";
 import { observer } from "mobx-react-lite";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { ChatListScrollView } from "@components/Keyboard";
 import { KeyboardComposer } from "@components/Keyboard/KeyboardComposer";
 import { ComposerFooter } from "@components/Message/ComposerFooter";
-import { ScreenHeader } from "@components/Screen/Screen";
+import {
+  ChatHeader,
+  ChatHeaderAction,
+  useChatHeaderIconSize,
+} from "@components/Chat/ChatHeader";
 import { useScreenComposer } from "@hooks/useScreenComposer";
 import { BridgeComposer } from "./BridgeComposer";
 
@@ -116,9 +106,11 @@ export const BridgeChatView = observer(
   ({ bridgeId, returnToSpaceId }: Props) => {
     const { t } = useTranslation("settings");
     const { theme } = useTheme();
+    const headerIconSize = useChatHeaderIconSize();
     const app = useAppStore();
     const queryClient = useQueryClient();
-    const { openSheet } = useSheet();
+    const openMyInventory = useMyInventorySheet();
+    const openPlayers = useBridgePlayersSheet();
     const composerVisible = useScreenComposer();
     const [message, setMessage] = useState("");
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
@@ -282,7 +274,6 @@ export const BridgeChatView = observer(
     };
 
     const hasWallpaper = Boolean(theme.backgroundImageUrl);
-    const iconColor = theme.typography.colors.primary;
 
     return (
       <Screen
@@ -297,61 +288,45 @@ export const BridgeChatView = observer(
           borderRightWidth: 0,
         }}
       >
-        <ScreenHeader
-          elevation={hasWallpaper ? 0 : undefined}
-          style={{
-            zIndex: 1,
-            borderTopWidth: 0,
-            borderLeftWidth: 0,
-            borderRightWidth: 0,
-            ...(hasWallpaper ? { backgroundColor: "transparent" } : null),
-          }}
-        >
-          <Pressable
-            hitSlop={8}
-            onPress={goBack}
-            accessibilityLabel={t("common:nav.goBack")}
-          >
-            <ArrowLeftIcon color={iconColor} />
-          </Pressable>
-          <CubeIcon color={iconColor} weight="fill" />
-          <Box style={{ flex: 1, minWidth: 0 }}>
-            <Typography truncate="single">
-              {bridge?.name ?? t("minecraftBridge.liveTitle")}
-            </Typography>
-            <Typography level="body-xs" textColor="muted" truncate="single">
-              {hubConnected
-                ? t("minecraftBridge.onlineCount", { count: players.length })
-                : t("minecraftBridge.hubDisconnected")}
-            </Typography>
-          </Box>
-          <Pressable
-            hitSlop={8}
-            accessibilityLabel={t("minecraftBridge.inventoryButton")}
-            onPress={() =>
-              openSheet(
-                INVENTORY_SHEET_ID,
-                <MyInventorySheet bridgeId={bridgeId} />,
-                FULL_SHEET_PROPS,
-              )
-            }
-          >
-            <BackpackIcon color={iconColor} weight="fill" />
-          </Pressable>
-          <Pressable
-            hitSlop={8}
-            accessibilityLabel={t("minecraftBridge.playersTitle")}
-            onPress={() =>
-              openSheet(
-                PLAYERS_SHEET_ID,
-                <BridgePlayersSheet bridgeId={bridgeId} />,
-                FULL_SHEET_PROPS,
-              )
-            }
-          >
-            <UsersIcon color={iconColor} weight="fill" />
-          </Pressable>
-        </ScreenHeader>
+        <ChatHeader
+          onOpenPanel={goBack}
+          icon={
+            <CubeIcon
+              size={headerIconSize}
+              color={theme.typography.colors.secondary}
+              weight="fill"
+            />
+          }
+          title={bridge?.name ?? t("minecraftBridge.liveTitle")}
+          subtitle={[
+            bridge?.role === "member"
+              ? t("minecraftBridge.roleMember")
+              : bridge?.role === "admin"
+                ? t("minecraftBridge.roleOwner")
+                : null,
+            !hubConnected
+              ? t("minecraftBridge.hubDisconnected")
+              : players.length === 0
+                ? t("minecraftBridge.onlineNone")
+                : t("minecraftBridge.onlineCount", { count: players.length }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          actions={
+            <>
+              <ChatHeaderAction
+                label={t("minecraftBridge.inventoryButton")}
+                onPress={() => openMyInventory(bridgeId)}
+                icon={<BackpackIcon weight="fill" />}
+              />
+              <ChatHeaderAction
+                label={t("minecraftBridge.playersTitle")}
+                onPress={() => openPlayers(bridgeId)}
+                icon={<UsersIcon weight="fill" />}
+              />
+            </>
+          }
+        />
 
         {!hubConnected && (
           <Paper

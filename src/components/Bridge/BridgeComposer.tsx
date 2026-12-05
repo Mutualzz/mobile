@@ -8,6 +8,7 @@ import {
   MAX_FONT_SCALE_MULTIPLIER,
   scaledLayoutSize,
   useFontScale,
+  useNativeFontResolver,
   useTheme,
 } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
@@ -28,6 +29,7 @@ export const BridgeComposer = observer(
   ({ value, onChange, onSend, placeholder, sending }: Props) => {
     const app = useAppStore();
     const { theme } = useTheme();
+    const fontResolver = useNativeFontResolver();
     const fontScale = useFontScale();
     const composerBottomPadding = useComposerSafePadding();
     const hasWallpaper = Boolean(theme.backgroundImageUrl);
@@ -79,6 +81,7 @@ export const BridgeComposer = observer(
                 paddingHorizontal: 14,
                 paddingVertical: 12,
                 fontSize: 15,
+                ...fontResolver?.("400"),
               }}
             />
           </Paper>
