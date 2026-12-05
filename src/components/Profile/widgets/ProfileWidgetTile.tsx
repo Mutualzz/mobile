@@ -1,62 +1,79 @@
 import { ProfileBackgroundLayer } from "@components/Profile/shared/ProfileBackgroundLayer";
 import type { UserProfile } from "@stores/objects/UserProfile";
-import type { ProfileBlockSize, ProfileBlockType } from "@mutualzz/types";
 import {
   resolveProfileBackgroundFill,
   resolveProfileBlockCornerRadius,
 } from "@mutualzz/ui-core";
+import type {
+  ProfileBlockAppearance,
+  ProfileBlockEntrance,
+  ProfileBlockType,
+} from "@mutualzz/types";
+import { useWidgetEntranceStyle } from "./widgetAppearance";
+import {
+  getWidgetChromeStyle,
+  WidgetGlass,
+} from "@components/Profile/widgets/widgetAppearance";
 import { Paper, useTheme } from "@mutualzz/ui-native";
 import { useScaledSquareSize } from "@utils/accessibilityLayout";
-import { CaretDownIcon } from "phosphor-react-native";
+import { ArrowsOutSimpleIcon } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, View } from "react-native";
-import { getWidgetTileHeight } from "./profileWidget.constants";
+import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 interface Props {
   type: ProfileBlockType;
-  size: ProfileBlockSize;
+  typeLabel: string;
+  height: number;
   cornerRadius?: number;
   backgroundColor?: string | null;
   profile?: UserProfile;
   onMaximize?: () => void;
+  interactive?: boolean;
+  appearance?: ProfileBlockAppearance | null;
+  dimmed?: boolean;
+  entrance?: ProfileBlockEntrance;
   children: ReactNode;
 }
 
-const FADE_ALPHAS = ["00", "18", "40", "80"];
-
 export function ProfileWidgetTile({
   type,
-  size,
+  typeLabel,
+  height,
   cornerRadius,
   backgroundColor,
   profile,
   onMaximize,
+  interactive = true,
+  appearance,
+  dimmed = false,
+  entrance,
   children,
 }: Props) {
   const { t } = useTranslation("common");
   const { theme } = useTheme();
-  const fadeBandHeight = useScaledSquareSize(28);
+  const expandChipSize = useScaledSquareSize(24);
   const resolvedCornerRadius =
     cornerRadius ??
-    resolveProfileBlockCornerRadius({ type, cornerRadius: undefined }, "mobile");
+    resolveProfileBlockCornerRadius(
+      { type, cornerRadius: undefined },
+      "mobile",
+    );
   const customBackground = backgroundColor?.trim() || null;
   const solidFill =
-    customBackground && !customBackground.toLowerCase().startsWith("linear-gradient")
+    customBackground &&
+    !customBackground.toLowerCase().startsWith("linear-gradient")
       ? resolveProfileBackgroundFill(customBackground, theme.colors.surface)
       : null;
 
-  return (
-    <Paper
-      elevation={1}
-      style={{
-        width: "100%",
-        height: getWidgetTileHeight(type, size),
-        borderRadius: resolvedCornerRadius,
-        overflow: "hidden",
-        ...(solidFill ? { backgroundColor: solidFill } : {}),
-      }}
-    >
+  const entranceStyle = useWidgetEntranceStyle(entrance);
+  const chrome = getWidgetChromeStyle(appearance, String(theme.colors.neutral));
+  const frameOpacity = chrome.opacity * (dimmed ? 0.35 : 1);
+
+  const content = (
+    <>
+      {chrome.glassBlur > 0 ? <WidgetGlass blur={chrome.glassBlur} /> : null}
       {customBackground && profile ? (
         <ProfileBackgroundLayer
           profile={profile}
@@ -64,53 +81,81 @@ export function ProfileWidgetTile({
           backgroundImage={null}
         />
       ) : null}
-      {children}
-
-      {onMaximize && (
+      {interactive ? (
+        children
+      ) : (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {children}
+        </View>
+      )}
+      {onMaximize ? (
         <View
-          pointerEvents="box-none"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: fadeBandHeight,
-          }}
+          pointerEvents="none"
+          style={[
+            styles.expandChip,
+            {
+              width: expandChipSize,
+              height: expandChipSize,
+              borderRadius: expandChipSize / 2,
+            },
+          ]}
         >
-          {FADE_ALPHAS.map((alpha, i) => (
-            <View
-              key={alpha}
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: (fadeBandHeight / FADE_ALPHAS.length) * (i + 1),
-                backgroundColor: `${theme.colors.background}${alpha}`,
-              }}
-            />
-          ))}
+          <ArrowsOutSimpleIcon size={12} color="#fff" weight="bold" />
+        </View>
+      ) : null}
+    </>
+  );
+
+  return (
+    <Animated.View
+      style={[
+        entranceStyle,
+        {
+          width: "100%",
+          height,
+          borderRadius: resolvedCornerRadius,
+          ...(chrome.boxShadow ? { boxShadow: chrome.boxShadow } : {}),
+        },
+      ]}
+    >
+      <Paper
+        elevation={chrome.boxShadow ? 0 : 1}
+        style={{
+          width: "100%",
+          height,
+          borderRadius: resolvedCornerRadius,
+          overflow: "hidden",
+          ...(chrome.glassBlur > 0 ? { backgroundColor: "transparent" } : {}),
+          ...(solidFill ? { backgroundColor: solidFill } : {}),
+          ...chrome.frame,
+          opacity: frameOpacity < 1 ? frameOpacity : undefined,
+        }}
+      >
+        {onMaximize ? (
           <Pressable
             onPress={onMaximize}
             accessibilityRole="button"
-            accessibilityLabel={t("a11y.expandWidget", { type })}
+            accessibilityLabel={t("a11y.expandWidget", { type: typeLabel })}
             accessibilityHint={t("a11y.expandWidgetHint")}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: fadeBandHeight,
-              alignItems: "center",
-              justifyContent: "flex-end",
-              paddingBottom: 3,
-            }}
+            style={StyleSheet.absoluteFill}
           >
-            <CaretDownIcon size={12} color={theme.typography.colors.muted} />
+            {content}
           </Pressable>
-        </View>
-      )}
-    </Paper>
+        ) : (
+          content
+        )}
+      </Paper>
+    </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  expandChip: {
+    position: "absolute",
+    right: 6,
+    bottom: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.45)",
+  },
+});

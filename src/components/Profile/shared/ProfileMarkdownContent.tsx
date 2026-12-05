@@ -2,13 +2,14 @@ import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/Markdown
 import { ProfileScrim } from "@components/Profile/shared/ProfileScrim";
 import type { ColorLike, TypographyColor } from "@mutualzz/ui-core";
 import { Box, scaledMaxHeight } from "@mutualzz/ui-native";
-import { PixelRatio } from "react-native";
+import { PixelRatio, type StyleProp, type TextStyle } from "react-native";
 
 interface Props {
   value: string;
   lineClamp?: number;
   textColor?: TypographyColor | ColorLike;
   scrim?: boolean;
+  textStyle?: StyleProp<TextStyle>;
 }
 
 const LINE_HEIGHT_PX = 22;
@@ -18,6 +19,7 @@ export const ProfileMarkdownContent = ({
   lineClamp,
   textColor = "primary",
   scrim = false,
+  textStyle,
 }: Props) => {
   const content = (
     <Box
@@ -40,6 +42,7 @@ export const ProfileMarkdownContent = ({
         enlargeEmojiOnly={false}
         variant="plain"
         color="neutral"
+        textStyle={textStyle}
       />
     </Box>
   );

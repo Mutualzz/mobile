@@ -1,4 +1,4 @@
-import { formatColor } from "@mutualzz/ui-core";
+import { type ColorLike, extractColors, formatColor } from "@mutualzz/ui-core";
 import { Box, useTheme } from "@mutualzz/ui-native";
 import { useMemo, type ReactNode } from "react";
 import type { ViewStyle } from "react-native";
@@ -7,15 +7,21 @@ interface Props {
   children: ReactNode;
 }
 
+export const solidSurfaceColor = (surface: ColorLike, fallback: ColorLike) =>
+  extractColors(surface)?.[0] ?? (surface || fallback);
+
 export function useProfileScrimStyle(): ViewStyle {
   const { theme } = useTheme();
 
   return useMemo(
     () => ({
-      backgroundColor: formatColor(theme.colors.surface, {
-        format: "hexa",
-        alpha: 80,
-      }),
+      backgroundColor: formatColor(
+        solidSurfaceColor(theme.colors.surface, theme.colors.neutral),
+        {
+          format: "hexa",
+          alpha: 80,
+        },
+      ),
       borderWidth: 1,
       borderColor: formatColor(theme.colors.neutral, {
         format: "hexa",

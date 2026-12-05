@@ -4,7 +4,12 @@ import type {
   MobileProfileMusicBlock,
   ProfileBlockSize,
 } from "@mutualzz/types";
-import { Stack, Typography, useTheme } from "@mutualzz/ui-native";
+import {
+  CircularProgress,
+  Stack,
+  Typography,
+  useTheme,
+} from "@mutualzz/ui-native";
 import { useScaledProfileMusicSizes } from "@utils/accessibilityLayout";
 import {
   setAudioModeAsync,
@@ -15,7 +20,7 @@ import { Image } from "expo-image";
 import { MusicNotesIcon, PauseIcon, PlayIcon } from "phosphor-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import WebView from "react-native-webview";
 
 interface Props {
@@ -141,7 +146,7 @@ export function ProfileMusicWidgetView({ block, size, profile }: Props) {
   };
 
   const PlaybackIcon = ({ playSize }: { playSize: number }) => {
-    if (isLoadingAudio) return <ActivityIndicator size="small" color="#fff" />;
+    if (isLoadingAudio) return <CircularProgress size={20} color="#ffffff" />;
     return isPlaying ? (
       <PauseIcon size={playSize} color="#fff" weight="fill" />
     ) : (

@@ -31,6 +31,10 @@ export const ProfileMarkdownField = ({
   return (
     <>
       <MarkdownInput
+        paddingLeft={14}
+        paddingRight={14}
+        paddingTop={12}
+        paddingBottom={12}
         value={value}
         onChange={handleChange}
         selection={selection}

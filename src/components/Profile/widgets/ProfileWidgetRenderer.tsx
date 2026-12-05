@@ -1,6 +1,10 @@
 import { ProfileActivityWidgetView } from "@components/Profile/widgets/blocks/ProfileActivityWidgetView";
+import { ProfileNowPlayingWidgetView } from "@components/Profile/widgets/blocks/ProfileNowPlayingWidgetView";
+import { ProfileCountdownWidgetView } from "@components/Profile/widgets/blocks/ProfileCountdownWidgetView";
 import { ProfileConnectionsWidgetView } from "@components/Profile/widgets/blocks/ProfileConnectionsWidgetView";
 import { ProfileDividerWidgetView } from "@components/Profile/widgets/blocks/ProfileDividerWidgetView";
+import { ProfileEmbedWidgetView } from "@components/Profile/widgets/blocks/ProfileEmbedWidgetView";
+import { ProfileGalleryWidgetView } from "@components/Profile/widgets/blocks/ProfileGalleryWidgetView";
 import { ProfileDrawWidgetView } from "@components/Profile/widgets/blocks/ProfileDrawWidgetView";
 import { ProfileHeaderWidgetView } from "@components/Profile/widgets/blocks/ProfileHeaderWidgetView";
 import { ProfileImageWidgetView } from "@components/Profile/widgets/blocks/ProfileImageWidgetView";
@@ -21,9 +25,15 @@ interface Props {
   block: APIMobileProfileBlock;
   profile: UserProfile;
   user: User | AccountStore;
+  interactive?: boolean;
 }
 
-export function ProfileWidgetRenderer({ block, profile, user }: Props) {
+export function ProfileWidgetRenderer({
+  block,
+  profile,
+  user,
+  interactive = true,
+}: Props) {
   const size = clampWidgetSize(block.type, block.size);
 
   switch (block.type) {
@@ -37,7 +47,9 @@ export function ProfileWidgetRenderer({ block, profile, user }: Props) {
         />
       );
     case "text":
-      return <ProfileTextWidgetView block={block} size={size} />;
+      return (
+        <ProfileTextWidgetView block={block} size={size} ownerId={user.id} />
+      );
     case "image":
       return <ProfileImageWidgetView block={block} profile={profile} />;
     case "sticker":
@@ -71,9 +83,25 @@ export function ProfileWidgetRenderer({ block, profile, user }: Props) {
     case "divider":
       return <ProfileDividerWidgetView block={block} size={size} />;
     case "quote":
-      return <ProfileQuoteWidgetView block={block} size={size} />;
+      return (
+        <ProfileQuoteWidgetView block={block} size={size} ownerId={user.id} />
+      );
     case "draw":
       return <ProfileDrawWidgetView block={block} />;
+    case "countdown":
+      return <ProfileCountdownWidgetView block={block} size={size} />;
+    case "nowPlaying":
+      return (
+        <ProfileNowPlayingWidgetView
+          block={block}
+          size={size}
+          userId={user.id}
+        />
+      );
+    case "embed":
+      return <ProfileEmbedWidgetView block={block} interactive={interactive} />;
+    case "gallery":
+      return <ProfileGalleryWidgetView block={block} profile={profile} />;
     default:
       return null;
   }

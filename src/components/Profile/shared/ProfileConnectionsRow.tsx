@@ -6,6 +6,7 @@ import {
   SteamLogoIcon,
   TwitchLogoIcon,
 } from "phosphor-react-native";
+import { useProfileScrimStyle } from "@components/Profile/shared/ProfileScrim";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, View } from "react-native";
 import type { ComponentType } from "react";
@@ -32,6 +33,7 @@ export const ProfileConnectionsRow = ({ userId, showEmpty = false }: Props) => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
   const { theme } = useTheme();
+  const scrimStyle = useProfileScrimStyle();
 
   const { data: userConnections, isPending: connectionsPending } = useQuery({
     queryKey: ["user-connections-public", userId],
@@ -91,12 +93,16 @@ export const ProfileConnectionsRow = ({ userId, showEmpty = false }: Props) => {
               paddingHorizontal: 10,
               paddingVertical: 6,
               borderRadius: 999,
-              borderWidth: 1,
-              borderColor: "rgba(127,127,127,0.35)",
-              backgroundColor: theme.colors.surface,
+              ...scrimStyle,
             }}
           >
-            {Icon ? <Icon size={14} weight="fill" /> : null}
+            {Icon ? (
+              <Icon
+                size={14}
+                weight="fill"
+                color={theme.typography.colors.primary}
+              />
+            ) : null}
             <Typography level="body-xs">
               {connection.displayName || label}
             </Typography>

@@ -1,13 +1,16 @@
+import {
+  getSupportedWidgetSizes,
+  isShownWidgetBlock,
+} from "@components/Profile/widgets/profileWidget.constants";
 import type {
   APIMobileProfileBlock,
   APIProfileBlock,
-  ProfileCountdownBlock,
-  ProfileGalleryBlock,
-  ProfileNowPlayingBlock,
-  ProfileEmbedBlock,
+  ProfileBlockSize,
   ProfileBlockType,
 } from "@mutualzz/types";
 import { Snowflake } from "@mutualzz/client";
+import { PROFILE_COUNTDOWN_DEFAULT_DAYS } from "@mutualzz/ui-core";
+import dayjs from "dayjs";
 import i18n from "../../../../i18n";
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown
@@ -19,17 +22,17 @@ type MobileBlockContent = DistributiveOmit<
   "id" | "size" | "order"
 >;
 
-export type MobileWidgetType = Exclude<
-  ProfileBlockType,
-  "countdown" | "gallery" | "nowPlaying" | "embed"
->;
+export type MobileWidgetType = ProfileBlockType;
 
 export function createDefaultMobileBlockContent(
   type: MobileWidgetType,
 ): MobileBlockContent {
   switch (type) {
     case "text":
-      return { type, content: i18n.t("profile.widgets.defaults.text", { ns: "settings" }) };
+      return {
+        type,
+        content: i18n.t("profile.widgets.defaults.text", { ns: "settings" }),
+      };
     case "image":
       return { type, src: "", objectFit: "cover" };
     case "header":
@@ -37,7 +40,9 @@ export function createDefaultMobileBlockContent(
     case "music":
       return {
         type,
-        title: i18n.t("profile.widgets.defaults.musicTitle", { ns: "settings" }),
+        title: i18n.t("profile.widgets.defaults.musicTitle", {
+          ns: "settings",
+        }),
         artists: null,
         image: null,
         previewUrl: null,
@@ -49,7 +54,9 @@ export function createDefaultMobileBlockContent(
         type,
         links: [
           {
-            label: i18n.t("profile.widgets.defaults.linkLabel", { ns: "settings" }),
+            label: i18n.t("profile.widgets.defaults.linkLabel", {
+              ns: "settings",
+            }),
             url: "https://example.com",
           },
         ],
@@ -67,7 +74,9 @@ export function createDefaultMobileBlockContent(
     case "quote":
       return {
         type,
-        content: i18n.t("profile.widgets.defaults.quoteContent", { ns: "settings" }),
+        content: i18n.t("profile.widgets.defaults.quoteContent", {
+          ns: "settings",
+        }),
         variant: "default",
         attribution: null,
       };
@@ -75,6 +84,21 @@ export function createDefaultMobileBlockContent(
       return { type, svgData: null, paths: null, backgroundColor: null };
     case "sticker":
       return { type, expressionId: "" };
+    case "nowPlaying":
+      return { type };
+    case "embed":
+      return { type, kind: "youtube", url: null };
+    case "gallery":
+      return { type, images: [], layout: "grid" };
+    case "countdown":
+      return {
+        type,
+        targetAt: dayjs()
+          .add(PROFILE_COUNTDOWN_DEFAULT_DAYS, "day")
+          .startOf("hour")
+          .toISOString(),
+        title: null,
+      };
   }
 }
 
@@ -87,7 +111,10 @@ export function addMobileWidget(
     ...content,
     id: Snowflake.generate(),
     size: "m",
-    order: blocks.length,
+    order: blocks.reduce(
+      (highest, current) => Math.max(highest, current.order + 1),
+      0,
+    ),
   } as APIMobileProfileBlock;
 
   return [...blocks, block];
@@ -135,16 +162,50 @@ export function updateMobileWidget(
   );
 }
 
+const normalizeEmbedUrl = (url: string | null | undefined) => {
+  const trimmed = url?.trim();
+  if (!trimmed) return null;
+  const withProtocol = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    return new URL(withProtocol).protocol === "https:" ? withProtocol : null;
+  } catch {
+    return null;
+  }
+};
+
 export function prepareMobileBlocksForSave(
   blocks: APIMobileProfileBlock[],
 ): APIMobileProfileBlock[] {
-  return blocks.filter((block) => {
-    if (block.type === "image") return block.src.trim() !== "";
-    if (block.type === "sticker") return block.expressionId.trim() !== "";
-    if (block.type === "links")
-      return (block.links ?? []).some((link) => link.url.trim() !== "");
-    return true;
-  });
+  return blocks
+    .filter((block) => {
+      if (block.type === "image") return block.src.trim() !== "";
+      if (block.type === "sticker") return block.expressionId.trim() !== "";
+      return true;
+    })
+    .map((block) => {
+      if (block.type === "links") {
+        return {
+          ...block,
+          links: (block.links ?? []).filter(
+            (link) => link.label.trim() !== "" && link.url.trim() !== "",
+          ),
+        };
+      }
+      if (block.type === "gallery") {
+        return {
+          ...block,
+          images: (block.images ?? []).filter(
+            (image) => image.src.trim() !== "",
+          ),
+        };
+      }
+      if (block.type === "embed") {
+        return { ...block, url: normalizeEmbedUrl(block.url) };
+      }
+      return block;
+    });
 }
 
 export function validateMobileBlocksForSave(
@@ -170,56 +231,77 @@ export function validateMobileBlocksForSave(
     });
   }
 
-  const emptyLinksCount = blocks.filter(
-    (block) =>
-      block.type === "links" &&
-      (block.links ?? []).every(
-        (link) => link.url.trim() === "" || link.label.trim() === "",
-      ),
-  ).length;
-  if (emptyLinksCount > 0) {
-    return i18n.t("profile.widgets.validation.emptyLinks", {
-      ns: "settings",
-      count: emptyLinksCount,
-    });
-  }
-
   return null;
 }
+
+const DESKTOP_SMALL_MAX_WIDTH = 34;
+const DESKTOP_LARGE_MIN_HEIGHT = 30;
+const DESKTOP_LARGE_MIN_AREA = 1500;
+const ROW_OVERLAP_RATIO = 0.5;
+
+const desktopReadingOrder = (blocks: APIProfileBlock[]) => {
+  const byTop = [...blocks].sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows: APIProfileBlock[][] = [];
+
+  for (const block of byTop) {
+    const row = rows[rows.length - 1];
+    const rowTop = row ? Math.min(...row.map((member) => member.y)) : 0;
+    const rowBottom = row
+      ? Math.max(...row.map((member) => member.y + member.height))
+      : 0;
+    const overlap = row
+      ? Math.min(rowBottom, block.y + block.height) - block.y
+      : 0;
+    const joinsRow =
+      !!row &&
+      block.y < rowBottom &&
+      overlap >= Math.min(block.height, rowBottom - rowTop) * ROW_OVERLAP_RATIO;
+
+    if (joinsRow) row.push(block);
+    else rows.push([block]);
+  }
+
+  return rows.flatMap((row) => [...row].sort((a, b) => a.x - b.x));
+};
+
+const desktopFootprintSize = (block: APIProfileBlock): ProfileBlockSize => {
+  if (block.width <= DESKTOP_SMALL_MAX_WIDTH) return "s";
+  if (
+    block.height >= DESKTOP_LARGE_MIN_HEIGHT ||
+    block.width * block.height >= DESKTOP_LARGE_MIN_AREA
+  )
+    return "l";
+  return "m";
+};
+
+const nearestSupportedSize = (
+  type: ProfileBlockType,
+  size: ProfileBlockSize,
+): ProfileBlockSize => {
+  const supported = getSupportedWidgetSizes(type);
+  if (supported.includes(size)) return size;
+  return size === "s" ? supported[0] : supported[supported.length - 1];
+};
 
 export function copyDesktopBlocksToMobile(
   blocks: APIProfileBlock[],
 ): APIMobileProfileBlock[] {
-  return blocks
-    .filter(
-      (
-        block,
-      ): block is Exclude<
-        APIProfileBlock,
-        | ProfileCountdownBlock
-        | ProfileGalleryBlock
-        | ProfileNowPlayingBlock
-        | ProfileEmbedBlock
-      > =>
-        block.type !== "countdown" &&
-        block.type !== "gallery" &&
-        block.type !== "nowPlaying" &&
-        block.type !== "embed",
-    )
-    .map((block, index) => {
+  return desktopReadingOrder(
+    blocks.filter((block) => isShownWidgetBlock(block)),
+  ).map((block, index) => {
     const {
       x: _x,
       y: _y,
-
-      height: _h,
+      width: _width,
+      height: _height,
       zIndex: _z,
       ...content
     } = block;
     return {
       ...content,
       id: Snowflake.generate(),
-      size: "m",
+      size: nearestSupportedSize(block.type, desktopFootprintSize(block)),
       order: index,
-    };
+    } as APIMobileProfileBlock;
   });
 }

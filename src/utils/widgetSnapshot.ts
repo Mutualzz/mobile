@@ -82,10 +82,7 @@ function channelTitle(app: AppStore, channelId: string): string {
 function deepLinkForChannel(app: AppStore, channelId: string): string {
   const channel = app.channels.get(channelId);
   if (!channel) return "com.mutualzz.app://";
-  if (
-    channel.type === ChannelType.DM ||
-    channel.type === ChannelType.GroupDM
-  ) {
+  if (channel.type === ChannelType.DM || channel.type === ChannelType.GroupDM) {
     return `com.mutualzz.app://@me/${channelId}`;
   }
   return `com.mutualzz.app://spaces/channel/${channelId}`;
@@ -120,8 +117,7 @@ export function buildWidgetSnapshot(app: AppStore): WidgetSnapshotPayload {
       id: channel.id,
       mentionCount: mentions,
       isDm:
-        channel.type === ChannelType.DM ||
-        channel.type === ChannelType.GroupDM,
+        channel.type === ChannelType.DM || channel.type === ChannelType.GroupDM,
       lastMessageId: channel.lastMessageId ?? channel.id,
     });
   }
@@ -199,19 +195,20 @@ export function buildWidgetSnapshot(app: AppStore): WidgetSnapshotPayload {
   });
 
   const voiceChannelId = app.voice.currentChannelId;
-  const voiceChannel = voiceChannelId
-    ? app.channels.get(voiceChannelId)
-    : null;
+  const voiceChannel = voiceChannelId ? app.channels.get(voiceChannelId) : null;
   const members = voiceChannelId
-    ? app.voiceStates.getAllByChannel(voiceChannelId).slice(0, 8).map((state) => {
-        const user = app.users.get(state.userId);
-        return {
-          id: state.userId,
-          displayName: user?.displayName ?? state.userId,
-          muted: state.selfMute || state.spaceMute,
-          deafened: state.selfDeaf || state.spaceDeaf,
-        };
-      })
+    ? app.voiceStates
+        .getAllByChannel(voiceChannelId)
+        .slice(0, 8)
+        .map((state) => {
+          const user = app.users.get(state.userId);
+          return {
+            id: state.userId,
+            displayName: user?.displayName ?? state.userId,
+            muted: state.selfMute || state.spaceMute,
+            deafened: state.selfDeaf || state.spaceDeaf,
+          };
+        })
     : [];
 
   return {
@@ -236,9 +233,11 @@ export function buildWidgetSnapshot(app: AppStore): WidgetSnapshotPayload {
       channelId: voiceChannelId ?? "",
       channelName: voiceChannel?.name?.trim() || "Voice",
       spaceName: voiceChannel?.space?.name?.trim() || "",
-      deepLink: voiceChannelId
-        ? `com.mutualzz.app://spaces/channel/${voiceChannelId}`
-        : "com.mutualzz.app://",
+      deepLink: !voiceChannelId
+        ? "com.mutualzz.app://"
+        : voiceChannel?.spaceId
+          ? `com.mutualzz.app://spaces/channel/${voiceChannelId}?voice=1`
+          : `com.mutualzz.app://@me/${voiceChannelId}`,
       members,
     },
     theme: getVoiceLiveActivityThemeColors(app),

@@ -1,25 +1,156 @@
-import { ProfileWidgetGrid } from "@components/Profile/widgets/ProfileWidgetGrid";
-import { ProfileWidgetsEmptyViewer } from "@components/Profile/widgets/ProfileWidgetsEmptyViewer";
-import { ProfileNotFoundState } from "@components/Profile/ProfileNotFoundState";
-import { Screen, ScreenHeader } from "@components/Screen/Screen";
+import { Button } from "@components/Button";
 import { IconButton } from "@components/IconButton";
+import {
+  ProfileMusicHeaderButton,
+  ProfileMusicHeaderPanel,
+} from "@components/Profile/ProfileMusicHeaderButton";
+import { ProfileNotFoundState } from "@components/Profile/ProfileNotFoundState";
+import { UserProfileBody } from "@components/Profile/UserProfileBody";
+import { useUserProfileView } from "@components/Profile/useUserProfileView";
+import { Screen, ScreenHeader } from "@components/Screen/Screen";
 import { ProfilePageSkeleton } from "@components/Skeletons";
 import { useAppStore } from "@hooks/useStores";
-import { Box, Typography } from "@mutualzz/ui-native";
+import { Typography } from "@mutualzz/ui-native";
+import type { User } from "@stores/objects/User";
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { useEffect } from "react";
-import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native";
 import { ArrowLeftIcon } from "phosphor-react-native";
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+
+const screenStyle = {
+  flexDirection: "column",
+  borderBottomWidth: 0,
+  borderLeftWidth: 0,
+  borderRightWidth: 0,
+  borderTopWidth: 0,
+} as const;
+
+const headerStyle = {
+  borderTopWidth: 0,
+  borderLeftWidth: 0,
+  borderRightWidth: 0,
+} as const;
+
+const ProfileHeader = ({
+  title,
+  onBack,
+  actions,
+}: {
+  title: string;
+  onBack: () => void;
+  actions?: ReactNode;
+}) => (
+  <ScreenHeader style={headerStyle}>
+    <IconButton padding={8} onPress={onBack}>
+      <ArrowLeftIcon size={20} />
+    </IconButton>
+    <Typography
+      level="body-md"
+      weight="bold"
+      numberOfLines={1}
+      style={{ flex: 1 }}
+    >
+      {title}
+    </Typography>
+    {actions}
+  </ScreenHeader>
+);
+
+const ProfilePageContent = observer(
+  ({ user, spaceId }: { user: User; spaceId: string | null }) => {
+    const { t } = useTranslation("settings");
+    const { t: tChat } = useTranslation("chat");
+    const router = useRouter();
+    const [musicOpen, setMusicOpen] = useState(false);
+    const view = useUserProfileView(user, spaceId);
+    const { isSelf, profileFetchDone, displayProfile, mainProfile } = view;
+    const member = spaceId ? view.spaceView.member : undefined;
+    const profileMusic = displayProfile?.profileMusic ?? null;
+
+    const title = isSelf
+      ? t("profile.viewer.yourProfile")
+      : t("profile.viewer.userProfile", { name: user.displayName });
+
+    const header = (
+      <ProfileHeader
+        title={title}
+        onBack={() => router.back()}
+        actions={
+          <>
+            {profileMusic ? (
+              <ProfileMusicHeaderButton
+                open={musicOpen}
+                onToggle={() => setMusicOpen((current) => !current)}
+              />
+            ) : null}
+            {isSelf ? (
+              <Button
+                color="primary"
+                size="sm"
+                onPress={() => router.push("/settings/profile-editor")}
+              >
+                {t("profile.customizeProfile")}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+    );
+
+    if (!profileFetchDone && !displayProfile) {
+      return (
+        <Screen style={screenStyle}>
+          {header}
+          <ProfilePageSkeleton label={tChat("loading")} />
+        </Screen>
+      );
+    }
+
+    if (!mainProfile && !isSelf) {
+      return (
+        <Screen style={screenStyle}>
+          <ProfileHeader
+            title={t("profile.viewer.title")}
+            onBack={() => router.back()}
+          />
+          <ProfileNotFoundState onBack={() => router.back()} />
+        </Screen>
+      );
+    }
+
+    return (
+      <Screen style={screenStyle}>
+        {header}
+        {profileMusic && displayProfile ? (
+          <ProfileMusicHeaderPanel
+            open={musicOpen}
+            music={profileMusic}
+            profile={displayProfile}
+            autoPlay
+          />
+        ) : null}
+        <UserProfileBody
+          user={user}
+          member={member}
+          view={view}
+          onCustomizeWidgets={() => router.push("/settings/profile-editor")}
+        />
+      </Screen>
+    );
+  },
+);
 
 const PublicProfileScreen = () => {
   const { t } = useTranslation("settings");
   const { t: tChat } = useTranslation("chat");
   const app = useAppStore();
   const router = useRouter();
-  const { username } = useLocalSearchParams<{ username: string }>();
+  const { username, spaceId } = useLocalSearchParams<{
+    username: string;
+    spaceId?: string;
+  }>();
 
   const {
     data: user,
@@ -32,111 +163,30 @@ const PublicProfileScreen = () => {
     retry: false,
   });
 
-  const isSelf =
-    !!user &&
-    app.account?.id != null &&
-    String(app.account.id) === String(user.id);
-
-  const { data: profile, isFetched: profileFetched } = useQuery({
-    queryKey: ["public-profile-data", user?.id, app.account?.id],
-    enabled: !!user?.id && (!isSelf || !!app.account),
-    queryFn: () => app.profiles.resolve(user!.id, true),
-    retry: false,
-  });
-
-  useEffect(() => {
-    if (!user?.id) return;
-    app.gateway.subscribeUser(user.id);
-    return () => app.gateway.unsubscribeUser(user.id);
-  }, [app.gateway, user?.id]);
-
   if (!username) return <Redirect href="/" />;
 
   if (isLoading) {
     return (
-      <Screen>
+      <Screen style={screenStyle}>
         <ProfilePageSkeleton label={tChat("loading")} />
       </Screen>
     );
   }
 
-  if (!user && isFetched) {
+  if (!user) {
+    if (!isFetched) return null;
     return (
-      <Screen
-        style={{
-          flexDirection: "column",
-          borderBottomWidth: 0,
-          borderLeftWidth: 0,
-          borderRightWidth: 0,
-          borderTopWidth: 0,
-        }}
-      >
-        <ScreenHeader
-          style={{
-            borderTopWidth: 0,
-            borderLeftWidth: 0,
-            borderRightWidth: 0,
-          }}
-        >
-          <IconButton padding={8} onPress={() => router.back()}>
-            <ArrowLeftIcon size={20} />
-          </IconButton>
-          <Typography level="body-md" weight="bold" style={{ flex: 1 }}>
-            {t("profile.viewer.title")}
-          </Typography>
-        </ScreenHeader>
+      <Screen style={screenStyle}>
+        <ProfileHeader
+          title={t("profile.viewer.title")}
+          onBack={() => router.back()}
+        />
         <ProfileNotFoundState onBack={() => router.back()} />
       </Screen>
     );
   }
 
-  if (!user) return null;
-
-  const resolvedProfile = profile ?? app.profiles.get(user.id);
-
-  return (
-    <Screen
-      style={{
-        flexDirection: "column",
-        borderBottomWidth: 0,
-        borderLeftWidth: 0,
-        borderRightWidth: 0,
-        borderTopWidth: 0,
-      }}
-    >
-      <ScreenHeader
-        style={{
-          borderTopWidth: 0,
-          borderLeftWidth: 0,
-          borderRightWidth: 0,
-        }}
-      >
-        <IconButton padding={8} onPress={() => router.back()}>
-          <ArrowLeftIcon size={20} />
-        </IconButton>
-        <Typography level="body-md" weight="bold" style={{ flex: 1 }}>
-          {isSelf ? t("profile.viewer.yourProfile") : t("profile.viewer.title")}
-        </Typography>
-      </ScreenHeader>
-      {!profileFetched ? (
-        <ProfilePageSkeleton label={tChat("loading")} />
-      ) : !resolvedProfile && !isSelf ? (
-        <ProfileNotFoundState onBack={() => router.back()} />
-      ) : (
-        <ScrollView
-          contentContainerStyle={{ padding: 16, alignItems: "center" }}
-        >
-          <Box style={{ width: "100%" }}>
-            {resolvedProfile && resolvedProfile.mobileBlocks.length > 0 ? (
-              <ProfileWidgetGrid profile={resolvedProfile} user={user} />
-            ) : (
-              <ProfileWidgetsEmptyViewer />
-            )}
-          </Box>
-        </ScrollView>
-      )}
-    </Screen>
-  );
+  return <ProfilePageContent user={user} spaceId={spaceId ?? null} />;
 };
 
 export default observer(PublicProfileScreen);

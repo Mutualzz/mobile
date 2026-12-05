@@ -1,3 +1,4 @@
+import { resolveWidgetPadding } from "@components/Profile/widgets/widgetAppearance";
 import {
   findMemberForUser,
   getMemberRoles,
@@ -57,7 +58,7 @@ export const ProfileRolesWidgetView = observer(
         style={{
           width: "100%",
           height: "100%",
-          padding: isCompact ? 10 : 12,
+          padding: resolveWidgetPadding(block, isCompact ? 10 : 12),
           gap: isCompact ? 6 : 8,
         }}
       >

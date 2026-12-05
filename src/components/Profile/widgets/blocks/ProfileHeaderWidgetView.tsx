@@ -2,6 +2,8 @@ import { ProfileBlockImage } from "@components/Profile/shared/ProfileBlockImage"
 import { ProfileMarkdownContent } from "@components/Profile/shared/ProfileMarkdownContent";
 import { ProfileScrim } from "@components/Profile/shared/ProfileScrim";
 import { UserAvatar } from "@components/User/UserAvatar";
+import { usePrefersReducedMotion } from "@hooks/usePrefersReducedMotion";
+import { UserBadges } from "@components/User/UserBadges";
 import type { AccountStore } from "@stores/Account.store";
 import type { User } from "@stores/objects/User";
 import type { UserProfile } from "@stores/objects/UserProfile";
@@ -12,6 +14,8 @@ import type {
 import { Stack, Typography } from "@mutualzz/ui-native";
 import { useScaledProfileHeaderWidgetMetrics } from "@utils/accessibilityLayout";
 import { View } from "react-native";
+import { UserDisplayName } from "@components/User/UserDisplayName";
+import { useProfileViewMember } from "@components/Profile/shared/useSpaceProfileView";
 
 interface Props {
   block: MobileProfileHeaderBlock;
@@ -22,16 +26,20 @@ interface Props {
 
 export function ProfileHeaderWidgetView({ block, size, user, profile }: Props) {
   const metrics = useScaledProfileHeaderWidgetMetrics();
-  const bannerUrl = profile.constructBannerUrl();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const viewMember = useProfileViewMember();
+  const bannerUrl = profile.constructBannerUrl(
+    undefined,
+    undefined,
+    !prefersReducedMotion && !!profile.banner?.startsWith("a_"),
+  );
   const focusY = block.bannerFocusY ?? 50;
   const isLarge = size === "l";
   const avatarSize = isLarge ? metrics.avatarSizeL : metrics.avatarSizeM;
   const avatarOverlap = isLarge
     ? metrics.avatarOverlapL
     : metrics.avatarOverlapM;
-  const bannerHeight = isLarge
-    ? metrics.bannerHeightL
-    : metrics.bannerHeightM;
+  const bannerHeight = isLarge ? metrics.bannerHeightL : metrics.bannerHeightM;
 
   return (
     <View style={{ width: "100%", height: "100%" }}>
@@ -75,7 +83,7 @@ export function ProfileHeaderWidgetView({ block, size, user, profile }: Props) {
           style={{ gap: metrics.gap }}
         >
           <View style={{ flexShrink: 0 }}>
-            <UserAvatar user={user} size={avatarSize} />
+            <UserAvatar user={user} member={viewMember} size={avatarSize} />
           </View>
 
           <Stack
@@ -94,14 +102,16 @@ export function ProfileHeaderWidgetView({ block, size, user, profile }: Props) {
                 minWidth={0}
                 style={{ gap: 6, flexWrap: "wrap" }}
               >
-                <Typography
+                <UserDisplayName
+                  userId={user.id}
+                  nameStyle={profile.displayNameStyle}
                   level={isLarge ? "title-sm" : "body-md"}
                   weight="bold"
                   truncate="single"
                   style={{ flexShrink: 1 }}
                 >
-                  {user.displayName}
-                </Typography>
+                  {viewMember?.displayName ?? user.displayName}
+                </UserDisplayName>
                 {(user.pronouns ?? profile.pronouns) ? (
                   <>
                     <Typography level="body-sm" textColor="muted">
@@ -118,6 +128,12 @@ export function ProfileHeaderWidgetView({ block, size, user, profile }: Props) {
                   </>
                 ) : null}
               </Stack>
+              {isLarge ? (
+                <UserBadges
+                  flags={user.flags}
+                  settings={profile.badgeSettings ?? null}
+                />
+              ) : null}
               {isLarge && profile.bio ? (
                 <View style={{ marginTop: 6, flex: 1, minHeight: 0 }}>
                   <ProfileMarkdownContent value={profile.bio} lineClamp={3} />

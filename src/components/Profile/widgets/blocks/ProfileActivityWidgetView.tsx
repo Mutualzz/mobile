@@ -1,3 +1,4 @@
+import { resolveWidgetPadding } from "@components/Profile/widgets/widgetAppearance";
 import { CustomStatusDisplay } from "@components/CustomStatus/CustomStatusDisplay";
 import { PresenceActivitiesList } from "@components/Presence/PresenceActivitiesList";
 import { RecentActivitiesSection } from "@components/Profile/shared/RecentActivitiesSection";
@@ -46,7 +47,7 @@ export const ProfileActivityWidgetView = observer(
         style={{
           width: "100%",
           height: "100%",
-          padding: isCompact ? 10 : 12,
+          padding: resolveWidgetPadding(block, isCompact ? 10 : 12),
           gap: isCompact ? 4 : 6,
         }}
       >

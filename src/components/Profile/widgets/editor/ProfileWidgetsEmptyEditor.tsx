@@ -6,9 +6,13 @@ import { View } from "react-native";
 
 interface Props {
   onCopyFromDesktop?: () => void;
+  onCopyFromMain?: () => void;
 }
 
-export function ProfileWidgetsEmptyEditor({ onCopyFromDesktop }: Props) {
+export function ProfileWidgetsEmptyEditor({
+  onCopyFromDesktop,
+  onCopyFromMain,
+}: Props) {
   const { t } = useTranslation("settings");
   const { theme } = useTheme();
 
@@ -30,10 +34,19 @@ export function ProfileWidgetsEmptyEditor({ onCopyFromDesktop }: Props) {
       >
         {t("profile.widgets.emptyEditor")}
       </Typography>
+      {onCopyFromMain && (
+        <View style={{ alignItems: "center" }}>
+          <Button variant="soft" color="neutral" onPress={onCopyFromMain}>
+            {t("profile.widgets.copyFromMain")}
+          </Button>
+        </View>
+      )}
       {onCopyFromDesktop && (
-        <Button variant="soft" color="neutral" onPress={onCopyFromDesktop}>
-          {t("profile.widgets.copyFromDesktop")}
-        </Button>
+        <View style={{ alignItems: "center" }}>
+          <Button variant="soft" color="neutral" onPress={onCopyFromDesktop}>
+            {t("profile.widgets.copyFromDesktop")}
+          </Button>
+        </View>
       )}
     </View>
   );

@@ -1,6 +1,12 @@
+import { mergeSpaceProfile } from "@mutualzz/client";
 import type {
   APIProfileMusicSearchTrack,
+  APISpaceMember,
+  APISpaceMemberProfile,
+  APISpaceMemberProfileSaveResult,
+  APISpaceMemberProfileVersion,
   APIUserProfile,
+  APIUserProfileVersion,
   Snowflake,
 } from "@mutualzz/types";
 import { HttpStatusCode } from "@mutualzz/types";
@@ -11,23 +17,157 @@ import {
   type ObservableSet,
 } from "mobx";
 import type { AppStore } from "./App.store";
+import { SpaceMemberProfile } from "./objects/SpaceMemberProfile";
 import { UserProfile } from "./objects/UserProfile";
+
+export type SpaceProfileSavePayload = Partial<
+  Omit<APISpaceMemberProfile, "spaceId" | "userId" | "updatedAt">
+> &
+  Partial<
+    Pick<APISpaceMember, "nickname" | "avatar" | "banner" | "bio" | "pronouns">
+  > & {
+    profileMusicUrl?: string | null;
+    profileMusicTrackId?: string | null;
+    profileMusicTrackSource?: "itunes" | null;
+    profileMusicTitle?: string | null;
+    profileMusicAuthorName?: string | null;
+  };
+
+const spaceProfileKey = (spaceId: Snowflake, userId: Snowflake) =>
+  `${spaceId}:${userId}`;
 
 export class ProfileStore {
   readonly profiles: ObservableMap<string, UserProfile>;
+  readonly spaceProfiles: ObservableMap<string, SpaceMemberProfile>;
   private readonly restrictedUserIds: ObservableSet<string> = observable.set();
   private readonly pending = new Map<
     string,
     Promise<UserProfile | undefined>
   >();
+  private readonly pendingSpaceProfiles = new Map<
+    string,
+    Promise<SpaceMemberProfile | undefined>
+  >();
 
   constructor(private readonly app: AppStore) {
     this.profiles = observable.map();
+    this.spaceProfiles = observable.map();
     makeAutoObservable(this, {}, { autoBind: true });
   }
 
   get(userId: Snowflake) {
     return this.profiles.get(userId);
+  }
+
+  getSpaceProfile(spaceId: Snowflake, userId: Snowflake) {
+    return this.spaceProfiles.get(spaceProfileKey(spaceId, userId));
+  }
+
+  addSpaceProfile(profile: APISpaceMemberProfile) {
+    const key = spaceProfileKey(profile.spaceId, profile.userId);
+    const existing = this.spaceProfiles.get(key);
+    if (existing) return existing.update(profile);
+
+    const created = new SpaceMemberProfile(profile);
+    this.spaceProfiles.set(key, created);
+    return created;
+  }
+
+  forgetSpaceProfile(spaceId: Snowflake, userId: Snowflake) {
+    const key = spaceProfileKey(spaceId, userId);
+    this.spaceProfiles.delete(key);
+    this.pendingSpaceProfiles.delete(key);
+  }
+
+  async resolveSpaceProfile(
+    spaceId: Snowflake,
+    userId: Snowflake,
+    force = false,
+  ) {
+    const key = spaceProfileKey(spaceId, userId);
+    if (this.spaceProfiles.has(key) && !force) {
+      return this.spaceProfiles.get(key);
+    }
+
+    const inflight = this.pendingSpaceProfiles.get(key);
+    if (inflight && !force) return inflight;
+
+    const request = this.app.rest
+      .get<APISpaceMemberProfile>(
+        `/spaces/${spaceId}/members/${userId}/profile`,
+      )
+      .then((profile) => (profile ? this.addSpaceProfile(profile) : undefined))
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingSpaceProfiles.delete(key);
+      });
+
+    this.pendingSpaceProfiles.set(key, request);
+    return request;
+  }
+
+  async fetchOwnSpaceProfile(spaceId: Snowflake) {
+    const profile = await this.app.rest.get<APISpaceMemberProfile>(
+      `/@me/profile/spaces/${spaceId}`,
+    );
+    return profile ? this.addSpaceProfile(profile) : undefined;
+  }
+
+  getMergedSpaceProfile(spaceId: Snowflake, userId: Snowflake) {
+    const mainProfile = this.profiles.get(userId);
+    if (!mainProfile) return null;
+
+    const member = this.app.spaces.get(spaceId)?.members.get(userId);
+    return mergeSpaceProfile(
+      mainProfile,
+      this.getSpaceProfile(spaceId, userId),
+      member
+        ? { banner: member.banner, bio: member.bio, pronouns: member.pronouns }
+        : null,
+    );
+  }
+
+  async onSpaceProfileChanged(spaceId: Snowflake, userId: Snowflake) {
+    if (!this.spaceProfiles.has(spaceProfileKey(spaceId, userId))) return;
+    await this.resolveSpaceProfile(spaceId, userId, true);
+  }
+
+  async saveSpaceProfile(spaceId: Snowflake, payload: SpaceProfileSavePayload) {
+    const result = await this.app.rest.put<APISpaceMemberProfileSaveResult>(
+      `/@me/profile/spaces/${spaceId}`,
+      payload,
+    );
+    if (!result) return undefined;
+
+    if (result.member) {
+      this.app.spaces.get(spaceId)?.members.update(result.member);
+    }
+
+    return this.addSpaceProfile(result.profile);
+  }
+
+  async getSpaceVersions(spaceId: Snowflake) {
+    const versions = await this.app.rest.get<APISpaceMemberProfileVersion[]>(
+      `/@me/profile/spaces/${spaceId}/versions`,
+    );
+    return versions ?? [];
+  }
+
+  async deleteSpaceVersion(spaceId: Snowflake, versionId: string) {
+    await this.app.rest.delete(
+      `/@me/profile/spaces/${spaceId}/versions/${versionId}`,
+    );
+  }
+
+  async getVersions() {
+    const versions = await this.app.rest.get<APIUserProfileVersion[]>(
+      "/@me/profile/versions",
+    );
+    return versions ?? [];
+  }
+
+  async deleteVersion(versionId: string) {
+    await this.app.rest.delete(`/@me/profile/versions/${versionId}`);
   }
 
   isProfileRestricted(userId: Snowflake) {
@@ -99,6 +239,8 @@ export class ProfileStore {
       profileMusicUrl?: string | null;
       profileMusicTrackId?: string | null;
       profileMusicTrackSource?: "itunes" | null;
+      profileMusicTitle?: string | null;
+      profileMusicAuthorName?: string | null;
     },
   ) {
     const result = await this.app.rest.put<APIUserProfile>(
@@ -137,5 +279,7 @@ export class ProfileStore {
     this.profiles.clear();
     this.pending.clear();
     this.restrictedUserIds.clear();
+    this.spaceProfiles.clear();
+    this.pendingSpaceProfiles.clear();
   }
 }

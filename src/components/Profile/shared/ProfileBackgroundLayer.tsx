@@ -1,4 +1,6 @@
 import { ProfileBlockImage } from "@components/Profile/shared/ProfileBlockImage";
+import { usePrefersReducedMotion } from "@hooks/usePrefersReducedMotion";
+import type { ProfileBackgroundImageFit } from "@mutualzz/types";
 import type { UserProfile } from "@stores/objects/UserProfile";
 import {
   extractGradientInfo,
@@ -9,8 +11,13 @@ import {
 import { angleToSkia, useTheme } from "@mutualzz/ui-native";
 import {
   Canvas,
+  ImageShader,
+  Mask,
   Rect,
+  Image as SkiaImage,
   LinearGradient as SkiaLinearGradient,
+  rect,
+  useImage,
   vec,
 } from "@shopify/react-native-skia";
 import { useMemo, useState } from "react";
@@ -26,27 +33,96 @@ interface Props {
   profile: UserProfile;
   backgroundColor?: string | null;
   backgroundImage?: string | null;
+  backgroundImageFit?: ProfileBackgroundImageFit | null;
   style?: StyleProp<ViewStyle>;
+}
+
+const FIT_WIDTH_FADE_START = 0.8;
+
+interface FittedImageProps {
+  uri: string;
+  fit: Exclude<ProfileBackgroundImageFit, "fill">;
+  width: number;
+  height: number;
+}
+
+function FittedBackgroundImage({ uri, fit, width, height }: FittedImageProps) {
+  const image = useImage(uri);
+  if (!image || width <= 0 || height <= 0) return null;
+
+  const imageWidth = image.width();
+  const imageHeight = image.height();
+  const scaledHeight = (width * imageHeight) / imageWidth;
+
+  return (
+    <Canvas style={StyleSheet.absoluteFill}>
+      {fit === "fitWidth" ? (
+        <Mask
+          mode="alpha"
+          mask={
+            <Rect x={0} y={0} width={width} height={scaledHeight}>
+              <SkiaLinearGradient
+                start={vec(0, 0)}
+                end={vec(0, scaledHeight)}
+                colors={["black", "black", "transparent"]}
+                positions={[0, FIT_WIDTH_FADE_START, 1]}
+              />
+            </Rect>
+          }
+        >
+          <SkiaImage
+            image={image}
+            x={0}
+            y={0}
+            width={width}
+            height={scaledHeight}
+            fit="fill"
+          />
+        </Mask>
+      ) : (
+        <Rect x={0} y={0} width={width} height={height}>
+          <ImageShader
+            image={image}
+            tx={fit === "tile" ? "repeat" : "clamp"}
+            ty="repeat"
+            fit="fill"
+            rect={
+              fit === "tile"
+                ? rect(0, 0, imageWidth, imageHeight)
+                : rect(0, 0, width, scaledHeight)
+            }
+          />
+        </Rect>
+      )}
+    </Canvas>
+  );
 }
 
 export function ProfileBackgroundLayer({
   profile,
   backgroundColor,
   backgroundImage,
+  backgroundImageFit,
   style,
 }: Props) {
   const { theme } = useTheme();
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   const resolvedBackgroundColor =
-    backgroundColor !== undefined
-      ? backgroundColor
-      : profile.backgroundColor;
+    backgroundColor !== undefined ? backgroundColor : profile.backgroundColor;
   const backgroundImageSource =
     backgroundImage !== undefined ? backgroundImage : profile.backgroundImage;
   const backgroundImageUrl = profile.constructBackgroundUrlFrom(
     backgroundImageSource,
+    undefined,
+    undefined,
+    !prefersReducedMotion && !!backgroundImageSource?.startsWith("a_"),
   );
+  const fit =
+    backgroundImageFit !== undefined
+      ? backgroundImageFit
+      : profile.backgroundImageFit;
 
   const fill = useMemo(
     () =>
@@ -113,7 +189,14 @@ export function ProfileBackgroundLayer({
         <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} />
       )}
 
-      {backgroundImageUrl ? (
+      {backgroundImageUrl && fit && fit !== "fill" ? (
+        <FittedBackgroundImage
+          uri={backgroundImageUrl}
+          fit={fit}
+          width={size.width}
+          height={size.height}
+        />
+      ) : backgroundImageUrl ? (
         <ProfileBlockImage
           uri={backgroundImageUrl}
           assetHash={backgroundImageSource}

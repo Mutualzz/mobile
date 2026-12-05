@@ -1,3 +1,4 @@
+import { resolveWidgetPadding } from "@components/Profile/widgets/widgetAppearance";
 import {
   getMutualSpaces,
   isProfileFriend,
@@ -35,7 +36,14 @@ export const ProfileMutualWidgetView = observer(
     const visible = mutualSpaces.slice(0, VISIBLE_COUNT[size]);
 
     return (
-      <View style={{ width: "100%", height: "100%", padding: 12, gap: 8 }}>
+      <View
+        style={{
+          width: "100%",
+          height: "100%",
+          padding: resolveWidgetPadding(block, 12),
+          gap: 8,
+        }}
+      >
         <Stack direction="row" alignItems="center" style={{ gap: 6 }}>
           <UsersThreeIcon size={16} weight="fill" />
           <Typography level="body-sm" weight="bold">

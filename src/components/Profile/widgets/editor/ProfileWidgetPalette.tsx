@@ -2,7 +2,10 @@ import { Typography, useTheme } from "@mutualzz/ui-native";
 import { useScaledWidgetPaletteItemWidth } from "@utils/accessibilityLayout";
 import type { MobileWidgetType } from "./profileWidgetEditor.utils";
 import {
+  HeadphonesIcon,
   ImageIcon,
+  ImagesIcon,
+  PlayCircleIcon,
   LinkIcon,
   LinkSimpleIcon,
   MinusIcon,
@@ -13,7 +16,7 @@ import {
   ShieldCheckIcon,
   StickerIcon,
   TextAaIcon,
-  UserCircleIcon,
+  TimerIcon,
   UsersThreeIcon,
 } from "phosphor-react-native";
 import { Pressable, ScrollView } from "react-native";
@@ -23,17 +26,20 @@ const ITEMS: {
   type: MobileWidgetType;
   Icon: typeof TextAaIcon;
 }[] = [
-  { type: "header", Icon: UserCircleIcon },
   { type: "text", Icon: TextAaIcon },
   { type: "quote", Icon: QuotesIcon },
   { type: "image", Icon: ImageIcon },
+  { type: "gallery", Icon: ImagesIcon },
   { type: "sticker", Icon: StickerIcon },
   { type: "music", Icon: MusicNotesIcon },
+  { type: "nowPlaying", Icon: HeadphonesIcon },
+  { type: "embed", Icon: PlayCircleIcon },
   { type: "links", Icon: LinkIcon },
   { type: "connections", Icon: LinkSimpleIcon },
   { type: "activity", Icon: PulseIcon },
   { type: "roles", Icon: ShieldCheckIcon },
   { type: "mutual", Icon: UsersThreeIcon },
+  { type: "countdown", Icon: TimerIcon },
   { type: "divider", Icon: MinusIcon },
   { type: "draw", Icon: PencilSimpleIcon },
 ];

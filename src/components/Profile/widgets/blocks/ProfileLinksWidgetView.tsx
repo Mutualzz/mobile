@@ -1,3 +1,4 @@
+import { resolveWidgetPadding } from "@components/Profile/widgets/widgetAppearance";
 import { ProfileLinkKindIcon } from "@components/Profile/widgets/blocks/ProfileLinkKindIcon";
 import {
   formatProfileUrlLabel,
@@ -43,7 +44,9 @@ const LinkRow = observer(
           flexDirection: "row",
           alignItems: "center",
           gap: compact ? 8 : 10,
-          paddingVertical: compact ? metrics.rowPaddingV - 1 : metrics.rowPaddingV,
+          paddingVertical: compact
+            ? metrics.rowPaddingV - 1
+            : metrics.rowPaddingV,
           paddingHorizontal: metrics.rowPaddingH,
           borderRadius: compact ? 8 : 10,
           backgroundColor: `${accent}18`,
@@ -114,7 +117,7 @@ export function ProfileLinksWidgetView({ block, size }: Props) {
       style={{
         width: "100%",
         height: "100%",
-        padding: isCompact ? 8 : 10,
+        padding: resolveWidgetPadding(block, isCompact ? 8 : 10),
         gap: metrics.rowGap,
         justifyContent: "center",
       }}

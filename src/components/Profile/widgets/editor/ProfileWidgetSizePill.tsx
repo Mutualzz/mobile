@@ -1,7 +1,8 @@
 import type { ProfileBlockSize, ProfileBlockType } from "@mutualzz/types";
 import { Typography, useTheme } from "@mutualzz/ui-native";
 import { useScaledSquareSize } from "@utils/accessibilityLayout";
-import { Pressable } from "react-native";
+import { useTranslation } from "react-i18next";
+import Sortable from "react-native-sortables";
 import { getSupportedWidgetSizes } from "@components/Profile/widgets/profileWidget.constants";
 
 const LABEL: Record<ProfileBlockSize, string> = { s: "S", m: "M", l: "L" };
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function ProfileWidgetSizePill({ type, size, onChange }: Props) {
+  const { t } = useTranslation("settings");
   const { theme } = useTheme();
   const pillSize = useScaledSquareSize(28);
   const supported = getSupportedWidgetSizes(type);
@@ -26,8 +28,14 @@ export function ProfileWidgetSizePill({ type, size, onChange }: Props) {
   if (supported.length <= 1) return null;
 
   return (
-    <Pressable
-      onPress={cycle}
+    <Sortable.Touchable
+      onTap={cycle}
+      accessible
+      accessibilityActions={[{ name: "activate" }]}
+      onAccessibilityAction={cycle}
+      accessibilityRole="button"
+      accessibilityLabel={t("profile.editor.widgetSize", { size: LABEL[size] })}
+      accessibilityHint={t("profile.editor.widgetSizeHint")}
       style={{
         minWidth: pillSize,
         height: pillSize,
@@ -41,6 +49,6 @@ export function ProfileWidgetSizePill({ type, size, onChange }: Props) {
       <Typography level="body-xs" weight="bold" style={{ color: "#fff" }}>
         {LABEL[size]}
       </Typography>
-    </Pressable>
+    </Sortable.Touchable>
   );
 }

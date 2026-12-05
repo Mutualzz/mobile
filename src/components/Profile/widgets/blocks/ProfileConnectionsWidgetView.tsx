@@ -1,3 +1,4 @@
+import { resolveWidgetPadding } from "@components/Profile/widgets/widgetAppearance";
 import { ProfileConnectionsRow } from "@components/Profile/shared/ProfileConnectionsRow";
 import type {
   MobileProfileConnectionsBlock,
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export const ProfileConnectionsWidgetView = ({
+  block,
   size,
   userId,
 }: Props) => {
@@ -27,7 +29,7 @@ export const ProfileConnectionsWidgetView = ({
       style={{
         width: "100%",
         height: "100%",
-        padding: isCompact ? 10 : 12,
+        padding: resolveWidgetPadding(block, isCompact ? 10 : 12),
         gap: isCompact ? 6 : 8,
       }}
     >

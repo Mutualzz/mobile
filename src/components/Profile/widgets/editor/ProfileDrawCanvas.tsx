@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import {
   PanResponder,
   Pressable,
+  ScrollView,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -167,6 +168,7 @@ export function ProfileDrawCanvas({
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (event) => {
           const { locationX, locationY } = event.nativeEvent;
           appendPoint(locationX, locationY, true);
@@ -216,7 +218,7 @@ export function ProfileDrawCanvas({
   );
 
   return (
-    <Box style={{ gap: 12, flex: 1 }}>
+    <View style={{ flex: 1, gap: 12 }}>
       <View
         accessible
         accessibilityRole="none"
@@ -263,123 +265,129 @@ export function ProfileDrawCanvas({
         </Svg>
       </View>
 
-      <Box
-        style={{
-          flexDirection: "row",
-          gap: 6,
-          flexWrap: "wrap",
-          justifyContent: "center",
-        }}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ gap: 12 }}
+        keyboardShouldPersistTaps="handled"
       >
-        {brushPalette.map((swatchColor) => {
-          const selected = !erasing && brushColor === swatchColor;
-
-          return (
-            <Pressable
-              key={swatchColor}
-              accessibilityRole="button"
-              accessibilityLabel={t("profile.draw.brushColorA11y", {
-                color: swatchColor,
-              })}
-              accessibilityState={{ selected }}
-              onPress={() => {
-                setErasing(false);
-                setBrushColor(swatchColor);
-              }}
-              style={{
-                backgroundColor: swatchColor,
-                borderRadius: 999,
-                width: brushButtonSize,
-                height: brushButtonSize,
-                borderWidth: selected ? 2 : 1,
-                borderColor: selected ? "#ffffff" : "rgba(255,255,255,0.25)",
-              }}
-            />
-          );
-        })}
-        <IconButton
-          variant={erasing ? "solid" : "plain"}
-          color={erasing ? "neutral" : undefined}
-          padding={6}
-          accessibilityLabel={t("profile.draw.eraser")}
-          onPress={() => setErasing(true)}
-        >
-          <EraserIcon size={16} />
-        </IconButton>
-        <IconButton
-          variant="plain"
-          padding={6}
-          accessibilityLabel={t("profile.draw.brush")}
-          onPress={() => setErasing(false)}
-        >
-          <PencilSimpleIcon size={16} />
-        </IconButton>
-      </Box>
-
-      <Box style={{ gap: 4 }}>
-        <Typography level="body-xs">
-          {t("profile.draw.strokeWidth", { value: strokeWidth })}
-        </Typography>
-        <Slider
-          size={18}
-          min={1}
-          max={24}
-          step={1}
-          value={strokeWidth}
-          onChange={(value) =>
-            setStrokeWidth(Array.isArray(value) ? value[0] : value)
-          }
-        />
-      </Box>
-
-      <Box style={{ gap: 4 }}>
-        <Typography level="body-xs" weight={700}>
-          {t("profile.draw.background")}
-        </Typography>
-        <InputColor
-          value={backgroundColor as ColorLike}
-          onChange={(next) => {
-            const nextBackground = normalizeHexColor(String(next));
-            setBackgroundColor(nextBackground);
-            setBrushColor((current) =>
-              brushContrastsWithBackground(current, nextBackground)
-                ? current
-                : getDefaultBrushColor(nextBackground),
-            );
+        <Box
+          style={{
+            flexDirection: "row",
+            gap: 6,
+            flexWrap: "wrap",
+            justifyContent: "center",
           }}
-          fullWidth
-        />
-      </Box>
+        >
+          {brushPalette.map((swatchColor) => {
+            const selected = !erasing && brushColor === swatchColor;
+
+            return (
+              <Pressable
+                key={swatchColor}
+                accessibilityRole="button"
+                accessibilityLabel={t("profile.draw.brushColorA11y", {
+                  color: swatchColor,
+                })}
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  setErasing(false);
+                  setBrushColor(swatchColor);
+                }}
+                style={{
+                  backgroundColor: swatchColor,
+                  borderRadius: 999,
+                  width: brushButtonSize,
+                  height: brushButtonSize,
+                  borderWidth: selected ? 2 : 1,
+                  borderColor: selected ? "#ffffff" : "rgba(255,255,255,0.25)",
+                }}
+              />
+            );
+          })}
+          <IconButton
+            variant={erasing ? "solid" : "plain"}
+            color={erasing ? "neutral" : undefined}
+            padding={6}
+            accessibilityLabel={t("profile.draw.eraser")}
+            onPress={() => setErasing(true)}
+          >
+            <EraserIcon size={16} />
+          </IconButton>
+          <IconButton
+            variant="plain"
+            padding={6}
+            accessibilityLabel={t("profile.draw.brush")}
+            onPress={() => setErasing(false)}
+          >
+            <PencilSimpleIcon size={16} />
+          </IconButton>
+        </Box>
+
+        <Box style={{ gap: 4 }}>
+          <Typography level="body-xs">
+            {t("profile.draw.strokeWidth", { value: strokeWidth })}
+          </Typography>
+          <Slider
+            size={18}
+            min={1}
+            max={24}
+            step={1}
+            value={strokeWidth}
+            onChange={(value) =>
+              setStrokeWidth(Array.isArray(value) ? value[0] : value)
+            }
+          />
+        </Box>
+
+        <Box style={{ gap: 4 }}>
+          <Typography level="body-xs" weight={700}>
+            {t("profile.draw.background")}
+          </Typography>
+          <InputColor
+            value={backgroundColor as ColorLike}
+            onChange={(next) => {
+              const nextBackground = normalizeHexColor(String(next));
+              setBackgroundColor(nextBackground);
+              setBrushColor((current) =>
+                brushContrastsWithBackground(current, nextBackground)
+                  ? current
+                  : getDefaultBrushColor(nextBackground),
+              );
+            }}
+            fullWidth
+          />
+        </Box>
+
+        <Box style={{ flexDirection: "row", gap: 8 }}>
+          <IconButton
+            variant="soft"
+            accessibilityLabel={t("profile.draw.undo")}
+            disabled={strokes.length === 0}
+            onPress={undo}
+          >
+            <ArrowCounterClockwiseIcon size={16} />
+          </IconButton>
+          <IconButton
+            variant="soft"
+            accessibilityLabel={t("profile.draw.redo")}
+            disabled={redoStack.length === 0}
+            onPress={redo}
+          >
+            <ArrowClockwiseIcon size={16} />
+          </IconButton>
+          <IconButton
+            variant="soft"
+            color="danger"
+            accessibilityLabel={t("profile.draw.clear")}
+            disabled={strokes.length === 0}
+            onPress={clear}
+          >
+            <TrashIcon size={16} />
+          </IconButton>
+        </Box>
+      </ScrollView>
 
       <Box style={{ flexDirection: "row", gap: 8 }}>
-        <IconButton
-          variant="soft"
-          accessibilityLabel={t("profile.draw.undo")}
-          disabled={strokes.length === 0}
-          onPress={undo}
-        >
-          <ArrowCounterClockwiseIcon size={16} />
-        </IconButton>
-        <IconButton
-          variant="soft"
-          accessibilityLabel={t("profile.draw.redo")}
-          disabled={redoStack.length === 0}
-          onPress={redo}
-        >
-          <ArrowClockwiseIcon size={16} />
-        </IconButton>
-        <IconButton
-          variant="soft"
-          color="danger"
-          accessibilityLabel={t("profile.draw.clear")}
-          disabled={strokes.length === 0}
-          onPress={clear}
-        >
-          <TrashIcon size={16} />
-        </IconButton>
-      </Box>
-
-      <Box style={{ flexDirection: "row", gap: 8, marginTop: "auto" }}>
         <Button color="neutral" disabled={disableActions} onPress={onCancel}>
           {tCommon("cancel")}
         </Button>
@@ -400,6 +408,6 @@ export function ProfileDrawCanvas({
           {resolvedSaveLabel}
         </Button>
       </Box>
-    </Box>
+    </View>
   );
 }
