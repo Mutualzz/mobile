@@ -1,6 +1,6 @@
 import {
-  useOpenSpaceActionSheet,
-  useOpenSpaceNotificationSettingsSheet,
+  useSpaceActions,
+  useSpaceNotificationSettingsPage,
 } from "@components/Space/sheet";
 import type { Space } from "@stores/objects/Space";
 import { useCallback } from "react";
@@ -9,8 +9,8 @@ import { useTranslation } from "react-i18next";
 export function useSpaceQuickActions(space: Space) {
   const { t } = useTranslation("space");
   const { t: tChat } = useTranslation("chat");
-  const openSpaceActionSheet = useOpenSpaceActionSheet();
-  const openNotificationSettings = useOpenSpaceNotificationSettingsSheet();
+  const openSpaceActions = useSpaceActions();
+  const openNotificationSettings = useSpaceNotificationSettingsPage();
   const hasUnread = space.hasUnread();
 
   const markAsRead = useCallback(() => {
@@ -23,8 +23,8 @@ export function useSpaceQuickActions(space: Space) {
   }, [openNotificationSettings, space]);
 
   const openMoreOptions = useCallback(() => {
-    openSpaceActionSheet(space);
-  }, [openSpaceActionSheet, space]);
+    openSpaceActions(space, { fromRail: true });
+  }, [openSpaceActions, space]);
 
   return {
     hasUnread,

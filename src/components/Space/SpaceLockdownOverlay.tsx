@@ -5,15 +5,15 @@ import { LockSimpleIcon } from "phosphor-react-native";
 import { observer } from "mobx-react-lite";
 import { Pressable, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { notifySpaceLockdownBlocked } from "@utils/spaceLockdown";
 
 interface Props {
   space: Space;
   showMessage?: boolean;
-  headerClearance?: number;
 }
 
 export const SpaceLockdownOverlay = observer(
-  ({ space, showMessage = true, headerClearance = 0 }: Props) => {
+  ({ space, showMessage = true }: Props) => {
     const { t } = useTranslation("space");
     const app = useAppStore();
     const { theme } = useTheme();
@@ -34,9 +34,12 @@ export const SpaceLockdownOverlay = observer(
         }}
       >
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("lockdown.title")}
+          onPress={() => notifySpaceLockdownBlocked(app.toasts)}
           style={{
             position: "absolute",
-            top: headerClearance,
+            top: 0,
             left: 0,
             right: 0,
             bottom: 0,

@@ -1,6 +1,6 @@
 import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
-import { SpaceCreateInviteSheet } from "@components/SpaceSettings/SpaceCreateInviteSheet";
+import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
 import { SpaceVanitySection } from "@components/SpaceSettings/SpaceVanitySection";
 import { UserAvatar } from "@components/User/UserAvatar";
 import {
@@ -8,8 +8,6 @@ import {
   SettingsScroll,
   SettingsSection,
 } from "@components/UserSettings/SettingsField";
-import { useSheet } from "@hooks/useSheet";
-import { useAppStore } from "@hooks/useStores";
 import { canSpaceUseVanity } from "@mutualzz/bitfield";
 import { Box, Divider, Typography } from "@mutualzz/ui-native";
 import type { Invite } from "@stores/objects/Invite";
@@ -43,10 +41,9 @@ function formatCountdown(expiresAt: Date, now: Date, expiredLabel: string) {
 }
 
 export const InviteRow = observer(
-  ({ invite, now, space }: { invite: Invite; now: Date; space: Space }) => {
+  ({ invite, now }: { invite: Invite; now: Date }) => {
     const { t } = useTranslation("space");
     const { t: tCommon } = useTranslation("common");
-    const app = useAppStore();
     const [copied, setCopied] = useState(false);
     const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -56,11 +53,6 @@ export const InviteRow = observer(
       },
       [],
     );
-
-    const spaceMe = space.members.me;
-    const canManageChannels = spaceMe?.hasPermission("ManageChannels") ?? false;
-    const isInviter = invite.inviterId === app.account?.id;
-    const canDelete = canManageChannels || isInviter;
 
     const copyInviteLink = async () => {
       await Clipboard.setStringAsync(invite.url);
@@ -153,18 +145,16 @@ export const InviteRow = observer(
               ? formatCountdown(invite.expiresAt, now, t("invites.expired"))
               : t("invites.neverExpires")}
           </Typography>
-          {canDelete && (
-            <IconButton
-              padding={6}
-              size={16}
-              color="danger"
-              variant="soft"
-              onPress={() => void invite.delete()}
-              accessibilityLabel={tCommon("a11y.deleteInvite")}
-            >
-              <TrashIcon weight="fill" />
-            </IconButton>
-          )}
+          <IconButton
+            padding={6}
+            size={16}
+            color="danger"
+            variant="soft"
+            onPress={() => void invite.delete()}
+            accessibilityLabel={tCommon("a11y.deleteInvite")}
+          >
+            <TrashIcon weight="fill" />
+          </IconButton>
         </Box>
       </Paper>
     );
@@ -173,7 +163,7 @@ export const InviteRow = observer(
 
 export const SpaceInvitesSettings = observer(({ space }: Props) => {
   const { t } = useTranslation("space");
-  const { openSheet } = useSheet();
+  const openInvite = useSpaceInvitePage();
   const [now, setNow] = useState(new Date());
 
   useQuery({
@@ -188,35 +178,24 @@ export const SpaceInvitesSettings = observer(({ space }: Props) => {
 
   const invites = space.inviteList;
   const canEditVanity =
-    canSpaceUseVanity(space.flags.toBigInt()) &&
+    (canSpaceUseVanity(space.flags.toBigInt()) || !!space.vanityCode) &&
     space.members.me?.hasPermission("ManageSpace");
-  const canManageChannels =
-    space.members.me?.hasPermission("ManageChannels") ?? false;
 
   return (
     <SettingsScroll>
       {canEditVanity && <SpaceVanitySection space={space} />}
       <SettingsSection title={t("invites.activeLinks")}>
-        {canManageChannels && (
-          <SettingsActionRow
-            title={t("actions.deleteAllInvites")}
-            actionLabel={t("actions.deleteAllInvites")}
-            actionColor="danger"
-            onPress={() => {
-              if (invites.length === 0) return;
-              void space.deleteAll();
-            }}
-          />
-        )}
         <SettingsActionRow
-          title={t("actions.createInvite")}
-          actionLabel={t("actions.createInvite")}
-          onPress={() =>
-            openSheet(
-              "space-create-invite",
-              <SpaceCreateInviteSheet space={space} />,
-            )
-          }
+          title={t("actions.deleteAllInvites")}
+          actionLabel={t("actions.deleteAllInvites")}
+          actionColor="danger"
+          actionDisabled={invites.length === 0}
+          onPress={() => void space.deleteAll()}
+        />
+        <SettingsActionRow
+          title={t("actions.createInviteLink")}
+          actionLabel={t("actions.createInviteLink")}
+          onPress={() => openInvite(space)}
         />
       </SettingsSection>
 
@@ -232,7 +211,7 @@ export const SpaceInvitesSettings = observer(({ space }: Props) => {
         <Box style={{ gap: 8 }}>
           {invites.map((invite, index) => (
             <Box key={invite.code} style={{ gap: 8 }}>
-              <InviteRow invite={invite} now={now} space={space} />
+              <InviteRow invite={invite} now={now} />
               {index < invites.length - 1 && (
                 <Divider lineColor="muted" style={{ opacity: 0.25 }} />
               )}

@@ -41,17 +41,6 @@ export function canAssignRole(
   return role.position < hierarchyContext.actorTopPos;
 }
 
-export function isRoleHierarchyLocked(
-  hierarchyContext: HierarchyContext,
-  role: Role,
-): boolean {
-  if (hierarchyContext.actorIsOwner || hierarchyContext.actorIsAdmin) {
-    return false;
-  }
-
-  return role.position >= hierarchyContext.actorTopPos;
-}
-
 export function splitRolesByHierarchy(
   all: Role[],
   hierarchyContext: HierarchyContext,
@@ -61,62 +50,40 @@ export function splitRolesByHierarchy(
   }
 
   return {
-    fixedRoles: all.filter((r) => r.position >= hierarchyContext.actorTopPos),
+    fixedRoles: all.filter(
+      (role) => role.position >= hierarchyContext.actorTopPos,
+    ),
     reorderableRoles: all.filter(
-      (r) => r.position < hierarchyContext.actorTopPos,
+      (role) => role.position < hierarchyContext.actorTopPos,
     ),
   };
 }
 
-export function getPositionCeiling(fixedRoles: Role[], reorderableCount: number) {
+export function getPositionCeiling(
+  fixedRoles: Role[],
+  reorderableCount: number,
+) {
   if (fixedRoles.length === 0) return reorderableCount;
 
-  return Math.min(...fixedRoles.map((r) => r.position)) - 1;
+  return Math.min(...fixedRoles.map((role) => role.position)) - 1;
 }
 
-export async function moveRoleInHierarchy(
-  space: Space,
-  roleId: string,
-  direction: -1 | 1,
-) {
-  const hierarchyContext = getHierarchyContext(space, space.members.me);
-  if (!hierarchyContext.canReorder) return;
+export function filterRoles(roles: Role[], search: string) {
+  const query = search.trim().toLowerCase();
+  if (!query) return roles;
 
-  const all = space.roles.byHierarchy.filter((role) => role.id !== space.id);
-  const { fixedRoles, reorderableRoles } = splitRolesByHierarchy(
-    all,
-    hierarchyContext,
+  return roles.filter(
+    (role) =>
+      role.name.toLowerCase().includes(query) ||
+      role.id.toLowerCase().includes(query),
   );
-  const positionCeiling = getPositionCeiling(
-    fixedRoles,
-    reorderableRoles.length,
-  );
-
-  const oldIndex = reorderableRoles.findIndex((role) => role.id === roleId);
-  if (oldIndex === -1) return;
-
-  const newIndex = oldIndex + direction;
-  if (newIndex < 0 || newIndex >= reorderableRoles.length) return;
-
-  const newOrder = arrayMove(reorderableRoles, oldIndex, newIndex);
-  const movedPosition = positionCeiling - newIndex;
-
-  if (
-    !hierarchyContext.actorIsOwner &&
-    !hierarchyContext.actorIsAdmin &&
-    movedPosition >= hierarchyContext.actorTopPos
-  ) {
-    return;
-  }
-
-  await space.roles.reorderRoles(newOrder, positionCeiling);
 }
 
 export async function reorderRoleInHierarchy(
   space: Space,
   fromIndex: number,
   toIndex: number,
-) {
+): Promise<"denied" | undefined> {
   if (fromIndex === toIndex) return;
 
   const hierarchyContext = getHierarchyContext(space, space.members.me);
@@ -143,7 +110,7 @@ export async function reorderRoleInHierarchy(
     !hierarchyContext.actorIsAdmin &&
     movedPosition >= hierarchyContext.actorTopPos
   ) {
-    return;
+    return "denied";
   }
 
   await space.roles.reorderRoles(newOrder, positionCeiling);

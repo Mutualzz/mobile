@@ -1,25 +1,49 @@
-import { Button } from "@components/Button";
-import { SpaceRoleEditDisplay } from "@components/SpaceSettings/SpaceRoleEditDisplay";
-import { SpaceRoleEditManageMembers } from "@components/SpaceSettings/SpaceRoleEditManageMembers";
-import type { RoleEditable } from "@components/SpaceSettings/SpaceRoleEditDisplay";
-import { SpaceRoleEditPermissions } from "@components/SpaceSettings/SpaceRoleEditPermissions";
-import { RoleHierarchyAssignLock } from "@components/SpaceSettings/RoleHierarchyLock";
+import { IconButton } from "@components/IconButton";
+import { Paper } from "@components/Paper";
+import { SheetPage } from "@components/Sheet/SheetPage";
+import { SheetRow } from "@components/Sheet/SheetRow";
+import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
+import {
+  pickEditable,
+  type RoleEditable,
+} from "@components/SpaceSettings/roleEditable";
 import {
   canAssignRole,
   getHierarchyContext,
 } from "@components/SpaceSettings/roleHierarchy.utils";
+import { useRoleMemberCounts } from "@components/SpaceSettings/roleMembers";
+import { SpaceRoleEditDisplay } from "@components/SpaceSettings/SpaceRoleEditDisplay";
+import { SpaceRoleEditManageMembers } from "@components/SpaceSettings/SpaceRoleEditManageMembers";
+import { SpaceRoleEditPermissions } from "@components/SpaceSettings/SpaceRoleEditPermissions";
 import { SpaceSettingsScreen } from "@components/SpaceSettings/SpaceSettingsScreen";
+import {
+  SettingsCard,
+  SettingsTabs,
+} from "@components/UserSettings/SettingsField";
+import { SettingsDraft } from "@contexts/SettingsDrafts.context";
 import { useAppNavigation } from "@hooks/useAppNavigation";
+import { useSheet, useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
+import { formatRestError, normalizeJSON } from "@mutualzz/client";
+import { spacePageTitleKeys } from "@mutualzz/i18n";
 import type { APIRole } from "@mutualzz/types";
+import { formatColor } from "@mutualzz/ui-core";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Role } from "@stores/objects/Role";
 import type { Space } from "@stores/objects/Space";
-import { normalizeJSON } from "@mutualzz/client";
+import { useMutation } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { useEffect, useMemo, useState } from "react";
+import {
+  CaretDownIcon,
+  LockIcon,
+  ShieldIcon,
+  TrashIcon,
+  UsersFourIcon,
+} from "phosphor-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView } from "react-native";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
 
 type RoleTab = "display" | "permissions" | "members";
 
@@ -28,198 +52,284 @@ interface Props {
   role: Role;
 }
 
-const pickEditable = (role: Role): RoleEditable => {
-  const json = role.toJSON();
-  return {
-    name: json.name,
-    color: json.color ?? "#ffffff",
-    position: json.position,
-    allow: json.allow ?? 0n,
-    hoist: json.hoist,
-    mentionable: json.mentionable,
+const RoleIcon = observer(({ space, role }: Props) => {
+  const { theme } = useTheme();
+
+  return role.id === space.id ? (
+    <UsersFourIcon
+      weight="fill"
+      size={18}
+      color={formatColor(theme.typography.colors.primary)}
+    />
+  ) : (
+    <ShieldIcon weight="fill" size={18} color={role.color} />
+  );
+});
+
+const RoleSwitcherPage = observer(({ space, role }: Props) => {
+  const { t } = useTranslation("space");
+  const page = useSheetPage();
+  const { navigate } = useAppNavigation();
+  const switchableRoles = [
+    ...space.roles.byHierarchy.filter((option) => option.id !== space.id),
+    ...(space.roles.everyone ? [space.roles.everyone] : []),
+  ];
+
+  const switchRole = async (roleId: string) => {
+    await page.close();
+    if (roleId === role.id) return;
+    navigate(`/(tabs)/spaces/${space.id}/settings/roles/${roleId}`, {
+      replace: true,
+    });
   };
-};
+
+  return (
+    <SheetPage>
+      <SheetSections>
+        <SheetSection>
+          {switchableRoles.map((option) => (
+            <SheetRow
+              key={option.id}
+              label={
+                option.id === space.id
+                  ? t("roles.defaultPermissions")
+                  : option.name
+              }
+              start={<RoleIcon space={space} role={option} />}
+              selectionRole="radio"
+              checked={option.id === role.id}
+              onPress={() => void switchRole(option.id)}
+            />
+          ))}
+        </SheetSection>
+      </SheetSections>
+    </SheetPage>
+  );
+});
+
+const draftChanged = (base: RoleEditable, draft: RoleEditable) =>
+  (Object.keys(base) as (keyof RoleEditable)[]).some(
+    (key) => base[key] !== draft[key],
+  );
+
+const draftDiff = (base: RoleEditable, draft: RoleEditable) =>
+  Object.fromEntries(
+    (Object.keys(base) as (keyof RoleEditable)[])
+      .filter((key) => base[key] !== draft[key])
+      .map((key) => [key, draft[key]]),
+  ) as Partial<RoleEditable>;
 
 export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
+  const { t } = useTranslation("space");
+  const { t: tCommon } = useTranslation("common");
   const app = useAppStore();
   const { theme } = useTheme();
-  const { back } = useAppNavigation();
+  const { show } = useSheet();
   const isEveryone = role.id === space.id;
   const [tab, setTab] = useState<RoleTab>(
     isEveryone ? "permissions" : "display",
   );
-  const { t } = useTranslation("common");
-  const { t: tSpace } = useTranslation("space");
-  const { t: tSettings } = useTranslation("settings");
   const [base, setBase] = useState<RoleEditable>(() => pickEditable(role));
-  const [changes, setChanges] = useState<RoleEditable>(() =>
-    pickEditable(role),
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const next = pickEditable(role);
-    setBase(next);
-    setChanges(next);
-    setTab(isEveryone ? "permissions" : "display");
-  }, [role.id, role.updatedAt, isEveryone]);
-
-  const dirty = useMemo(() => {
-    return (
-      JSON.stringify(normalizeJSON(base)) !==
-      JSON.stringify(normalizeJSON(changes))
-    );
-  }, [base, changes]);
+  const [draft, setDraft] = useState<RoleEditable>(() => pickEditable(role));
+  const { data: memberCounts } = useRoleMemberCounts(space.id);
 
   const hierarchyContext = getHierarchyContext(space, space.members.me);
-  const canEditRole = isEveryone
-    ? hierarchyContext.canManageRoles
-    : canAssignRole(hierarchyContext, role);
+  const canEdit =
+    hierarchyContext.canManageRoles && canAssignRole(hierarchyContext, role);
+  const dirty = draftChanged(base, draft);
+  const memberCount = memberCounts ? (memberCounts[role.id] ?? 0) : undefined;
 
-  const saveRole = async () => {
-    if (!canEditRole || !dirty || saving) return;
+  const { mutate: updateRole, isPending: updatingRole } = useMutation({
+    mutationKey: ["update-role", role.id],
+    mutationFn: async () =>
+      app.rest.patch<APIRole>(
+        `/spaces/${space.id}/roles/${role.id}`,
+        normalizeJSON(draftDiff(base, draft)),
+      ),
+    onSuccess: (data) => {
+      space.roles.update(data);
+      const next = pickEditable(space.roles.get(role.id) ?? role);
+      setBase(next);
+      setDraft(next);
+    },
+    onError: () => app.toasts.error(t("roles.saveFailed")),
+  });
 
-    setSaving(true);
-    setError(null);
+  const change = (changes: Partial<RoleEditable>) =>
+    setDraft((previous) => ({ ...previous, ...changes }));
+
+  const confirmDelete = async () => {
+    const confirmed = await app.dialogs.confirm({
+      title: t("roles.delete.title"),
+      description: t("roles.delete.confirm", { name: role.name }),
+      confirmLabel: t("actions.deleteRole"),
+      danger: true,
+    });
+    if (!confirmed) return;
 
     try {
-      const patch: Partial<Omit<APIRole, "id">> = {};
-      if (changes.name !== base.name) patch.name = changes.name;
-      if (changes.color !== base.color) patch.color = changes.color;
-      if (changes.hoist !== base.hoist) patch.hoist = changes.hoist;
-      if (changes.mentionable !== base.mentionable) {
-        patch.mentionable = changes.mentionable;
-      }
-      if (changes.allow !== base.allow) patch.allow = changes.allow;
-
-      if (Object.keys(patch).length === 0) return;
-
-      const updated = await app.rest.patch<APIRole>(
-        `/spaces/${space.id}/roles/${role.id}`,
-        patch,
-      );
-
-      if (updated) {
-        space.roles.update(updated);
-        const next = pickEditable(space.roles.get(role.id) ?? role);
-        setBase(next);
-        setChanges(next);
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tSpace("roles.saveFailed"));
-    } finally {
-      setSaving(false);
+      await role.delete();
+      router.back();
+    } catch (error) {
+      app.toasts.error(formatRestError(error, tCommon("errors.unknown")));
     }
   };
 
+  const openSwitcher = () =>
+    show(<RoleSwitcherPage space={space} role={role} />, {
+      key: `role-switcher-${space.id}`,
+      title: t(spacePageTitleKeys.roles),
+      size: "tall",
+    });
+
+  const membersLabel = t("roles.tabs.members");
+  const tabs: { id: RoleTab; label: string }[] = [
+    { id: "display", label: t("roles.tabs.display") },
+    { id: "permissions", label: t("roles.tabs.permissions") },
+    {
+      id: "members",
+      label:
+        memberCount === undefined
+          ? membersLabel
+          : `${membersLabel} (${memberCount})`,
+    },
+  ];
+
   return (
-    <SpaceSettingsScreen title={role.name} contentStyle={{ flex: 1 }}>
-      <Box
-        style={{
-          flexDirection: "row",
-          gap: 16,
-          paddingHorizontal: 16,
-          paddingTop: 12,
-        }}
-      >
-        {!isEveryone && (
-          <Pressable onPress={() => setTab("display")}>
-            <Typography
-              level="body-sm"
-              weight={tab === "display" ? 700 : 400}
-              textColor={tab === "display" ? undefined : "muted"}
-            >
-              {tSpace("roles.tabs.display")}
-            </Typography>
-          </Pressable>
-        )}
-        <Pressable onPress={() => setTab("permissions")}>
-          <Typography
-            level="body-sm"
-            weight={tab === "permissions" ? 700 : 400}
-            textColor={tab === "permissions" ? undefined : "muted"}
+    <SpaceSettingsScreen
+      title={t(spacePageTitleKeys.roles)}
+      contentStyle={{ flex: 1 }}
+      headerRight={
+        canEdit && !isEveryone ? (
+          <IconButton
+            size="sm"
+            color="danger"
+            variant="plain"
+            accessibilityLabel={t("actions.deleteRole")}
+            onPress={() => void confirmDelete()}
           >
-            {tSpace("roles.tabs.permissions")}
-          </Typography>
-        </Pressable>
-        {!isEveryone && (
-          <Pressable onPress={() => setTab("members")}>
+            <TrashIcon weight="fill" />
+          </IconButton>
+        ) : undefined
+      }
+    >
+      <SettingsDraft
+        dirty={dirty}
+        saving={updatingRole}
+        canSave={draft.name.trim() !== ""}
+        onSave={() => updateRole()}
+        onReset={() => setDraft(base)}
+      />
+
+      <Box style={styles.top}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t(spacePageTitleKeys.roles)}
+          accessibilityValue={{
+            text: isEveryone ? t("roles.defaultPermissions") : role.name,
+          }}
+          onPress={openSwitcher}
+        >
+          <Paper variant="soft" style={styles.switcher}>
+            <RoleIcon space={space} role={role} />
             <Typography
-              level="body-sm"
-              weight={tab === "members" ? 700 : 400}
-              textColor={tab === "members" ? undefined : "muted"}
+              level="body-md"
+              weight={700}
+              truncate="single"
+              style={styles.switcherLabel}
             >
-              {tSpace("roles.tabs.members")}
+              {isEveryone ? t("roles.defaultPermissions") : role.name}
             </Typography>
-          </Pressable>
-        )}
+            <CaretDownIcon
+              size={14}
+              weight="bold"
+              color={theme.typography.colors.muted}
+            />
+          </Paper>
+        </Pressable>
+
+        {!canEdit ? (
+          <SettingsCard style={styles.readOnly}>
+            <LockIcon
+              weight="fill"
+              size={16}
+              color={formatColor(theme.typography.colors.primary)}
+            />
+            <Typography level="body-sm" textColor="muted" style={styles.flex}>
+              {t("roles.hierarchy.cantEditRole")}
+            </Typography>
+          </SettingsCard>
+        ) : null}
       </Box>
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 32,
-          gap: 16,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {!canEditRole && (
-          <Box
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              padding: 12,
-              borderRadius: 10,
-              backgroundColor: `${theme.colors.neutral}14`,
-            }}
-          >
-            <RoleHierarchyAssignLock />
-            <Typography level="body-sm" textColor="muted" style={{ flex: 1 }}>
-              {tSpace("roles.hierarchy.cantEditRole")}
-            </Typography>
-          </Box>
-        )}
+      {!isEveryone ? (
+        <SettingsTabs
+          tabs={tabs}
+          value={tab}
+          onChange={(id) => setTab(id as RoleTab)}
+        />
+      ) : null}
 
-        {tab === "display" && !isEveryone && (
-          <SpaceRoleEditDisplay changes={changes} setChanges={setChanges} />
-        )}
-        {tab === "permissions" && (
-          <SpaceRoleEditPermissions changes={changes} setChanges={setChanges} />
-        )}
-        {tab === "members" && !isEveryone && (
-          <SpaceRoleEditManageMembers role={role} />
-        )}
-
-        {error && (
-          <Typography level="body-sm" color="danger" variant="plain">
-            {error}
-          </Typography>
-        )}
-
-        <Box
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
+      {tab === "display" ? (
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
         >
-          <Button color="neutral" variant="soft" expand onPress={() => back()}>
-            {t("back")}
-          </Button>
-          <Button
-            expand
-            disabled={!dirty || saving || !canEditRole}
-            onPress={() => void saveRole()}
-          >
-            {saving
-              ? tSettings("profile.saving")
-              : tSettings("profile.saveChanges")}
-          </Button>
-        </Box>
-      </ScrollView>
+          <SpaceRoleEditDisplay
+            changes={draft}
+            disabled={!canEdit}
+            onChange={change}
+          />
+        </ScrollView>
+      ) : null}
+      {tab === "permissions" ? (
+        <SpaceRoleEditPermissions
+          changes={draft}
+          disabled={!canEdit}
+          onChange={change}
+        />
+      ) : null}
+      {tab === "members" ? (
+        <SpaceRoleEditManageMembers
+          space={space}
+          role={role}
+          canEdit={canEdit}
+        />
+      ) : null}
     </SpaceSettingsScreen>
   );
+});
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  top: {
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  switcher: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  switcherLabel: {
+    flex: 1,
+    minWidth: 0,
+  },
+  readOnly: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 32,
+  },
 });

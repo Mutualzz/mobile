@@ -1,19 +1,22 @@
 import { ScreenHeader } from "@components/Screen/Screen";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import { Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { ArrowLeftIcon, XIcon } from "phosphor-react-native";
 import { observer } from "mobx-react-lite";
+import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 import { useTranslation } from "react-i18next";
 
 interface Props {
   title: string;
+  subtitle?: string;
   showBack?: boolean;
   onClose?: () => void;
+  headerRight?: ReactNode;
 }
 
 export const SpaceSettingsHeader = observer(
-  ({ title, showBack = false, onClose }: Props) => {
+  ({ title, subtitle, showBack = false, onClose, headerRight }: Props) => {
     const { t: tSettings } = useTranslation("settings");
     const { back } = useAppNavigation();
     const { theme } = useTheme();
@@ -41,14 +44,17 @@ export const SpaceSettingsHeader = observer(
             <ArrowLeftIcon size={22} weight="bold" color={iconColor} />
           </Pressable>
         )}
-        <Typography
-          level="body-lg"
-          weight="bold"
-          truncate="single"
-          style={{ flex: 1 }}
-        >
-          {title}
-        </Typography>
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          <Typography level="body-lg" weight="bold" truncate="single">
+            {title}
+          </Typography>
+          {subtitle ? (
+            <Typography level="body-xs" textColor="muted" truncate="single">
+              {subtitle}
+            </Typography>
+          ) : null}
+        </Box>
+        {headerRight}
         {onClose && (
           <Pressable
             hitSlop={11}

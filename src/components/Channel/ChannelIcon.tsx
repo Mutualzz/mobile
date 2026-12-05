@@ -1,37 +1,36 @@
 import { ChannelType } from "@mutualzz/types";
 import { useTheme } from "@mutualzz/ui-native";
 import {
-    HashIcon,
-    SpeakerSimpleHighIcon,
-    type IconProps,
+  HashIcon,
+  SpeakerSimpleHighIcon,
+  WaveformIcon,
+  type IconProps,
 } from "phosphor-react-native";
 
 interface Props extends Omit<IconProps, "type"> {
-    type: ChannelType;
+  type: ChannelType;
+  voiceActive?: boolean;
 }
 
-export const ChannelIcon = ({ type, ...props }: Props) => {
-    const { theme } = useTheme();
+export const ChannelIcon = ({ type, voiceActive, ...props }: Props) => {
+  const { theme } = useTheme();
+  const color = theme.typography.colors.secondary;
 
-    switch (type) {
-        case ChannelType.Text:
-            return (
-                <HashIcon
-                    color={theme.typography.colors.secondary}
-                    size={14}
-                    {...props}
-                />
-            );
-        case ChannelType.Voice:
-            return (
-                <SpeakerSimpleHighIcon
-                    color={theme.typography.colors.secondary}
-                    size={14}
-                    weight="fill"
-                    {...props}
-                />
-            );
-        default:
-            return null;
-    }
+  switch (type) {
+    case ChannelType.Text:
+      return <HashIcon color={color} size={16} {...props} />;
+    case ChannelType.Voice:
+      return voiceActive ? (
+        <WaveformIcon color={color} size={16} {...props} />
+      ) : (
+        <SpeakerSimpleHighIcon
+          color={color}
+          size={16}
+          weight="fill"
+          {...props}
+        />
+      );
+    default:
+      return null;
+  }
 };

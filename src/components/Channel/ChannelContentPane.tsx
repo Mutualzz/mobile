@@ -1,19 +1,29 @@
 import { ChatComposerPane } from "@components/Message/ChatComposerPane";
-import { VoiceChannelView } from "@components/Views/VoiceChannelView";
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
-import { ChannelPinnedSheet } from "@components/Channel/ChannelPinnedSheet";
-import { ChannelSearchSheet } from "@components/Channel/ChannelSearchSheet";
-import { MemberListSheet } from "@components/MemberList/MemberListSheet";
-import { Screen, ScreenHeader } from "@components/Screen/Screen";
-import { ArrowLeftIcon, HashIcon, MagnifyingGlassIcon, PushPinIcon, UsersIcon } from "phosphor-react-native";
+import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
+import {
+  ChatHeader,
+  ChatHeaderAction,
+  ChatHeaderChannelIcon,
+} from "@components/Chat/ChatHeader";
+import { useChannelPinsSheet } from "@components/Channel/ChannelPinsPage";
+import { useChannelSearchSheet } from "@components/Channel/ChannelSearchPage";
+import { Screen } from "@components/Screen/Screen";
+import { useChatPanels } from "@contexts/ChatPanels.context";
+import {
+  HashIcon,
+  MagnifyingGlassIcon,
+  PushPinIcon,
+  SpeakerHighIcon,
+  UsersIcon,
+} from "phosphor-react-native";
 import { useScreenComposer } from "@hooks/useScreenComposer";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable } from "react-native";
+import { Keyboard } from "react-native";
 
 const EmptyChannelState = () => {
   const { theme } = useTheme();
@@ -42,15 +52,19 @@ const EmptyChannelState = () => {
 export const ChannelContentPane = observer(() => {
   const app = useAppStore();
   const { theme } = useTheme();
+  const { t } = useTranslation("chat");
   const composerVisible = useScreenComposer();
-  const [memberListOpen, setMemberListOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [pinsOpen, setPinsOpen] = useState(false);
+  const chatPanels = useChatPanels();
+  const openSearch = useChannelSearchSheet();
+  const openPins = useChannelPinsSheet();
+  const openVoiceSheet = useVoiceSheet();
   const channel = app.channels.active;
 
+  const spacesPanel = app.chatPanels.spaces;
+
   useEffect(() => {
-    if (app.spacesDrawerOpen) Keyboard.dismiss();
-  }, [app.spacesDrawerOpen]);
+    if (spacesPanel !== "chat") Keyboard.dismiss();
+  }, [spacesPanel]);
 
   useEffect(() => {
     return () => {
@@ -58,13 +72,10 @@ export const ChannelContentPane = observer(() => {
     };
   }, [channel?.id]);
 
-  if (!channel) return <EmptyChannelState />;
-
-  if (channel.type === ChannelType.Voice) {
-    return <VoiceChannelView channel={channel} />;
-  }
+  if (!channel?.spaceId) return <EmptyChannelState />;
 
   const hasWallpaper = Boolean(theme.backgroundImageUrl);
+  const isVoice = channel.type === ChannelType.Voice;
 
   return (
     <Screen
@@ -79,48 +90,43 @@ export const ChannelContentPane = observer(() => {
         borderBottomWidth: 0,
       }}
     >
-      <ScreenHeader
-        elevation={hasWallpaper ? 0 : undefined}
-        style={{
-          zIndex: 1,
-          borderTopWidth: 0,
-          borderLeftWidth: 0,
-          borderRightWidth: 0,
-          ...(hasWallpaper ? { backgroundColor: "transparent" } : null),
-        }}
-      >
-        <Pressable hitSlop={8} onPress={() => app.setSpacesDrawerOpen(true)}>
-          <ArrowLeftIcon color={theme.typography.colors.primary} />
-        </Pressable>
-        <ChannelIcon type={channel.type} />
-        <Typography style={{ flex: 1 }}>{channel.name}</Typography>
-        <Pressable hitSlop={8} onPress={() => setSearchOpen(true)}>
-          <MagnifyingGlassIcon color={theme.typography.colors.primary} />
-        </Pressable>
-        <Pressable hitSlop={8} onPress={() => setPinsOpen(true)}>
-          <PushPinIcon color={theme.typography.colors.primary} />
-        </Pressable>
-        <Pressable hitSlop={8} onPress={() => setMemberListOpen(true)}>
-          <UsersIcon color={theme.typography.colors.primary} weight="fill" />
-        </Pressable>
-      </ScreenHeader>
+      <ChatHeader
+        icon={<ChatHeaderChannelIcon channel={channel} />}
+        title={channel.name ?? ""}
+        subtitle={channel.topic}
+        actions={
+          isVoice ? (
+            <ChatHeaderAction
+              label={t("voice.title")}
+              onPress={() => openVoiceSheet(channel.id)}
+              icon={<SpeakerHighIcon weight="fill" />}
+            />
+          ) : (
+            <>
+              <ChatHeaderAction
+                label={t("header.search")}
+                onPress={() => openSearch(channel)}
+                icon={<MagnifyingGlassIcon weight="bold" />}
+              />
+              <ChatHeaderAction
+                label={t("header.pins")}
+                onPress={() => openPins(channel)}
+                icon={<PushPinIcon weight="fill" />}
+              />
+              {channel.type === ChannelType.Text && (
+                <ChatHeaderAction
+                  ref={chatPanels?.registerMembersButton}
+                  label={t("header.memberList.show")}
+                  aria-expanded={spacesPanel === "members"}
+                  onPress={() => app.setChatPanel("spaces", "members")}
+                  icon={<UsersIcon weight="fill" />}
+                />
+              )}
+            </>
+          )
+        }
+      />
       <ChatComposerPane channel={channel} composerVisible={composerVisible} />
-
-      <MemberListSheet
-        channel={channel}
-        visible={memberListOpen}
-        onClose={() => setMemberListOpen(false)}
-      />
-      <ChannelSearchSheet
-        channel={channel}
-        visible={searchOpen}
-        onClose={() => setSearchOpen(false)}
-      />
-      <ChannelPinnedSheet
-        channel={channel}
-        visible={pinsOpen}
-        onClose={() => setPinsOpen(false)}
-      />
     </Screen>
   );
 });

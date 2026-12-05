@@ -9,7 +9,12 @@ export default function SpaceSettingsLayout() {
           headerShown: false,
           animation: "slide_from_right",
         }}
-      />
+      >
+        <Stack.Screen
+          name="theme-creator-preview"
+          options={{ presentation: "fullScreenModal" }}
+        />
+      </Stack>
     </SheetHostBootstrap>
   );
 }

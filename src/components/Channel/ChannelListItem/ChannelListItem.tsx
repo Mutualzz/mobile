@@ -1,17 +1,29 @@
+import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
 import { IconButton } from "@components/IconButton";
 import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import { Paper } from "@components/Paper";
-import { CaretRightIcon, PlusIcon } from "phosphor-react-native";
+import { UnreadIndicator } from "@components/UnreadIndicator";
+import { VoiceChannelMemberRow } from "@components/Channel/VoiceChannelMemberRow";
+import { CaretRightIcon, LockIcon, PlusIcon } from "phosphor-react-native";
 import { useAppNavigation } from "@hooks/useAppNavigation";
+import { useElapsedClock } from "@hooks/useElapsedClock";
 import { useAppStore } from "@hooks/useStores";
+import { getChannelOccupiedAt } from "@mutualzz/client";
 import { ChannelType } from "@mutualzz/types";
-import { Box, type PaperProps, Typography, useTheme } from "@mutualzz/ui-native";
+import {
+  Box,
+  type PaperProps,
+  Typography,
+  useTheme,
+} from "@mutualzz/ui-native";
 import { type Channel } from "@stores/objects/Channel";
 import { type Space } from "@stores/objects/Space";
-import { useScaledMentionBadgeStyle, useScaledSquareSize } from "@utils/accessibilityLayout";
+import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable } from "react-native";
+import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+
+const CHANNEL_ICON_SIZE = 16;
 
 interface Props extends PaperProps {
   space: Space;
@@ -43,180 +55,248 @@ export const ChannelListItem = observer(
     const { theme } = useTheme();
     const { navigate } = useAppNavigation();
     const app = useAppStore();
-    const mentionBadgeStyle = useScaledMentionBadgeStyle();
-    const unreadDotSize = useScaledSquareSize(8);
+    const openVoiceSheet = useVoiceSheet();
 
+    const isVoice = channel.type === ChannelType.Voice;
     const readState = app.readStates.get(channel.id);
     const isUnread = readState?.isUnread ?? false;
     const mentionCount = readState?.displayMentionCount ?? 0;
     const isChannelNotificationMuted =
       readState?.isChannelNotificationMuted ?? false;
 
+    const voiceStates = isVoice
+      ? app.voiceStates.getAllByChannel(channel.id)
+      : [];
+    const channelElapsed = useElapsedClock(getChannelOccupiedAt(voiceStates));
+    const isActiveVoiceChannel =
+      isVoice && app.voice.currentChannelId === channel.id;
+    const canConnect =
+      isVoice && !!space.members.me?.canConnectToVoice(channel);
+    const isDisabled = isVoice && !canConnect;
+
     const handlePress = () => {
-      if (isCategory && onToggleCollapse) {
-        onToggleCollapse(channel.id);
+      if (isDisabled) return;
+
+      if (isCategory) {
+        onToggleCollapse?.(channel.id);
         return;
       }
 
       Keyboard.dismiss();
-      app.setSpacesDrawerOpen(false);
+
+      if (isVoice) {
+        openVoiceSheet(channel.id);
+        return;
+      }
+
+      app.setChatPanel("spaces", "chat");
       app.channels.setActive(channel.id);
       app.channels.setMostRecentChannelForSpace(space.id, channel.id);
 
       if (channel.isTextChannel) {
-        navigate(`/spaces/channel/${channel.id}`);
-        return;
-      }
-
-      if (channel.type === ChannelType.Voice) {
         navigate(`/spaces/channel/${channel.id}`);
       }
     };
 
     const accessibilityLabel = isCategory
       ? (channel.name ?? undefined)
-      : `${channel.name}${
+      : [
+          channel.name,
+          channelElapsed
+            ? tChat("voice.channelOccupied", { time: channelElapsed })
+            : null,
           mentionCount > 0
-            ? `, ${tChat("a11y.mentionsCount", { value: mentionCount })}`
+            ? tChat("a11y.mentionsCount", { value: mentionCount })
             : isUnread
-              ? `, ${tChat("a11y.unread")}`
-              : ""
-        }${
-          isChannelNotificationMuted ? `, ${tChat("voice.controls.muted")}` : ""
-        }`;
+              ? tChat("a11y.unread")
+              : null,
+          isChannelNotificationMuted ? tChat("voice.controls.muted") : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+    const secondaryColor = theme.typography.colors.secondary;
+
+    const renderLeadingIcon = () => {
+      if (isDisabled)
+        return (
+          <LockIcon
+            size={CHANNEL_ICON_SIZE}
+            weight="fill"
+            color={secondaryColor}
+          />
+        );
+
+      if (channel.iconUrl)
+        return (
+          <Image
+            source={{ uri: channel.iconUrl }}
+            style={[
+              styles.customIcon,
+              {
+                borderRadius: channel.flags.has("RoundedIcon")
+                  ? CHANNEL_ICON_SIZE / 2
+                  : 4,
+              },
+            ]}
+            contentFit="cover"
+          />
+        );
+
+      return (
+        <ChannelIcon type={channel.type} voiceActive={isActiveVoiceChannel} />
+      );
+    };
 
     return (
-      <Pressable
-        onPress={handlePress}
-        onLongPress={onLongPress}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ selected: active, expanded: isCategory ? !isCollapsed : undefined }}
+      <View
+        style={{
+          marginLeft: isCategory ? 2 : channel.parent ? 14 : 8,
+          marginRight: isCategory ? 12 : 16,
+          marginTop: isCategory ? 6 : 1,
+          marginBottom: 1,
+          borderLeftWidth:
+            isActiveVoiceChannel && voiceStates.length > 0 ? 2 : 0,
+          borderLeftColor: theme.colors.success,
+          borderTopLeftRadius: 6,
+          borderBottomLeftRadius: 6,
+          opacity: isDisabled ? 0.5 : 1,
+        }}
       >
-        <Paper
-          style={{
-            marginLeft: isCategory ? 2 : channel.parent ? 14 : 8,
-            marginTop: isCategory ? 6 : 1,
-            marginBottom: 1,
-            paddingHorizontal: 8,
-            paddingVertical: 6,
-            marginRight: isCategory ? 12 : 16,
-            borderRadius: 6,
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexDirection: "row",
-            minHeight: isCategory ? 32 : 34,
-            opacity:
-              !isCategory && isChannelNotificationMuted && !active ? 0.4 : 1,
+        <Pressable
+          onPress={handlePress}
+          onLongPress={onLongPress}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityState={{
+            selected: active,
+            disabled: isDisabled,
+            expanded: isCategory ? !isCollapsed : undefined,
           }}
-          key={channel.id}
-          color={props.color}
-          variant={active ? "soft" : "plain"}
-          surfaceRole={
-            active && theme.backgroundImageUrl ? "card" : undefined
-          }
-          {...props}
-          elevation={0}
         >
-          <Box
+          <Paper
             style={{
-              flexDirection: "row",
+              paddingHorizontal: 8,
+              paddingVertical: isCategory ? 4 : 6,
+              borderRadius: 6,
               alignItems: "center",
-              gap: 6,
-              flexShrink: 1,
-              minWidth: 0,
+              justifyContent: "space-between",
+              flexDirection: "row",
+              minHeight: isCategory ? 28 : 34,
+              opacity:
+                !isCategory && isChannelNotificationMuted && !active ? 0.4 : 1,
             }}
+            key={channel.id}
+            variant={active ? "soft" : "plain"}
+            surfaceRole={
+              active && theme.backgroundImageUrl ? "card" : undefined
+            }
+            {...props}
+            color={active ? theme.typography.colors.primary : props.color}
+            elevation={0}
           >
-            {!isCategory && <ChannelIcon type={channel.type} />}
-            {isCategory && (
-              <CaretRightIcon
-                size={12}
-                color={theme.typography.colors.secondary}
-                weight="bold"
-                style={{
-                  transform: [
-                    {
-                      rotate: isCollapsed ? "90deg" : "0deg",
-                    },
-                  ],
-                }}
-              />
-            )}
-            <Typography
-              textColor={isCategory ? "primary" : "secondary"}
-              truncate="single"
-              style={{
-                fontSize: isCategory ? 12 : 14,
-                fontWeight: isCategory
-                  ? "600"
-                  : isUnread || active
-                    ? "700"
-                    : "500",
-                letterSpacing: isCategory ? 0.4 : 0,
-                flexShrink: 1,
-              }}
-            >
-              {channel.name}
-            </Typography>
-          </Box>
-          {!isCategory && (
             <Box
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 4,
-                minWidth: 20,
-                justifyContent: "flex-end",
+                gap: isCategory ? 4 : 6,
+                flex: 1,
+                minWidth: 0,
               }}
             >
-              {mentionCount > 0 && (
-                <Box
+              {!isCategory && renderLeadingIcon()}
+              <Typography
+                level={isCategory ? "label-xs" : "label-sm"}
+                textColor="secondary"
+                truncate="single"
+                style={{
+                  fontWeight: isCategory
+                    ? "400"
+                    : isUnread || active
+                      ? "700"
+                      : "600",
+                  letterSpacing: isCategory ? 0.5 : 0,
+                  flexShrink: 1,
+                }}
+              >
+                {channel.name}
+              </Typography>
+              {isCategory && (
+                <CaretRightIcon
+                  size={12}
+                  color={secondaryColor}
+                  weight="bold"
                   style={{
-                    ...mentionBadgeStyle,
-                    borderRadius: 9999,
-                    backgroundColor: theme.colors.danger,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Typography
-                    level="body-xs"
-                    style={{
-                      color: "#fff",
-                      fontWeight: "600",
-                    }}
-                  >
-                    {mentionCount > 99 ? "99+" : mentionCount}
-                  </Typography>
-                </Box>
-              )}
-              {isUnread && mentionCount === 0 && !active && (
-                <Box
-                  style={{
-                    width: unreadDotSize,
-                    height: unreadDotSize,
-                    borderRadius: 9999,
-                    backgroundColor: theme.typography.colors.primary,
+                    transform: [{ rotate: isCollapsed ? "90deg" : "0deg" }],
                   }}
                 />
               )}
             </Box>
-          )}
-          {isCategory && canManageChannels && (
-            <IconButton
-              size={14}
-              variant="plain"
-              accessibilityLabel={t("a11y.createChannelInCategory")}
-              style={{
-                borderRadius: 9999,
-              }}
-              onPress={() => onCreateInCategory?.()}
-            >
-              <PlusIcon size={12} weight="bold" />
-            </IconButton>
-          )}
-        </Paper>
-      </Pressable>
+            {!isCategory && (
+              <Box style={styles.trailing}>
+                {channelElapsed ? (
+                  <Typography
+                    level="label-xs"
+                    textColor="muted"
+                    style={styles.elapsed}
+                  >
+                    {channelElapsed}
+                  </Typography>
+                ) : null}
+                <UnreadIndicator
+                  mentionCount={mentionCount}
+                  unread={isUnread && !active}
+                />
+              </Box>
+            )}
+            {isCategory && canManageChannels && (
+              <IconButton
+                size={14}
+                variant="plain"
+                accessibilityLabel={t("a11y.createChannelInCategory")}
+                style={{ borderRadius: 9999 }}
+                onPress={() => onCreateInCategory?.()}
+              >
+                <PlusIcon size={12} weight="bold" />
+              </IconButton>
+            )}
+          </Paper>
+        </Pressable>
+        {voiceStates.length > 0 && (
+          <Box style={styles.voiceMembers}>
+            {voiceStates.map((voiceState) => (
+              <VoiceChannelMemberRow
+                key={voiceState.sessionId ?? voiceState.userId}
+                space={space}
+                state={voiceState}
+              />
+            ))}
+          </Box>
+        )}
+      </View>
     );
   },
 );
+
+const styles = StyleSheet.create({
+  customIcon: {
+    width: CHANNEL_ICON_SIZE,
+    height: CHANNEL_ICON_SIZE,
+  },
+  trailing: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minWidth: 20,
+    justifyContent: "flex-end",
+  },
+  elapsed: {
+    flexShrink: 0,
+    fontVariant: ["tabular-nums"],
+  },
+  voiceMembers: {
+    marginTop: 4,
+    marginBottom: 2,
+    paddingLeft: 16,
+  },
+});

@@ -1,144 +1,188 @@
 import { Button } from "@components/Button";
-import { IconButton } from "@components/IconButton";
-import { Paper } from "@components/Paper";
 import { ReorderableVerticalList } from "@components/Reorder/ReorderableVerticalList";
 import { RoleHierarchyLock } from "@components/SpaceSettings/RoleHierarchyLock";
+import { useRoleMemberCounts } from "@components/SpaceSettings/roleMembers";
 import {
+  canAssignRole,
+  filterRoles,
   getHierarchyContext,
-  isRoleHierarchyLocked,
   reorderRoleInHierarchy,
   splitRolesByHierarchy,
 } from "@components/SpaceSettings/roleHierarchy.utils";
+import {
+  SettingsCard,
+  SettingsScroll,
+} from "@components/UserSettings/SettingsField";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
-import { Box, Input, Stack, Typography } from "@mutualzz/ui-native";
-import { useScaledSquareSize } from "@utils/accessibilityLayout";
+import { formatRestError } from "@mutualzz/client";
+import { formatColor } from "@mutualzz/ui-core";
+import { Box, InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Role } from "@stores/objects/Role";
 import type { Space } from "@stores/objects/Space";
 import { observer } from "mobx-react-lite";
-import { ArrowRightIcon, TrashIcon } from "phosphor-react-native";
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView } from "react-native";
+import {
+  CaretRightIcon,
+  MagnifyingGlassIcon,
+  ShieldIcon,
+  UserIcon,
+  UsersFourIcon,
+} from "phosphor-react-native";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Pressable, StyleSheet, View } from "react-native";
 
-interface Props {
+const ROW_INSET = 12;
+const LEADING_WIDTH = 24;
+
+interface RoleRowProps {
   space: Space;
+  role: Role;
+  memberCount?: number;
+  leading?: ReactNode;
+  showLeadingSlot?: boolean;
+  first?: boolean;
+  canDelete: boolean;
 }
 
-const RoleRow = observer(
+export const RoleRow = observer(
   ({
-    role,
     space,
-    hierarchyLocked,
-    showDelete,
-  }: {
-    role: Role;
-    space: Space;
-    hierarchyLocked: boolean;
-    showDelete: boolean;
-  }) => {
+    role,
+    memberCount,
+    leading,
+    showLeadingSlot = true,
+    first,
+    canDelete,
+  }: RoleRowProps) => {
     const { t } = useTranslation("space");
     const { t: tCommon } = useTranslation("common");
+    const app = useAppStore();
+    const { theme } = useTheme();
     const { navigate } = useAppNavigation();
-    const roleColorSize = useScaledSquareSize(14);
-    const memberCount = role.members?.length ?? 0;
     const isEveryone = role.id === space.id;
+    const mutedColor = theme.typography.colors.muted;
 
-    const openRole = () => {
+    const openRole = () =>
       navigate(`/(tabs)/spaces/${space.id}/settings/roles/${role.id}`);
+
+    const confirmDelete = async () => {
+      const confirmed = await app.dialogs.confirm({
+        title: t("roles.delete.title"),
+        description: t("roles.delete.confirm", { name: role.name }),
+        confirmLabel: t("actions.deleteRole"),
+        danger: true,
+      });
+      if (!confirmed) return;
+
+      try {
+        await role.delete();
+      } catch (error) {
+        app.toasts.error(formatRestError(error, tCommon("errors.unknown")));
+      }
     };
 
     return (
-      <Paper
-        variant="plain"
-        style={{
-          padding: 12,
-          borderRadius: 10,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          minWidth: 0,
-        }}
-      >
+      <View style={[styles.row, showLeadingSlot && { paddingLeft: ROW_INSET }]}>
+        {showLeadingSlot ? <View style={styles.leading}>{leading}</View> : null}
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            isEveryone ? t("roles.defaultPermissions") : role.name
+          }
           onPress={openRole}
-          style={{
-            flex: 1,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-            minWidth: 0,
-          }}
+          onLongPress={canDelete ? () => void confirmDelete() : undefined}
+          style={({ pressed }) => [
+            styles.rowButton,
+            !first && {
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopColor: formatColor(theme.typography.colors.primary, {
+                alpha: 10,
+                format: "hexa",
+              }),
+            },
+            pressed && {
+              backgroundColor: formatColor(theme.typography.colors.primary, {
+                alpha: 6,
+                format: "hexa",
+              }),
+            },
+          ]}
         >
-          {hierarchyLocked ? <RoleHierarchyLock /> : null}
-          <Box
-            style={{
-              width: roleColorSize,
-              height: roleColorSize,
-              borderRadius: roleColorSize / 2,
-              backgroundColor: role.color,
-              flexShrink: 0,
-            }}
-          />
-          <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Typography level="body-sm" weight={700} truncate="single">
-              {role.name}
-              {isEveryone ? t("roles.everyoneSuffix") : ""}
+          {isEveryone ? (
+            <UsersFourIcon
+              weight="fill"
+              size={18}
+              color={formatColor(theme.typography.colors.primary)}
+            />
+          ) : (
+            <ShieldIcon weight="fill" size={18} color={role.color} />
+          )}
+          <Box style={styles.rowText}>
+            <Typography level="body-md" weight={700} truncate="single">
+              {isEveryone ? t("roles.defaultPermissions") : role.name}
             </Typography>
-            <Typography level="body-xs" textColor="muted">
-              {t("roles.memberCount", { count: memberCount })}
-            </Typography>
+            {isEveryone ? (
+              <Typography level="body-xs" textColor="muted">
+                {t("roles.everyoneSubtitle")}
+              </Typography>
+            ) : null}
           </Box>
-          <ArrowRightIcon size={18} weight="bold" />
+          {!isEveryone && memberCount !== undefined ? (
+            <View
+              style={styles.count}
+              accessibilityRole="image"
+              accessibilityLabel={t("roles.memberCount", {
+                count: memberCount,
+              })}
+            >
+              <Typography level="body-sm" textColor="muted">
+                {memberCount}
+              </Typography>
+              <UserIcon size={14} color={mutedColor} />
+            </View>
+          ) : null}
+          <CaretRightIcon size={14} color={mutedColor} />
         </Pressable>
-        {showDelete && (
-          <IconButton
-            padding={6}
-            size={16}
-            color="danger"
-            variant="soft"
-            onPress={() => void role.delete()}
-            accessibilityLabel={tCommon("a11y.deleteNamed", {
-              name: role.name,
-            })}
-          >
-            <TrashIcon weight="fill" />
-          </IconButton>
-        )}
-      </Paper>
+      </View>
     );
   },
 );
 
-export const SpaceRolesSettings = observer(({ space }: Props) => {
+export const SpaceRolesSettings = observer(({ space }: { space: Space }) => {
   const { t } = useTranslation("space");
+  const { t: tCommon } = useTranslation("common");
   const app = useAppStore();
+  const { navigate } = useAppNavigation();
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  const { navigate } = useAppNavigation();
+  const [reordering, setReordering] = useState(false);
+  const { data: memberCounts } = useRoleMemberCounts(space.id);
 
   const hierarchyContext = getHierarchyContext(space, space.members.me);
-  const isSearching = search.trim().length > 0;
+  const { fixedRoles, reorderableRoles } = splitRolesByHierarchy(
+    space.roles.byHierarchy.filter((role) => role.id !== space.id),
+    hierarchyContext,
+  );
+  const isSearching = search.trim() !== "";
+  const visibleFixedRoles = filterRoles(fixedRoles, search);
+  const visibleReorderableRoles = filterRoles(reorderableRoles, search);
+  const hasVisibleRoles =
+    visibleFixedRoles.length + visibleReorderableRoles.length > 0;
+  const canDragRoles =
+    hierarchyContext.canReorder &&
+    !isSearching &&
+    !reordering &&
+    visibleReorderableRoles.length > 1;
+  const everyoneRole = space.roles.everyone;
 
-  const roles = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const list = space.roles.sorted;
-    if (!query) return list;
-    return list.filter((role) => role.name.toLowerCase().includes(query));
-  }, [space.roles.sorted, search]);
+  const memberCountOf = (role: Role) =>
+    memberCounts ? (memberCounts[role.id] ?? 0) : undefined;
 
-  const displayRoles = useMemo(() => roles.slice().reverse(), [roles]);
-
-  const { fixedRoles, reorderableRoles } = useMemo(() => {
-    if (!hierarchyContext.canReorder || isSearching) {
-      return { fixedRoles: [] as Role[], reorderableRoles: [] as Role[] };
-    }
-
-    const all = space.roles.byHierarchy.filter((role) => role.id !== space.id);
-    return splitRolesByHierarchy(all, hierarchyContext);
-  }, [hierarchyContext, isSearching, space.id, space.roles.byHierarchy]);
-
-  const everyone = space.roles.everyone;
+  const canDelete = (role: Role) =>
+    role.id !== space.id &&
+    hierarchyContext.canManageRoles &&
+    canAssignRole(hierarchyContext, role);
 
   const createRole = async () => {
     setCreating(true);
@@ -147,101 +191,166 @@ export const SpaceRolesSettings = observer(({ space }: Props) => {
       if (!created) return;
       const role = space.roles.add(created);
       navigate(`/(tabs)/spaces/${space.id}/settings/roles/${role.id}`);
+    } catch (error) {
+      app.toasts.error(formatRestError(error, tCommon("errors.unknown")));
     } finally {
       setCreating(false);
     }
   };
 
-  const handleReorderRoles = (fromIndex: number, toIndex: number) => {
-    void reorderRoleInHierarchy(space, fromIndex, toIndex);
+  const reorderRoles = async (fromIndex: number, toIndex: number) => {
+    setReordering(true);
+    try {
+      const result = await reorderRoleInHierarchy(space, fromIndex, toIndex);
+      if (result === "denied")
+        app.toasts.error(t("roles.hierarchy.cantReorder"));
+    } catch {
+      app.toasts.error(t("roles.hierarchy.failedReorder"));
+    } finally {
+      setReordering(false);
+    }
   };
 
-  if (!app.account) return null;
-
-  const renderRoleRow = (role: Role, showDelete: boolean) => (
-    <RoleRow
-      role={role}
-      space={space}
-      hierarchyLocked={isRoleHierarchyLocked(hierarchyContext, role)}
-      showDelete={showDelete}
-    />
-  );
+  const rowProps = (role: Role, first: boolean) => ({
+    space,
+    role,
+    first,
+    memberCount: memberCountOf(role),
+    canDelete: canDelete(role),
+  });
 
   return (
-    <ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{
-        padding: 16,
-        paddingBottom: 32,
-        gap: 16,
-      }}
-    >
-      <Box style={{ gap: 12 }}>
-        <Input
-          value={search}
-          onChangeText={setSearch}
-          placeholder={t("roles.searchPlaceholder")}
-        />
-        <Button
-          style={{ alignSelf: "flex-start" }}
-          disabled={creating}
-          onPress={() => void createRole()}
-        >
-          {creating ? t("actions.creating") : t("actions.createRole")}
+    <SettingsScroll>
+      <Box style={styles.toolbar}>
+        <Box style={styles.search}>
+          <InputDefault
+            fullWidth
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t("roles.searchPlaceholder")}
+            accessibilityLabel={t("roles.searchPlaceholder")}
+            startDecorator={<MagnifyingGlassIcon size={16} />}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+        </Box>
+        <Button disabled={creating} onPress={() => void createRole()}>
+          {t("actions.createRole")}
         </Button>
       </Box>
 
-      {isSearching || !hierarchyContext.canReorder ? (
-        <Stack style={{ gap: 8 }}>
-          {displayRoles.map((role) => (
-            <RoleRow
-              key={role.id}
-              role={role}
-              space={space}
-              hierarchyLocked={isRoleHierarchyLocked(hierarchyContext, role)}
-              showDelete={role.id !== space.id}
-            />
-          ))}
-        </Stack>
-      ) : (
-        <Stack style={{ gap: 8 }}>
-          {fixedRoles.map((role) => (
-            <RoleRow
-              key={role.id}
-              role={role}
-              space={space}
-              hierarchyLocked
-              showDelete={false}
-            />
-          ))}
+      {hierarchyContext.canReorder ? (
+        <Typography level="body-xs" textColor="muted">
+          {t("roles.hierarchyHint")}
+        </Typography>
+      ) : null}
 
-          {reorderableRoles.length > 0 && (
+      <SettingsCard gap={0} style={styles.card}>
+        {!hasVisibleRoles ? (
+          <Typography level="body-sm" textColor="muted" style={styles.empty}>
+            {isSearching ? t("roles.emptySearch") : t("roles.empty")}
+          </Typography>
+        ) : null}
+
+        {visibleFixedRoles.map((role, index) => (
+          <RoleRow
+            key={role.id}
+            {...rowProps(role, index === 0)}
+            leading={
+              <RoleHierarchyLock
+                size={14}
+                label={t("roles.hierarchy.cantEditRole")}
+              />
+            }
+          />
+        ))}
+
+        {canDragRoles ? (
+          <View style={{ paddingLeft: ROW_INSET }}>
             <ReorderableVerticalList
-              items={reorderableRoles}
-              onReorder={handleReorderRoles}
-              enabled={reorderableRoles.length > 1}
-              dragTarget="handle"
-              rowGap={8}
-              estimatedRowHeight={64}
-              renderItem={(role) =>
-                renderRoleRow(
-                  role,
-                  !isRoleHierarchyLocked(hierarchyContext, role),
-                )
+              items={visibleReorderableRoles}
+              onReorder={(fromIndex, toIndex) =>
+                void reorderRoles(fromIndex, toIndex)
               }
+              dragTarget="handle"
+              rowGap={0}
+              estimatedRowHeight={52}
+              renderItem={(role: Role, index: number) => (
+                <RoleRow
+                  {...rowProps(
+                    role,
+                    index === 0 && visibleFixedRoles.length === 0,
+                  )}
+                  showLeadingSlot={false}
+                />
+              )}
             />
-          )}
-
-          {everyone && (
+          </View>
+        ) : (
+          visibleReorderableRoles.map((role, index) => (
             <RoleRow
-              role={everyone}
-              space={space}
-              hierarchyLocked={false}
-              showDelete={false}
+              key={role.id}
+              {...rowProps(role, index === 0 && visibleFixedRoles.length === 0)}
             />
-          )}
-        </Stack>
-      )}
-    </ScrollView>
+          ))
+        )}
+
+        {everyoneRole && !isSearching ? (
+          <RoleRow {...rowProps(everyoneRole, !hasVisibleRoles)} />
+        ) : null}
+      </SettingsCard>
+    </SettingsScroll>
   );
+});
+
+const styles = StyleSheet.create({
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  search: {
+    flex: 1,
+    minWidth: 0,
+  },
+  card: {
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    overflow: "hidden",
+  },
+  empty: {
+    textAlign: "center",
+    paddingVertical: 32,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    minWidth: 0,
+  },
+  leading: {
+    width: LEADING_WIDTH,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  rowButton: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 14,
+    paddingLeft: 8,
+    paddingRight: 16,
+  },
+  rowText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  count: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
 });

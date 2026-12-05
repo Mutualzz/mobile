@@ -35,7 +35,11 @@ export const SpaceBadge = ({ flags, size = 16 }: Props) => {
       accessibilityRole="image"
       accessibilityLabel={t(`badges.${badge}`)}
     >
-      <BadgeIcon size={size} weight="fill" color={theme.colors.primary} />
+      <BadgeIcon
+        size={size}
+        weight="fill"
+        color={theme.typography.colors.primary}
+      />
     </View>
   );
 };

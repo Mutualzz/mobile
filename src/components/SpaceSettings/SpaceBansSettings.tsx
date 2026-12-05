@@ -1,12 +1,11 @@
 import { Paper } from "@components/Paper";
-import { SpaceMemberUnbanSheet } from "@components/SpaceSettings/SpaceMemberUnbanSheet";
+import { useSpaceMemberUnbanSheet } from "@components/SpaceSettings/SpaceMemberUnbanPage";
 import { UserAvatar } from "@components/User/UserAvatar";
 import {
   SettingsListRow,
   SettingsScroll,
   SettingsSection,
 } from "@components/UserSettings/SettingsField";
-import { useSheet } from "@hooks/useSheet";
 import { Box, Input, Typography } from "@mutualzz/ui-native";
 import type { SpaceBan } from "@stores/objects/SpaceBan";
 import type { Space } from "@stores/objects/Space";
@@ -20,17 +19,10 @@ interface Props {
 }
 
 const BanRow = observer(({ ban, space }: { ban: SpaceBan; space: Space }) => {
-  const { openSheet } = useSheet();
+  const openUnban = useSpaceMemberUnbanSheet();
 
   return (
-    <SettingsListRow
-      onPress={() =>
-        openSheet(
-          `space-ban-${ban.userId}`,
-          <SpaceMemberUnbanSheet ban={ban} space={space} />,
-        )
-      }
-    >
+    <SettingsListRow onPress={() => openUnban(ban, space)}>
       <Paper
         variant="plain"
         style={{
@@ -80,14 +72,11 @@ export const SpaceBansSettings = observer(({ space }: Props) => {
 
   return (
     <SettingsScroll>
-      <SettingsSection
-        title={t("bans.title")}
-        description={t("bans.descriptionShort")}
-      >
+      <SettingsSection description={t("bans.description")}>
         <Input
           value={search}
           onChangeText={setSearch}
-          placeholder={t("bans.searchPlaceholderShort")}
+          placeholder={t("bans.searchPlaceholder")}
           autoCapitalize="none"
         />
       </SettingsSection>

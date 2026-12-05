@@ -1,4 +1,5 @@
 import { useAppStore } from "@hooks/useStores";
+import { formatColor } from "@mutualzz/ui-core";
 import { Typography, useTheme } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import {
@@ -13,6 +14,12 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+
+const CHIP_FILL_ALPHA = 10;
+const CHIP_PRESSED_FILL_ALPHA = 18;
+const CHIP_BORDER_ALPHA = 15;
+const CHIP_ACTIVE_FILL_ALPHA = 20;
+const CHIP_ACTIVE_BORDER_ALPHA = 55;
 
 interface Props {
   query: string;
@@ -37,14 +44,24 @@ function FilterChip({
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: active
-            ? "rgba(88, 101, 242, 0.2)"
-            : pressed
-              ? "rgba(255, 255, 255, 0.1)"
-              : "rgba(255, 255, 255, 0.06)",
-          borderColor: active
-            ? "rgba(88, 101, 242, 0.55)"
-            : "rgba(255, 255, 255, 0.08)",
+          backgroundColor: formatColor(
+            active ? theme.colors.primary : theme.colors.neutral,
+            {
+              alpha: active
+                ? CHIP_ACTIVE_FILL_ALPHA
+                : pressed
+                  ? CHIP_PRESSED_FILL_ALPHA
+                  : CHIP_FILL_ALPHA,
+              format: "hexa",
+            },
+          ),
+          borderColor: formatColor(
+            active ? theme.colors.primary : theme.colors.neutral,
+            {
+              alpha: active ? CHIP_ACTIVE_BORDER_ALPHA : CHIP_BORDER_ALPHA,
+              format: "hexa",
+            },
+          ),
         },
       ]}
     >

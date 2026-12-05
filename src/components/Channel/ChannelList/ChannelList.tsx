@@ -1,35 +1,38 @@
 import { SpaceBadge } from "@components/Space/SpaceBadge";
 import { BridgeChannelList } from "@components/Bridge/BridgeChannelList";
-import { ChannelActionSheet } from "@components/Channel/ChannelActionSheet";
-import { useOpenSpaceActionSheet } from "@components/Space/sheet";
-import { ChannelCreateSheet } from "@components/Channel/ChannelCreateSheet";
-import { CategoryCreateSheet } from "@components/Channel/CategoryCreateSheet";
-import { CategoryDeleteSheet } from "@components/Channel/CategoryDeleteSheet";
-import { ChannelSettingsSheet } from "@components/ChannelSettings/ChannelSettingsSheet";
+import {
+  channelMenuAccess,
+  useChannelActions,
+} from "@components/Channel/ChannelActionsPage";
+import { useSpaceActions } from "@components/Space/sheet/SpaceActionsPage";
+import { useChannelCreatePage } from "@components/Channel/ChannelCreatePage";
 import { IconButton } from "@components/IconButton";
 import { ChannelListItem } from "@components/Channel/ChannelListItem/ChannelListItem";
 import { SidebarNavRow } from "@components/Channel/SidebarNavRow";
 import { Screen, ScreenHeader } from "@components/Screen/Screen";
-import { SpaceInviteToSpaceSheet } from "@components/Space/SpaceInviteToSpaceSheet";
+import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
+import { useSpaceSettingsMenu } from "@components/Space/sheet/SpaceSettingsMenuPage";
+import { useSpaceSettingsAccess } from "@hooks/useSpaceFromRoute";
 import {
   CaretDownIcon,
   CubeIcon,
+  GearSixIcon,
   HashIcon,
-  PlusIcon,
   UserPlusIcon,
 } from "phosphor-react-native";
+import { useChatPanelFocusTarget } from "@contexts/ChatPanels.context";
 import { useKeyboardChromeInset } from "@hooks/useKeyboardChromeInset";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
-import { Box, Sheet, Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { type Channel } from "@stores/objects/Channel";
 import type { SpaceSidebarTab } from "@stores/Space.store";
 import { flattenChannels } from "@utils/channelReorder";
 import { FlashList } from "@shopify/flash-list";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, View } from "react-native";
+import { Pressable } from "react-native";
 import { useLocalSearchParams, usePathname } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import type { BridgeSummary } from "@app-types/bridge";
@@ -44,20 +47,21 @@ export const ChannelList = observer(() => {
   const { theme } = useTheme();
   const { navigate } = useAppNavigation();
   const tabBarInset = useKeyboardChromeInset();
+  const panelFocusTarget = useChatPanelFocusTarget();
   const pathname = usePathname();
   const { bridgeId } = useLocalSearchParams<{ bridgeId?: string }>();
   const onBridgeRoute = pathname.includes("/bridges/") || Boolean(bridgeId);
 
-  const [createChannelOpen, setCreateChannelOpen] = useState(false);
-  const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
-  const [deleteCategory, setDeleteCategory] = useState<Channel | null>(null);
-  const [settingsChannel, setSettingsChannel] = useState<Channel | null>(null);
-  const [actionChannel, setActionChannel] = useState<Channel | null>(null);
-  const [createParent, setCreateParent] = useState<Channel | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const openSpaceActionSheet = useOpenSpaceActionSheet();
+  const openSpaceActions = useSpaceActions();
+  const openChannelCreate = useChannelCreatePage();
+  const openChannelActions = useChannelActions();
+  const openSpaceInvite = useSpaceInvitePage();
+  const openSpaceSettings = useSpaceSettingsMenu();
 
   const space = app.spaces.active;
+  const { me: spaceMe, canManage: canOpenSpaceSettings } =
+    useSpaceSettingsAccess(space);
+  const canInvite = spaceMe?.hasPermission("CreateInvites") ?? false;
   const spaceId = space?.id;
   const sidebarTab: SpaceSidebarTab = spaceId
     ? onBridgeRoute
@@ -71,8 +75,9 @@ export const ChannelList = observer(() => {
     if (tab === "channels" && onBridgeRoute) {
       const mostRecent = app.channels.getMostRecentChannelForSpace(spaceId);
       const preferred =
-        mostRecent ??
-        space.visibleChannels.find((ch) => ch.type !== ChannelType.Category);
+        (mostRecent?.canRedirect && space.members.me?.canViewChannel(mostRecent)
+          ? mostRecent
+          : null) ?? app.channels.getFirstNavigableChannel(spaceId);
       if (preferred) {
         navigate(`/spaces/channel/${preferred.id}`);
       } else {
@@ -84,7 +89,8 @@ export const ChannelList = observer(() => {
   const bridgesQuery = useQuery({
     queryKey: ["me", "bridges"],
     queryFn: () => app.rest.get<BridgeSummary[]>("/@me/bridges"),
-    refetchInterval: 15_000,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
     enabled: Boolean(spaceId),
   });
 
@@ -96,7 +102,6 @@ export const ChannelList = observer(() => {
   const bridgesUnread = spaceId
     ? app.bridgeChat.hasUnreadForSpace(spaceId)
     : false;
-  const spaceMe = space?.members.me;
   const canManageChannels = !!spaceMe?.hasPermission("ManageChannels");
   const visibleChannels = space?.visibleChannels ?? [];
   const activeChannel = app.channels.active;
@@ -110,10 +115,12 @@ export const ChannelList = observer(() => {
     [app.channels, spaceId],
   );
 
-  const openCreateChannel = useCallback((parent?: Channel) => {
-    setCreateParent(parent ?? null);
-    setCreateChannelOpen(true);
-  }, []);
+  const openCreateChannel = useCallback(
+    (parent?: Channel) => {
+      if (space) openChannelCreate(space, parent);
+    },
+    [openChannelCreate, space],
+  );
 
   const renderChannel = useCallback(
     ({ item: channel }: { item: Channel }) => {
@@ -137,16 +144,11 @@ export const ChannelList = observer(() => {
               : undefined
           }
           onLongPress={() => {
-            if (channel.type === ChannelType.Category) {
-              if (canManageChannels) setActionChannel(channel);
-              return;
+            if (channel.isCategory) {
+              const { canEdit, canDelete } = channelMenuAccess(space, channel);
+              if (!canEdit && !canDelete) return;
             }
-            if (
-              channel.type === ChannelType.Text ||
-              channel.type === ChannelType.Voice
-            ) {
-              setActionChannel(channel);
-            }
+            openChannelActions(space, channel);
           }}
         />
       );
@@ -155,6 +157,7 @@ export const ChannelList = observer(() => {
       activeChannel?.id,
       app.channels,
       canManageChannels,
+      openChannelActions,
       openCreateChannel,
       space,
       toggleCategory,
@@ -190,6 +193,7 @@ export const ChannelList = observer(() => {
         }}
       >
         <Pressable
+          ref={panelFocusTarget}
           style={{
             flex: 1,
             minWidth: 0,
@@ -197,13 +201,12 @@ export const ChannelList = observer(() => {
             alignItems: "center",
             gap: 6,
           }}
-          onPress={() =>
-            openSpaceActionSheet(space, { channel: activeChannel })
-          }
+          onPress={() => openSpaceActions(space, { channel: activeChannel })}
         >
-          <SpaceBadge flags={space.flags.toBigInt()} />
+          <SpaceBadge flags={space.flags.toBigInt()} size={14} />
           <Typography
-            level="body-lg"
+            level="label-sm"
+            weight="bold"
             truncate="single"
             style={{ flexShrink: 1 }}
           >
@@ -215,13 +218,34 @@ export const ChannelList = observer(() => {
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "flex-end",
+            gap: 2,
           }}
         >
+          {canOpenSpaceSettings && (
+            <IconButton
+              accessibilityLabel={t("chrome.spaceSettings")}
+              onPress={() => openSpaceSettings(space)}
+              hitSlop={4}
+              size={12}
+              variant="plain"
+            >
+              <GearSixIcon weight="fill" />
+            </IconButton>
+          )}
+          {canInvite && (
+            <IconButton
+              accessibilityLabel={t("chrome.createInviteA11y")}
+              onPress={() => openSpaceInvite(space, activeChannel)}
+              hitSlop={4}
+              size={12}
+              variant="plain"
+            >
+              <UserPlusIcon weight="fill" />
+            </IconButton>
+          )}
           <IconButton
             accessibilityLabel={t("chrome.spaceMenuA11y")}
-            onPress={() =>
-              openSpaceActionSheet(space, { channel: activeChannel })
-            }
+            onPress={() => openSpaceActions(space, { channel: activeChannel })}
             hitSlop={4}
             size={12}
             variant="plain"
@@ -273,74 +297,6 @@ export const ChannelList = observer(() => {
           />
         )}
       </Box>
-
-      <ChannelCreateSheet
-        visible={createChannelOpen}
-        onClose={() => {
-          setCreateChannelOpen(false);
-          setCreateParent(null);
-        }}
-        space={space}
-        parent={createParent ?? undefined}
-      />
-
-      <CategoryCreateSheet
-        visible={createCategoryOpen}
-        onClose={() => setCreateCategoryOpen(false)}
-        space={space}
-      />
-
-      {deleteCategory && (
-        <CategoryDeleteSheet
-          visible
-          channel={deleteCategory}
-          onClose={() => setDeleteCategory(null)}
-        />
-      )}
-
-      {settingsChannel && (
-        <ChannelSettingsSheet
-          visible
-          channel={settingsChannel}
-          onClose={() => setSettingsChannel(null)}
-        />
-      )}
-
-      {actionChannel && (
-        <ChannelActionSheet
-          space={space}
-          channel={actionChannel}
-          visible
-          onClose={() => setActionChannel(null)}
-          onOpenSettings={() => {
-            setSettingsChannel(actionChannel);
-            setActionChannel(null);
-          }}
-          onDeleteCategory={
-            actionChannel.type === ChannelType.Category
-              ? () => {
-                  setDeleteCategory(actionChannel);
-                  setActionChannel(null);
-                }
-              : undefined
-          }
-        />
-      )}
-
-      <Sheet
-        open={inviteOpen}
-        onClose={() => setInviteOpen(false)}
-        showCloseButton={false}
-        enableDynamicSizing
-      >
-        <View style={{ width: "100%", padding: 16 }}>
-          <SpaceInviteToSpaceSheet
-            space={space}
-            channel={activeChannel}
-            onClose={() => setInviteOpen(false)}
-          />
-        </View>
-      </Sheet>
     </Screen>
   );
 });

@@ -1,18 +1,28 @@
 import { SpaceChannelsSettings } from "@components/SpaceSettings/SpaceChannelsSettings";
 import { SpaceSettingsScreen } from "@components/SpaceSettings/SpaceSettingsScreen";
-import { useRequireSpaceSettingsAccess } from "@hooks/useSpaceFromRoute";
-import { spacePageTitleKeys } from "@mutualzz/i18n";
+import { useSpaceFromRoute } from "@hooks/useSpaceFromRoute";
+import { useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-const SpaceChannelsSettingsPage = () => {
-  const { t } = useTranslation("space");
-  const { space } = useRequireSpaceSettingsAccess();
-  if (!space) return null;
+const SpaceChannelReorderPage = () => {
+  const { t } = useTranslation("chat");
+  const router = useRouter();
+  const { space, spaceId } = useSpaceFromRoute();
+  const canManageChannels =
+    space?.members.me?.hasPermission("ManageChannels") ?? false;
+
+  useEffect(() => {
+    if (!spaceId) return;
+    if (!space || !canManageChannels) router.back();
+  }, [spaceId, space, canManageChannels, router]);
+
+  if (!space || !canManageChannels) return null;
 
   return (
     <SpaceSettingsScreen
-      title={t(spacePageTitleKeys.channels)}
+      title={t("contextMenu.reorderChannels")}
       contentStyle={{ flex: 1 }}
     >
       <SpaceChannelsSettings space={space} />
@@ -20,4 +30,4 @@ const SpaceChannelsSettingsPage = () => {
   );
 };
 
-export default observer(SpaceChannelsSettingsPage);
+export default observer(SpaceChannelReorderPage);

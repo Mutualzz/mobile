@@ -17,7 +17,3 @@ export const SPACE_MUTE_DURATIONS: readonly {
   { duration: "1w", labelKey: "contextMenu.muteDuration1w" },
   { duration: "forever", labelKey: "contextMenu.muteUntilTurnBackOn" },
 ];
-
-export const SPACE_MUTE_TIMED_DURATIONS = SPACE_MUTE_DURATIONS.filter(
-  (entry) => entry.duration !== "forever",
-);

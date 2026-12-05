@@ -8,31 +8,34 @@ import {
   SIDEBAR_RAIL_ITEM_SIZE,
 } from "@components/SidebarPill";
 import { SidebarSpace } from "@components/Space/SidebarSpace";
-import { SpaceInviteSheet } from "@components/Space/SpaceInviteSheet";
+import { useSpaceJoinSheet } from "@components/Space/SpaceJoinPage";
 import {
   CheckIcon,
   DotsSixVerticalIcon,
-  PlusIcon,
+  PlusCircleIcon,
 } from "phosphor-react-native";
 import { useKeyboardChromeInset } from "@hooks/useKeyboardChromeInset";
 import { useBridgeListSync } from "@hooks/useBridgeListSync";
 import { useNavigateToModeHub } from "@hooks/useNavigateToModeHub";
-import { useSheet } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
+import { UnreadIndicator } from "@components/UnreadIndicator";
+import { useTheme } from "@mutualzz/ui-native";
 import { usePathname } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { StyleSheet, View } from "react-native";
 
 export const SpacesSidebar = observer(() => {
   const app = useAppStore();
+  const { theme } = useTheme();
   const { t } = useTranslation("space");
   useBridgeListSync();
   const { navigateToModeHub, navigateToSpaceHub } = useNavigateToModeHub();
-  const { openSheet } = useSheet();
+  const openJoinSpace = useSpaceJoinSheet();
   const pathname = usePathname();
   const tabBarInset = useKeyboardChromeInset();
-  const [isReordering, setIsReordering] = useState(false);
+  const isReordering = app.railReordering;
 
   const onDms = pathname.startsWith("/@me") || app.mode === "@me";
 
@@ -42,6 +45,8 @@ export const SpacesSidebar = observer(() => {
       return "unread";
     return "none";
   })();
+
+  const dmMentionCount = onDms ? 0 : app.channels.dmMentionCount;
 
   const spaces = app.spaces.positioned;
   const canReorderSpaces = spaces.length > 1;
@@ -74,14 +79,28 @@ export const SpacesSidebar = observer(() => {
       elevation={app.settings?.preferEmbossed ? 2 : 0}
     >
       <SidebarRailSlot type={dmPillType} style={{ marginBottom: 4 }}>
-        <AppLogo
-          size={SIDEBAR_RAIL_ITEM_SIZE}
-          selected={onDms}
-          onPress={() => {
-            if (onDms || isReordering) return;
-            navigateToModeHub("@me");
-          }}
-        />
+        <View>
+          <AppLogo
+            size={SIDEBAR_RAIL_ITEM_SIZE}
+            selected={onDms}
+            onPress={() => {
+              if (onDms || isReordering) return;
+              navigateToModeHub("@me");
+            }}
+          />
+          {dmMentionCount > 0 ? (
+            <View pointerEvents="none" style={styles.dmBadge}>
+              <UnreadIndicator
+                mentionCount={dmMentionCount}
+                unread
+                style={{
+                  borderWidth: 2,
+                  borderColor: theme.colors.background,
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
       </SidebarRailSlot>
 
       <ReorderableVerticalList
@@ -111,18 +130,19 @@ export const SpacesSidebar = observer(() => {
 
       <IconButton
         shape="circle"
-        color="success"
-        variant="outlined"
-        padding={10}
+        color="primary"
+        variant="soft"
+        padding={8}
         style={{
           alignSelf: "center",
           opacity: isReordering ? 0.35 : 1,
         }}
         size="md"
+        accessibilityLabel={t("sidebar.createSpace")}
         disabled={isReordering}
-        onPress={() => openSheet("space-invite", <SpaceInviteSheet />)}
+        onPress={openJoinSpace}
       >
-        <PlusIcon weight="bold" />
+        <PlusCircleIcon weight="fill" />
       </IconButton>
 
       {canReorderSpaces ? (
@@ -138,7 +158,7 @@ export const SpacesSidebar = observer(() => {
               ? t("sidebar.doneReorderingA11y")
               : t("sidebar.reorderA11y")
           }
-          onPress={() => setIsReordering((value) => !value)}
+          onPress={() => app.setRailReordering(!isReordering)}
         >
           {isReordering ? (
             <CheckIcon weight="bold" />
@@ -149,4 +169,12 @@ export const SpacesSidebar = observer(() => {
       ) : null}
     </Screen>
   );
+});
+
+const styles = StyleSheet.create({
+  dmBadge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+  },
 });

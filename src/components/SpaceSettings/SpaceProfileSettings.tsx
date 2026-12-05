@@ -1,3 +1,4 @@
+import { SettingsDraft } from "@contexts/SettingsDrafts.context";
 import { MarkdownInput } from "@components/Markdown/MarkdownInput/MarkdownInput";
 import { Button } from "@components/Button";
 import { Paper } from "@components/Paper";
@@ -23,6 +24,13 @@ interface Props {
   space: Space;
 }
 
+function extensionForMime(mime: string) {
+  if (mime.includes("png")) return "png";
+  if (mime.includes("gif")) return "gif";
+  if (mime.includes("webp")) return "webp";
+  return "jpg";
+}
+
 export const SpaceProfileSettings = observer(({ space }: Props) => {
   const { t } = useTranslation("space");
   const { t: tSettings } = useTranslation("settings");
@@ -39,10 +47,7 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
     end: 0,
   });
   const [imageFile, setImageFile] = useState<string | null>(null);
-  const [originalFile, setOriginalFile] = useState<Blob | null>(null);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<object | null>(
-    null,
-  );
+  const [imageMime, setImageMime] = useState("image/jpeg");
   const [removeIcon, setRemoveIcon] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,11 +65,12 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
 
       if (removeIcon) {
         formData.append("icon", "");
-      } else if (originalFile) {
-        formData.append("icon", originalFile);
-        if (croppedAreaPixels) {
-          formData.append("crop", JSON.stringify(croppedAreaPixels));
-        }
+      } else if (imageFile) {
+        formData.append("icon", {
+          uri: imageFile,
+          type: imageMime,
+          name: `space-icon.${extensionForMime(imageMime)}`,
+        } as unknown as Blob);
       }
 
       return app.rest.patchFormData<APISpace>(`/spaces/${space.id}`, formData);
@@ -72,15 +78,16 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
     onSuccess: (updated) => {
       space.update(updated);
       setImageFile(null);
-      setOriginalFile(null);
-      setCroppedAreaPixels(null);
+      setImageMime("image/jpeg");
       setRemoveIcon(false);
       setError(null);
+      app.toasts.success(t("profile.updatedSuccess"));
     },
     onError: (err: HttpException) => {
-      setError(
-        err.errors?.[0]?.message ?? err.message ?? t("profile.genericError"),
-      );
+      const message =
+        err.errors?.[0]?.message ?? err.message ?? t("profile.genericError");
+      setError(message);
+      app.toasts.error(message);
     },
   });
 
@@ -90,26 +97,20 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
       cropping: true,
       cropperCircleOverlay: true,
     })
-      .then(async (image) => {
-        setCroppedAreaPixels(image.cropRect ?? null);
-        const res = await fetch(image.path);
-        const blob = await res.blob();
-        const reader = new FileReader();
-        reader.onload = () => {
-          setImageFile(reader.result as string);
-          setOriginalFile(blob);
-        };
-        reader.readAsDataURL(blob);
+      .then((image) => {
+        setImageFile(image.path);
+        setImageMime(image.mime ?? "image/jpeg");
         setRemoveIcon(false);
         setError(null);
       })
-      .catch(() => { return; });
+      .catch(() => {
+        return;
+      });
   };
 
   const clearImage = () => {
     setImageFile(null);
-    setOriginalFile(null);
-    setCroppedAreaPixels(null);
+    setImageMime("image/jpeg");
   };
 
   return (
@@ -199,7 +200,7 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
               onPress={() => setRemoveIcon(true)}
               disabled={saving}
             >
-              {tSettings("profile.remove")}
+              {t("channels.removeIcon")}
             </Button>
           )}
 
@@ -210,7 +211,7 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
               onPress={() => setRemoveIcon(false)}
               disabled={saving}
             >
-              {tCommon("restore")}
+              {t("channels.restoreIcon")}
             </Button>
           )}
         </Box>
@@ -247,6 +248,10 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
           elevation={app.settings?.preferEmbossed ? 2 : 0}
         >
           <MarkdownInput
+            paddingLeft={14}
+            paddingRight={14}
+            paddingTop={12}
+            paddingBottom={12}
             value={description}
             onChange={setDescription}
             selection={descriptionSelection}
@@ -267,38 +272,19 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
         </Typography>
       )}
 
-      <Box
-        style={{
-          flexDirection: "row",
-          gap: 8,
-          justifyContent: "flex-end",
+      <SettingsDraft
+        dirty={hasChanges}
+        saving={saving}
+        canSave={name.trim().length > 0}
+        onSave={() => saveProfile()}
+        onReset={() => {
+          setName(space.name);
+          setDescription(space.description ?? "");
+          clearImage();
+          setRemoveIcon(false);
+          setError(null);
         }}
-      >
-        {hasChanges && (
-          <Button
-            variant="plain"
-            disabled={saving}
-            onPress={() => {
-              setName(space.name);
-              setDescription(space.description ?? "");
-              clearImage();
-              setRemoveIcon(false);
-              setError(null);
-            }}
-          >
-            {tSettings("themeCreator.actions.reset")}
-          </Button>
-        )}
-        <Button
-          color="success"
-          disabled={!hasChanges || saving || !name.trim()}
-          onPress={() => saveProfile()}
-        >
-          {saving
-            ? tSettings("profile.saving")
-            : tSettings("profile.saveChanges")}
-        </Button>
-      </Box>
+      />
     </Box>
   );
 });

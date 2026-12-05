@@ -2,102 +2,137 @@ import type { PermissionFlag } from "@mutualzz/bitfield";
 import type { ComponentType } from "react";
 import type { IconProps } from "phosphor-react-native";
 import {
-    CubeIcon,
-    GavelIcon,
-    HashIcon,
-    PaletteIcon,
-    PaperPlaneTiltIcon,
-    PencilSimpleIcon,
-    SmileyIcon,
-    TreeStructureIcon,
+  CubeIcon,
+  GavelIcon,
+  PaintBrushIcon,
+  PaletteIcon,
+  PaperPlaneTiltIcon,
+  SmileyIcon,
+  TreeStructureIcon,
 } from "phosphor-react-native";
 
 export type SpaceSettingsPage =
-    | "profile"
-    | "theme"
-    | "channels"
-    | "invites"
-    | "roles"
-    | "expressions"
-    | "bans"
-    | "minecraft-bridge";
+  | "profile"
+  | "theme"
+  | "invites"
+  | "roles"
+  | "expressions"
+  | "bans"
+  | "minecraft-bridge";
 
-export type SpaceSettingsCategory = "people" | "integrations" | "moderation";
+export type SpaceSettingsCategory =
+  | "space"
+  | "content"
+  | "people"
+  | "moderation"
+  | "integrations";
 
 export interface SpaceSettingsPageDef {
-    label: SpaceSettingsPage;
-    Icon: ComponentType<IconProps>;
-    permissions: PermissionFlag[];
+  label: SpaceSettingsPage;
+  titleKey: string;
+  Icon: ComponentType<IconProps>;
+  iconRotation?: number;
+  permissions: PermissionFlag[];
 }
 
-export const spaceSettingsPages: Record<
-    SpaceSettingsCategory,
-    SpaceSettingsPageDef[]
-> = {
-    people: [
-        {
-            label: "profile",
-            Icon: PencilSimpleIcon,
-            permissions: ["ManageSpace"],
-        },
-        {
-            label: "theme",
-            Icon: PaletteIcon,
-            permissions: ["ManageSpace"],
-        },
-        {
-            label: "roles",
-            Icon: TreeStructureIcon,
-            permissions: ["ManageRoles"],
-        },
-        {
-            label: "channels",
-            Icon: HashIcon,
-            permissions: ["ManageChannels"],
-        },
-        {
-            label: "invites",
-            Icon: PaperPlaneTiltIcon,
-            permissions: ["ManageChannels", "CreateInvites"],
-        },
-        {
-            label: "expressions",
-            Icon: SmileyIcon,
-            permissions: ["ManageExpressions", "CreateExpressions"],
-        },
-    ],
-    integrations: [
-        {
-            label: "minecraft-bridge",
-            Icon: CubeIcon,
-            permissions: ["ManageSpace"],
-        },
-    ],
-    moderation: [
-        {
-            label: "bans",
-            Icon: GavelIcon,
-            permissions: ["BanMembers"],
-        },
-    ],
-};
+export interface SpaceSettingsCategoryDef {
+  category: SpaceSettingsCategory;
+  titleKey: string;
+  pages: SpaceSettingsPageDef[];
+}
 
-export function canOpenSpaceSettings(spaceMe: {
-    hasAnyPermission: (flags: PermissionFlag[]) => boolean;
-}) {
-    return Object.values(spaceSettingsPages).some((pages) =>
-        pages.some((page) => spaceMe.hasAnyPermission(page.permissions)),
+interface SpaceSettingsMember {
+  hasAnyPermission: (flags: PermissionFlag[]) => boolean;
+}
+
+export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
+  {
+    category: "space",
+    titleKey: "nav.categories.space",
+    pages: [
+      {
+        label: "profile",
+        titleKey: "nav.pages.profile",
+        Icon: PaintBrushIcon,
+        permissions: ["ManageSpace"],
+      },
+      {
+        label: "theme",
+        titleKey: "nav.pages.theme",
+        Icon: PaletteIcon,
+        permissions: ["ManageSpace"],
+      },
+    ],
+  },
+  {
+    category: "content",
+    titleKey: "nav.categories.content",
+    pages: [
+      {
+        label: "expressions",
+        titleKey: "nav.pages.expressions",
+        Icon: SmileyIcon,
+        permissions: ["ManageExpressions", "CreateExpressions"],
+      },
+    ],
+  },
+  {
+    category: "people",
+    titleKey: "nav.categories.people",
+    pages: [
+      {
+        label: "roles",
+        titleKey: "nav.pages.roles",
+        Icon: TreeStructureIcon,
+        iconRotation: 90,
+        permissions: ["ManageRoles"],
+      },
+      {
+        label: "invites",
+        titleKey: "nav.pages.invites",
+        Icon: PaperPlaneTiltIcon,
+        permissions: ["ManageSpace"],
+      },
+    ],
+  },
+  {
+    category: "moderation",
+    titleKey: "nav.categories.moderation",
+    pages: [
+      {
+        label: "bans",
+        titleKey: "nav.pages.bans",
+        Icon: GavelIcon,
+        permissions: ["BanMembers"],
+      },
+    ],
+  },
+  {
+    category: "integrations",
+    titleKey: "nav.categories.integrations",
+    pages: [
+      {
+        label: "minecraft-bridge",
+        titleKey: "nav.pages.minecraftBridge",
+        Icon: CubeIcon,
+        permissions: ["ManageSpace"],
+      },
+    ],
+  },
+];
+
+export function getVisibleSpaceSettingsCategories(
+  spaceMe: SpaceSettingsMember,
+): SpaceSettingsCategoryDef[] {
+  return spaceSettingsCategories.flatMap((category) => {
+    const pages = category.pages.filter((page) =>
+      spaceMe.hasAnyPermission(page.permissions),
     );
+    if (pages.length === 0) return [];
+    return [{ ...category, pages }];
+  });
 }
 
-export function getVisibleSpaceSettingsPages(spaceMe: {
-    hasAnyPermission: (flags: PermissionFlag[]) => boolean;
-}) {
-    return Object.entries(spaceSettingsPages).flatMap(([category, pages]) => {
-        const visible = pages.filter((page) =>
-            spaceMe.hasAnyPermission(page.permissions),
-        );
-        if (visible.length === 0) return [];
-        return [{ category: category as SpaceSettingsCategory, pages: visible }];
-    });
+export function canOpenSpaceSettings(spaceMe: SpaceSettingsMember) {
+  return getVisibleSpaceSettingsCategories(spaceMe).length > 0;
 }

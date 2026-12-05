@@ -1,6 +1,6 @@
 import { Paper } from "@components/Paper";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
-import { useScaledSquareSize } from "@utils/accessibilityLayout";
+import { UnreadIndicator } from "@components/UnreadIndicator";
 import type { ComponentType } from "react";
 import type { IconProps } from "phosphor-react-native";
 import { Pressable } from "react-native";
@@ -21,7 +21,6 @@ export const SidebarNavRow = ({
   onPress,
 }: Props) => {
   const { theme } = useTheme();
-  const unreadDotSize = useScaledSquareSize(8);
 
   return (
     <Pressable
@@ -46,6 +45,7 @@ export const SidebarNavRow = ({
         }}
         variant={active ? "soft" : "plain"}
         surfaceRole={active && theme.backgroundImageUrl ? "card" : undefined}
+        color={active ? theme.typography.colors.primary : undefined}
         elevation={0}
       >
         <Box
@@ -59,31 +59,22 @@ export const SidebarNavRow = ({
         >
           <RowIcon
             color={theme.typography.colors.secondary}
-            size={13}
+            size={14}
             weight="fill"
           />
           <Typography
+            level="label-sm"
             textColor="secondary"
             truncate="single"
             style={{
-              fontSize: 14,
-              fontWeight: unread || active ? "700" : "500",
+              fontWeight: unread || active ? "700" : "600",
               flexShrink: 1,
             }}
           >
             {label}
           </Typography>
         </Box>
-        {unread && !active && (
-          <Box
-            style={{
-              width: unreadDotSize,
-              height: unreadDotSize,
-              borderRadius: 9999,
-              backgroundColor: theme.typography.colors.primary,
-            }}
-          />
-        )}
+        <UnreadIndicator mentionCount={0} unread={unread && !active} />
       </Paper>
     </Pressable>
   );

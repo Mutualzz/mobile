@@ -1,392 +1,305 @@
 import { Button } from "@components/Button";
-import { Paper } from "@components/Paper";
-import { RoleHierarchyAssignLock } from "@components/SpaceSettings/RoleHierarchyLock";
+import { IconButton } from "@components/IconButton";
+import { ListSkeleton } from "@components/Skeletons/ListRowSkeleton";
+import { useRoleAddMembersSheet } from "@components/SpaceSettings/RoleAddMembersPage";
 import {
-  canAssignRole,
-  getHierarchyContext,
-} from "@components/SpaceSettings/roleHierarchy.utils";
+  invalidateRoleMembers,
+  roleMembersKey,
+} from "@components/SpaceSettings/roleMembers";
+import { SettingsCard } from "@components/UserSettings/SettingsField";
 import { UserAvatar } from "@components/User/UserAvatar";
-import { useSheet } from "@hooks/useSheet";
+import { useAppStore } from "@hooks/useStores";
+import { formatColor } from "@mutualzz/ui-core";
+import { Box, InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
+import { ROLE_MEMBERS_PAGE_SIZE } from "@mutualzz/validators";
 import type { Role } from "@stores/objects/Role";
-import { Box, Input, Typography, useTheme } from "@mutualzz/ui-native";
+import type { Space } from "@stores/objects/Space";
+import type { FetchedSpaceMember } from "@stores/SpaceMember.store";
 import {
-  useScaledSheetListMaxHeight,
-  useScaledSquareSize,
-} from "@utils/accessibilityLayout";
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
-import { useEffect, useMemo, useState } from "react";
+import { MagnifyingGlassIcon, XIcon } from "phosphor-react-native";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable } from "react-native";
-import { PlusIcon, XIcon } from "phosphor-react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 
 interface Props {
+  space: Space;
   role: Role;
+  canEdit: boolean;
 }
 
-export const SpaceRoleEditManageMembers = observer(({ role }: Props) => {
-  const { t } = useTranslation("space");
-  const { t: tCommon } = useTranslation("common");
-  const { theme } = useTheme();
-  const removeButtonSize = useScaledSquareSize(26);
-  const { openSheet } = useSheet();
-  const [search, setSearch] = useState("");
+interface RoleMembersPage {
+  members: FetchedSpaceMember[];
+  hasMore: boolean;
+}
 
-  useEffect(() => {
-    role.space?.members.requestRole(role.id);
-    role.space?.members.requestRole(role.space.id);
-  }, [role]);
-  const space = role.space;
-  const hierarchyContext = space
-    ? getHierarchyContext(space, space.members.me)
-    : null;
-  const canManageRole = hierarchyContext
-    ? canAssignRole(hierarchyContext, role)
-    : false;
+interface RoleMemberRowProps {
+  space: Space;
+  role: Role;
+  canEdit: boolean;
+  userId: string;
+  first: boolean;
+}
 
-  const members = useMemo(
-    () =>
-      (role.members ?? []).filter((member) => {
-        if (!search.trim()) return true;
-        const q = search.trim().toLowerCase();
-        return (
-          member.displayName.toLowerCase().includes(q) ||
-          member.user?.username.toLowerCase().includes(q)
-        );
-      }),
-    [role.members, search],
-  );
+const SEARCH_DELAY_MS = 300;
+const MAX_QUERY_LENGTH = 32;
 
-  const emptyLabel = (() => {
-    if (!role.members?.length && !search.trim()) {
-      return t("roles.members.emptyAssigned");
-    }
-    if (!members.length && search.trim()) {
-      return t("roles.members.emptySearch");
-    }
-    return null;
-  })();
+const RoleMemberRow = observer(
+  ({ space, role, canEdit, userId, first }: RoleMemberRowProps) => {
+    const { t } = useTranslation("space");
+    const app = useAppStore();
+    const { theme } = useTheme();
+    const queryClient = useQueryClient();
+    const member = space.members.get(userId);
+    const canRemove =
+      canEdit &&
+      !!member &&
+      !!space.members.me?.canManageMember(member, "ManageRoles");
 
-  const openAddMembersSheet = () => {
-    const space = role.space;
-    if (!space || !canManageRole) return;
-
-    const sheetId = `add-role-members-${role.id}`;
-
-    const eligible = space.members.all.filter((member) => {
-      if (member.roles.has(role.id)) return false;
-      const me = space.members.me;
-      return me?.canManageMember?.(member, "ManageRoles") ?? false;
+    const { mutate: removeMember, isPending } = useMutation({
+      mutationKey: ["remove-role-member", role.id, userId],
+      mutationFn: async () => member?.removeRole(role),
+      onError: () => app.toasts.error(t("roles.members.removeFailed")),
+      onSettled: () => invalidateRoleMembers(queryClient, space.id, role.id),
     });
 
-    openSheet(
-      sheetId,
-      <AddMembersSheet
-        sheetId={sheetId}
-        role={role}
-        eligibleMemberIds={eligible.map((m) => m.userId)}
-      />,
-    );
-  };
-
-  return (
-    <Box style={{ gap: 16 }}>
-      <Paper
-        style={{
-          padding: 12,
-          borderRadius: 12,
-          gap: 8,
-          minWidth: 0,
-        }}
-      >
-        <Typography level="body-md" weight={700}>
-          {t("roles.members.title")}
-        </Typography>
-        <Typography level="body-sm" textColor="muted">
-          {t("roles.members.description")}
-        </Typography>
-        {!canManageRole && (
-          <Box
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              marginTop: 4,
-            }}
-          >
-            <RoleHierarchyAssignLock />
-            <Typography level="body-sm" textColor="muted" style={{ flex: 1 }}>
-              {t("roles.hierarchy.cantManageMembers")}
-            </Typography>
-          </Box>
-        )}
-      </Paper>
-
-      <Box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        <Box style={{ flex: 1 }}>
-          <Input
-            value={search}
-            onChangeText={setSearch}
-            placeholder={t("roles.members.searchPlaceholder")}
-            autoCapitalize="none"
-          />
-        </Box>
-        {canManageRole ? (
-          <Button
-            size="sm"
-            startDecorator={<PlusIcon size={18} weight="bold" />}
-            onPress={openAddMembersSheet}
-          >
-            {t("roles.members.addTitle")}
-          </Button>
-        ) : null}
-      </Box>
-
-      {emptyLabel ? (
-        <Typography
-          level="body-sm"
-          textColor="muted"
-          style={{ textAlign: "center", paddingVertical: 24 }}
-        >
-          {emptyLabel}
-        </Typography>
-      ) : (
-        <FlatList
-          data={members}
-          keyExtractor={(member) => member.id}
-          ItemSeparatorComponent={() => <Box style={{ height: 8 }} />}
-          renderItem={({ item: member }) => {
-            const canRemove =
-              canManageRole &&
-              (member.space?.members.me?.canManageMember?.(
-                member,
-                "ManageRoles",
-              ) ??
-                false);
-
-            return (
-              <Paper
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 10,
-                  borderRadius: 10,
-                }}
-              >
-                <Box
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
-                    flex: 1,
-                    minWidth: 0,
-                  }}
-                >
-                  <UserAvatar user={member.user ?? null} size={32} />
-                  <Box style={{ flex: 1, minWidth: 0 }}>
-                    <Typography truncate="single">
-                      {member.displayName}
-                    </Typography>
-                    <Typography level="body-xs" textColor="muted">
-                      @{member.user?.username}
-                    </Typography>
-                  </Box>
-                </Box>
-
-                {canRemove && (
-                  <Pressable
-                    onPress={() => void member.removeRole(role)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={tCommon("a11y.removeMemberFromRole", {
-                      member: member.displayName,
-                      role: role.name,
-                    })}
-                  >
-                    <Box
-                      style={{
-                        width: removeButtonSize,
-                        height: removeButtonSize,
-                        borderRadius: removeButtonSize / 2,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: `${theme.colors.neutral}22`,
-                      }}
-                    >
-                      <XIcon size={16} weight="bold" />
-                    </Box>
-                  </Pressable>
-                )}
-              </Paper>
-            );
-          }}
-        />
-      )}
-    </Box>
-  );
-});
-
-interface AddMembersSheetProps {
-  sheetId: string;
-  role: Role;
-  eligibleMemberIds: string[];
-}
-
-const AddMembersSheet = observer(
-  ({ sheetId, role, eligibleMemberIds }: AddMembersSheetProps) => {
-    const { t } = useTranslation("space");
-    const { t: tCommon } = useTranslation("common");
-    const { t: tChat } = useTranslation("chat");
-    const { closeSheet } = useSheet();
-    const listMaxHeight = useScaledSheetListMaxHeight();
-    const [search, setSearch] = useState("");
-    const [selectedIds, setSelectedIds] = useState<string[]>([]);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const space = role.space;
-    const members = useMemo(() => {
-      if (!space) return [];
-      const all = eligibleMemberIds
-        .map((id) => space.members.get(id))
-        .filter(Boolean);
-
-      if (!search.trim()) return all;
-      const q = search.trim().toLowerCase();
-      return all.filter(
-        (member) =>
-          member!.displayName.toLowerCase().includes(q) ||
-          member!.user?.username.toLowerCase().includes(q),
-      );
-    }, [eligibleMemberIds, search, space]);
-
-    const toggle = (id: string) => {
-      setSelectedIds((prev) =>
-        prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id],
-      );
-    };
-
-    const addMembers = async () => {
-      if (!selectedIds.length || saving) return;
-      setSaving(true);
-      setError(null);
-      try {
-        await role.addMembers(selectedIds);
-        closeSheet(sheetId);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : t("roles.members.addFailed"));
-      } finally {
-        setSaving(false);
-      }
-    };
-
     return (
-      <Box
-        style={{
-          padding: 16,
-          gap: 12,
-          maxHeight: "90%",
-        }}
+      <View
+        style={[
+          styles.memberRow,
+          !first && {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: formatColor(theme.typography.colors.primary, {
+              alpha: 10,
+              format: "hexa",
+            }),
+          },
+        ]}
       >
-        <Typography level="body-md" weight={700}>
-          {t("roles.members.addTitle")}
-        </Typography>
-        <Typography level="body-sm" textColor="muted">
-          {t("roles.members.addDescription", {
-            max: 30,
-            roleName: role.name,
-          })}
-        </Typography>
-
-        <Input
-          value={search}
-          onChangeText={setSearch}
-          placeholder={t("roles.members.searchPlaceholder")}
-          autoCapitalize="none"
-        />
-
-        {members.length === 0 ? (
-          <Typography
-            level="body-sm"
-            textColor="muted"
-            style={{ paddingVertical: 16 }}
-          >
-            {eligibleMemberIds.length === 0
-              ? t("roles.members.noEligible")
-              : t("roles.members.emptySearch")}
-          </Typography>
+        {member ? (
+          <Box style={styles.memberInfo}>
+            <UserAvatar user={member.user} size={36} />
+            <Box style={styles.memberText}>
+              <Typography level="body-md" weight={500} truncate="single">
+                {member.displayName}
+              </Typography>
+              <Typography level="body-xs" textColor="muted" truncate="single">
+                @{member.user?.username}
+              </Typography>
+            </Box>
+          </Box>
         ) : (
-          <FlatList
-            data={members}
-            keyExtractor={(member) => member!.id}
-            style={{ maxHeight: listMaxHeight }}
-            ItemSeparatorComponent={() => <Box style={{ height: 8 }} />}
-            renderItem={({ item: member }) => {
-              const isSelected = selectedIds.includes(member!.id);
-              return (
-                <Pressable
-                  onPress={() => toggle(member!.id)}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={member!.displayName}
-                  accessibilityState={{ checked: isSelected }}
-                >
-                  <Paper
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 12,
-                      padding: 10,
-                      borderRadius: 10,
-                      opacity: isSelected ? 1 : 0.95,
-                    }}
-                  >
-                    <UserAvatar user={member!.user ?? null} size={32} />
-                    <Box style={{ flex: 1, minWidth: 0 }}>
-                      <Typography truncate="single">
-                        {member!.displayName}
-                      </Typography>
-                      <Typography level="body-xs" textColor="muted">
-                        @{member!.user?.username}
-                      </Typography>
-                    </Box>
-                    <Typography color="primary">
-                      {isSelected ? tChat("dm.selected") : ""}
-                    </Typography>
-                  </Paper>
-                </Pressable>
-              );
-            }}
-          />
+          <Box style={styles.memberInfo} />
         )}
-
-        {error && (
-          <Typography
-            level="body-sm"
+        {canRemove ? (
+          <IconButton
+            size="sm"
+            variant="plain"
             color="danger"
-            accessibilityLiveRegion="polite"
+            accessibilityLabel={t("roles.members.removeFromRole")}
+            disabled={isPending}
+            onPress={() => removeMember()}
           >
-            {error}
-          </Typography>
-        )}
-
-        <Box
-          style={{
-            flexDirection: "row",
-            gap: 8,
-            marginTop: 8,
-          }}
-        >
-          <Button
-            expand
-            disabled={!selectedIds.length || saving}
-            onPress={() => void addMembers()}
-          >
-            {selectedIds.length
-              ? t("actions.addMembersCount", { count: selectedIds.length })
-              : tCommon("add")}
-          </Button>
-        </Box>
-      </Box>
+            <XIcon weight="bold" />
+          </IconButton>
+        ) : null}
+      </View>
     );
   },
 );
+
+export const SpaceRoleEditManageMembers = observer(
+  ({ space, role, canEdit }: Props) => {
+    const { t } = useTranslation("space");
+    const { t: tChat } = useTranslation("chat");
+    const app = useAppStore();
+    const openAddMembers = useRoleAddMembersSheet();
+    const [searchInput, setSearchInput] = useState("");
+    const [search, setSearch] = useState("");
+
+    useEffect(() => {
+      const timer = setTimeout(
+        () => setSearch(searchInput.trim().slice(0, MAX_QUERY_LENGTH).trim()),
+        SEARCH_DELAY_MS,
+      );
+      return () => clearTimeout(timer);
+    }, [searchInput]);
+
+    const membersQuery = useInfiniteQuery({
+      queryKey: [...roleMembersKey(space.id, role.id), search],
+      queryFn: async ({ pageParam }) => {
+        const page = await app.rest.get<RoleMembersPage>(
+          `/spaces/${space.id}/roles/${role.id}/members`,
+          { offset: pageParam, ...(search ? { q: search } : {}) },
+        );
+
+        space.members.receive(page.members);
+        return {
+          userIds: page.members.map((member) => member.userId),
+          hasMore: page.hasMore,
+        };
+      },
+      initialPageParam: 0,
+      getNextPageParam: (lastPage, _pages, lastOffset) =>
+        lastPage.hasMore ? lastOffset + ROLE_MEMBERS_PAGE_SIZE : undefined,
+    });
+
+    const userIds = [
+      ...new Set(membersQuery.data?.pages.flatMap((page) => page.userIds)),
+    ].filter(
+      (userId) => space.members.peek(userId)?.roles.has(role.id) ?? true,
+    );
+
+    const emptyLabel = search
+      ? t("roles.members.emptySearch")
+      : t("roles.members.emptyAssigned");
+
+    const loadMore = () => {
+      if (membersQuery.hasNextPage && !membersQuery.isFetchingNextPage)
+        void membersQuery.fetchNextPage();
+    };
+
+    const listHeader = (
+      <Box style={styles.toolbar}>
+        <Box style={styles.search}>
+          <InputDefault
+            fullWidth
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder={t("roles.members.searchPlaceholder")}
+            accessibilityLabel={t("roles.members.searchPlaceholder")}
+            startDecorator={<MagnifyingGlassIcon size={16} />}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+        </Box>
+        {canEdit ? (
+          <Button onPress={() => openAddMembers(role)}>
+            {t("actions.addMembers")}
+          </Button>
+        ) : null}
+      </Box>
+    );
+
+    return (
+      <FlatList
+        data={userIds}
+        keyExtractor={(userId) => userId}
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          <SettingsCard style={styles.emptyCard}>
+            {membersQuery.isLoading ? (
+              <ListSkeleton
+                label={tChat("loading")}
+                count={4}
+                leading="avatar"
+              />
+            ) : (
+              <Typography
+                level="body-sm"
+                textColor="muted"
+                style={styles.empty}
+              >
+                {membersQuery.error?.message ?? emptyLabel}
+              </Typography>
+            )}
+          </SettingsCard>
+        }
+        renderItem={({ item: userId, index }) => (
+          <SettingsCard
+            gap={0}
+            style={[
+              styles.rowCard,
+              index === 0 && styles.rowCardFirst,
+              index === userIds.length - 1 && styles.rowCardLast,
+            ]}
+          >
+            <RoleMemberRow
+              space={space}
+              role={role}
+              canEdit={canEdit}
+              userId={userId}
+              first={index === 0}
+            />
+          </SettingsCard>
+        )}
+      />
+    );
+  },
+);
+
+const styles = StyleSheet.create({
+  list: {
+    flex: 1,
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 32,
+  },
+  toolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 12,
+  },
+  search: {
+    flex: 1,
+    minWidth: 0,
+  },
+  emptyCard: {
+    paddingVertical: 8,
+  },
+  empty: {
+    textAlign: "center",
+    paddingVertical: 24,
+  },
+  rowCard: {
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    borderRadius: 0,
+    borderTopWidth: 0,
+    borderBottomWidth: 0,
+  },
+  rowCardFirst: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    paddingTop: 4,
+  },
+  rowCardLast: {
+    borderBottomWidth: 1,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    paddingBottom: 4,
+  },
+  memberRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    minHeight: 52,
+  },
+  memberInfo: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  memberText: {
+    flex: 1,
+    minWidth: 0,
+  },
+});
