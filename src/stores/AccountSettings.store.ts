@@ -50,6 +50,7 @@ export class AccountSettingsStore {
   gifAutoplay = DEFAULT_CLIENT_PREFERENCES.gifAutoplay;
   revealAllSpoilers = DEFAULT_CLIENT_PREFERENCES.revealAllSpoilers;
   showTypingIndicators = DEFAULT_CLIENT_PREFERENCES.showTypingIndicators;
+  showCustomTypingEmojis = DEFAULT_CLIENT_PREFERENCES.showCustomTypingEmojis;
   sendTypingIndicators = DEFAULT_CLIENT_PREFERENCES.sendTypingIndicators;
   replyWithMention = DEFAULT_CLIENT_PREFERENCES.replyWithMention;
   quickReactionEmojis = observable.array<string>(
@@ -131,6 +132,7 @@ export class AccountSettingsStore {
     this.gifAutoplay = settings.gifAutoplay;
     this.revealAllSpoilers = settings.revealAllSpoilers;
     this.showTypingIndicators = settings.showTypingIndicators;
+    this.showCustomTypingEmojis = settings.showCustomTypingEmojis;
     this.sendTypingIndicators = settings.sendTypingIndicators;
     this.replyWithMention = settings.replyWithMention;
     this.quickReactionEmojis.replace(settings.quickReactionEmojis ?? []);

@@ -33,21 +33,19 @@ interface Props {
 
 interface ItemProps {
   user: User;
-  channelId: string;
   isOwner: boolean;
   onOpenProfile: (user: User) => void;
   onOpenActions: (user: User) => void;
 }
 
 const DMGroupMemberItem = observer(
-  ({ user, channelId, isOwner, onOpenProfile, onOpenActions }: ItemProps) => {
+  ({ user, isOwner, onOpenProfile, onOpenActions }: ItemProps) => {
     const { t } = useTranslation("chat");
     const app = useAppStore();
     const { theme } = useTheme();
     const rowStyle = useUserRowStyle();
     const [pressed, setPressed] = useState(false);
     const presence = app.presence.get(user.id);
-    const isTyping = app.typing.isUserTyping(channelId, user.id);
     const isOffline = presence?.status === "offline";
 
     return (
@@ -61,7 +59,7 @@ const DMGroupMemberItem = observer(
           variant="plain"
           style={[rowStyle, isOffline && !pressed ? { opacity: 0.5 } : null]}
         >
-          <UserAvatar user={user} size="md" badge typing={isTyping} />
+          <UserAvatar user={user} size="md" badge />
           <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Box
               style={{
@@ -185,7 +183,6 @@ export const DMGroupMemberPanel = observer(({ channel }: Props) => {
           <DMGroupMemberItem
             key={user.id}
             user={user}
-            channelId={channel.id}
             isOwner={channel.ownerId === user.id}
             onOpenProfile={openUserProfile}
             onOpenActions={openActions}

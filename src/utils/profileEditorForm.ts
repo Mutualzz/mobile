@@ -8,8 +8,10 @@ import type {
   APIMobileProfileBlock,
   APIProfileBlock,
   APIProfileTheme,
+  APITypingEmojis,
   APIUserProfileSnapshot,
   ProfileBackgroundImageFit,
+  TypingEmojiAnimation,
 } from "@mutualzz/types";
 import {
   createProfileMusicDraft,
@@ -26,6 +28,8 @@ export interface MainProfileForm {
   pageFontFamily: string;
   theme: APIProfileTheme | null;
   displayNameStyle: APIDisplayNameStyle | null;
+  typingEmojis: APITypingEmojis | null;
+  typingEmojiAnimation: TypingEmojiAnimation | null;
   badgeSettings: APIBadgeSettings | null;
   music: ProfileMusicDraft;
   blocks: APIProfileBlock[];
@@ -55,6 +59,8 @@ export const formFromProfile = (
   pageFontFamily: source.pageFontFamily ?? "",
   theme: source.theme ?? null,
   displayNameStyle: source.displayNameStyle ?? null,
+  typingEmojis: source.typingEmojis ?? null,
+  typingEmojiAnimation: source.typingEmojiAnimation ?? null,
   badgeSettings: source.badgeSettings ?? null,
   music: createProfileMusicDraft(source.profileMusic),
   blocks: JSON.parse(JSON.stringify(source.blocks ?? [])) as APIProfileBlock[],

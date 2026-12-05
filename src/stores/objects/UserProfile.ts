@@ -3,6 +3,8 @@ import type {
   APIProfileBlock,
   APIBadgeSettings,
   APIDisplayNameStyle,
+  APITypingEmojis,
+  TypingEmojiAnimation,
   APIProfileMusic,
   APIProfileTheme,
   APIUserProfile,
@@ -26,6 +28,8 @@ export class UserProfile {
   pageFontFamily?: string | null;
   theme?: APIProfileTheme | null;
   displayNameStyle?: APIDisplayNameStyle | null;
+  typingEmojis: APITypingEmojis | null = null;
+  typingEmojiAnimation: TypingEmojiAnimation | null = null;
   badgeSettings?: APIBadgeSettings | null;
   profileMusic?: APIProfileMusic | null;
   blocks: APIProfileBlock[];
@@ -44,6 +48,8 @@ export class UserProfile {
     this.pageFontFamily = profile.pageFontFamily ?? null;
     this.theme = profile.theme ?? null;
     this.displayNameStyle = profile.displayNameStyle ?? null;
+    this.typingEmojis = profile.typingEmojis ?? null;
+    this.typingEmojiAnimation = profile.typingEmojiAnimation ?? null;
     this.badgeSettings = profile.badgeSettings ?? null;
     this.profileMusic = profile.profileMusic ?? null;
     this.blocks = profile.blocks ?? [];
@@ -64,6 +70,8 @@ export class UserProfile {
     this.pageFontFamily = profile.pageFontFamily ?? null;
     this.theme = profile.theme ?? null;
     this.displayNameStyle = profile.displayNameStyle ?? null;
+    this.typingEmojis = profile.typingEmojis ?? null;
+    this.typingEmojiAnimation = profile.typingEmojiAnimation ?? null;
     this.badgeSettings = profile.badgeSettings ?? null;
     this.profileMusic = profile.profileMusic ?? null;
     this.blocks = profile.blocks ?? [];

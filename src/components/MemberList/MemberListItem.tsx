@@ -1,5 +1,6 @@
 import { SmallActivityStatus } from "@components/SmallActivityStatus";
 import { Paper } from "@components/Paper";
+import { UserTypingTrio } from "@components/UserTypingTrio";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useUserRowStyle } from "@components/userRowStyle";
 import { useAppStore } from "@hooks/useStores";
@@ -65,13 +66,7 @@ export const MemberListItem = observer(
           variant={pressed ? "soft" : "plain"}
           style={[rowStyle, isOffline && !pressed ? { opacity: 0.5 } : null]}
         >
-          <UserAvatar
-            user={user}
-            member={member}
-            size="md"
-            badge
-            typing={isTyping}
-          />
+          <UserAvatar user={user} member={member} size="md" badge />
           <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Box
               style={{
@@ -81,17 +76,28 @@ export const MemberListItem = observer(
                 minWidth: 0,
               }}
             >
-              <UserDisplayName
-                userId={member.userId}
-                nameStyle={resolveNameStyle(member, member.user)}
-                fallbackColor={String(nameColor)}
-                containerStyle={{ flex: 1 }}
-                level="label-sm"
-                truncate="single"
-                style={{ flex: 1, color: nameColor }}
+              <Box
+                style={{
+                  flex: 1,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  minWidth: 0,
+                }}
               >
-                {member.displayName}
-              </UserDisplayName>
+                <UserDisplayName
+                  userId={member.userId}
+                  nameStyle={resolveNameStyle(member, member.user)}
+                  fallbackColor={String(nameColor)}
+                  containerStyle={{ flexShrink: 1, minWidth: 0 }}
+                  level="label-sm"
+                  truncate="single"
+                  style={{ flexShrink: 1, color: nameColor }}
+                >
+                  {member.displayName}
+                </UserDisplayName>
+                {isTyping && <UserTypingTrio user={user} member={member} />}
+              </Box>
               {isOwner && (
                 <CrownSimpleIcon
                   size={14}

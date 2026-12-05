@@ -1,5 +1,7 @@
 import {
   type APIDisplayNameStyle,
+  APITypingEmojis,
+  TypingEmojiAnimation,
   type APISpaceMember,
   CDNRoutes,
   ImageFormat,
@@ -34,6 +36,8 @@ export class SpaceMember {
   flags: BitField<MemberFlags>;
   nickname?: string | null;
   displayNameStyle: APIDisplayNameStyle | null = null;
+  typingEmojis: APITypingEmojis | null = null;
+  typingEmojiAnimation: TypingEmojiAnimation | null = null;
   avatar?: string | null;
   banner?: string | null;
   bio?: string | null;
@@ -62,6 +66,8 @@ export class SpaceMember {
 
     this.nickname = member.nickname;
     this.displayNameStyle = member.displayNameStyle ?? null;
+    this.typingEmojis = member.typingEmojis ?? null;
+    this.typingEmojiAnimation = member.typingEmojiAnimation ?? null;
     this.avatar = member.avatar;
     this.banner = member.banner;
     this.bio = member.bio ?? null;
@@ -210,6 +216,8 @@ export class SpaceMember {
 
     this.nickname = member.nickname ?? null;
     this.displayNameStyle = member.displayNameStyle ?? null;
+    this.typingEmojis = member.typingEmojis ?? null;
+    this.typingEmojiAnimation = member.typingEmojiAnimation ?? null;
     this.avatar = member.avatar ?? null;
     this.banner = member.banner ?? null;
     this.bio = member.bio ?? null;

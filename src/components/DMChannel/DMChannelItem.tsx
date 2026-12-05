@@ -1,4 +1,5 @@
 import { useGroupDMActions } from "@components/DMChannel/GroupDMActionsPage";
+import { UserTypingTrio } from "@components/UserTypingTrio";
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
 import { SmallActivityStatus } from "@components/SmallActivityStatus";
 import { UnreadIndicator } from "@components/UnreadIndicator";
@@ -126,20 +127,36 @@ export const DMChannelItem = observer(({ channel }: Props) => {
         <DMChannelIcon channel={channel} size={AVATAR_SIZE} presence />
 
         <Box style={{ flex: 1, minWidth: 0 }}>
-          <UserDisplayName
-            userId={recipient?.id}
-            nameStyle={
-              channel.type === ChannelType.DM
-                ? recipient?.displayNameStyle
-                : null
-            }
-            level="label-sm"
-            textColor="secondary"
-            weight={isUnread || active ? 700 : 600}
-            truncate="single"
+          <Box
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              minWidth: 0,
+            }}
           >
-            {title}
-          </UserDisplayName>
+            <UserDisplayName
+              userId={recipient?.id}
+              nameStyle={
+                channel.type === ChannelType.DM
+                  ? recipient?.displayNameStyle
+                  : null
+              }
+              containerStyle={{ flexShrink: 1, minWidth: 0 }}
+              level="label-sm"
+              textColor="secondary"
+              weight={isUnread || active ? 700 : 600}
+              truncate="single"
+              style={{ flexShrink: 1 }}
+            >
+              {title}
+            </UserDisplayName>
+            {channel.type === ChannelType.DM &&
+              recipient &&
+              app.typing.isUserTyping(channel.id, recipient.id) && (
+                <UserTypingTrio user={recipient} />
+              )}
+          </Box>
           {preview &&
             (typeof preview === "string" ? (
               <Typography level="body-xs" textColor="muted" truncate="single">

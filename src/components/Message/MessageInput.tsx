@@ -65,6 +65,7 @@ import {
   HttpException,
   HttpStatusCode,
   ChannelType,
+  GatewayOpcodes,
   MessageType,
 } from "@mutualzz/types";
 import { observer } from "mobx-react-lite";
@@ -501,13 +502,12 @@ export const MessageInput = observer(({ channel }: Props) => {
     if (editingMessage || denySendingMessages) return;
     if (app.settings?.sendTypingIndicators === false) return;
 
-    if (!typingCooldownRef.current) {
-      void app.rest.post(`/channels/${channel.id}/typing`);
-    }
+    if (typingCooldownRef.current) return;
 
-    if (typingCooldownRef.current) {
-      clearTimeout(typingCooldownRef.current);
-    }
+    void app.gateway.send({
+      op: GatewayOpcodes.TypingStart,
+      d: { channelId: channel.id },
+    });
 
     typingCooldownRef.current = setTimeout(() => {
       typingCooldownRef.current = null;

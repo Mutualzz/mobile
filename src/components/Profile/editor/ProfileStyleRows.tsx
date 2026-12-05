@@ -6,6 +6,7 @@ import {
 import { ProfileMusicPage } from "@components/Profile/editor/ProfileMusicPage";
 import { ProfileNameStylePage } from "@components/Profile/editor/ProfileNameStylePage";
 import { ProfileThemePickerPage } from "@components/Profile/editor/ProfileThemePickerPage";
+import { ProfileTypingEmojisPage } from "@components/Profile/editor/ProfileTypingEmojisPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SettingsSection } from "@components/UserSettings/SettingsField";
 import { useSheet } from "@hooks/useSheet";
@@ -15,6 +16,8 @@ import type {
   APIBadgeSettings,
   APIDisplayNameStyle,
   APIProfileTheme,
+  APITypingEmojis,
+  TypingEmojiAnimation,
 } from "@mutualzz/types";
 import {
   describeProfileMusicDraft,
@@ -26,6 +29,7 @@ import {
   MedalIcon,
   MusicNotesIcon,
   PaletteIcon,
+  SmileyIcon,
   TextAaIcon,
 } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
@@ -35,6 +39,13 @@ interface Props {
   onThemeChange: (theme: APIProfileTheme | null) => void;
   nameStyle: APIDisplayNameStyle | null;
   onNameStyleChange: (style: APIDisplayNameStyle | null) => void;
+  typingEmojis: APITypingEmojis | null;
+  typingEmojiAnimation: TypingEmojiAnimation | null;
+  typingEmojiSpaceId: string | null;
+  onTypingEmojisChange: (patch: {
+    typingEmojis?: APITypingEmojis | null;
+    typingEmojiAnimation?: TypingEmojiAnimation | null;
+  }) => void;
   pageFont: string | null;
   onPageFontChange: (font: string | null) => void;
   badgeSettings: APIBadgeSettings | null;
@@ -49,6 +60,10 @@ export const ProfileStyleRows = observer(
     onThemeChange,
     nameStyle,
     onNameStyleChange,
+    typingEmojis,
+    typingEmojiAnimation,
+    typingEmojiSpaceId,
+    onTypingEmojisChange,
     pageFont,
     onPageFontChange,
     badgeSettings,
@@ -77,6 +92,20 @@ export const ProfileStyleRows = observer(
         {
           key: "profile-name-style",
           title: t("profile.inspector.appearance.nameStyle"),
+        },
+      );
+
+    const openTypingEmojis = () =>
+      show(
+        <ProfileTypingEmojisPage
+          value={typingEmojis}
+          animation={typingEmojiAnimation}
+          spaceId={typingEmojiSpaceId}
+          onChange={onTypingEmojisChange}
+        />,
+        {
+          key: "profile-typing-emojis",
+          title: t("profile.inspector.appearance.typingEmojis"),
         },
       );
 
@@ -132,6 +161,13 @@ export const ProfileStyleRows = observer(
             icon={FireIcon}
             caret
             onPress={openNameStyle}
+          />
+          <SheetRow
+            label={t("profile.inspector.appearance.typingEmojis")}
+            description={t("profile.inspector.appearance.typingEmojisHint")}
+            icon={SmileyIcon}
+            caret
+            onPress={openTypingEmojis}
           />
           <SheetRow
             label={t("profile.editor.pageFont")}

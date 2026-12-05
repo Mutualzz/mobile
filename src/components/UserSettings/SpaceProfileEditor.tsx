@@ -23,6 +23,8 @@ import { useAppStore } from "@hooks/useStores";
 import {
   type APIBadgeSettings,
   type APIDisplayNameStyle,
+  type APITypingEmojis,
+  type TypingEmojiAnimation,
   type APIMobileProfileBlock,
   type APIProfileBlock,
   type APIProfileMusic,
@@ -87,6 +89,8 @@ interface SpaceProfileForm {
   pageFontFamily: string;
   theme: APIProfileTheme | null;
   displayNameStyle: APIDisplayNameStyle | null;
+  typingEmojis: APITypingEmojis | null;
+  typingEmojiAnimation: TypingEmojiAnimation | null;
   badgeSettings: APIBadgeSettings | null;
   music: ProfileMusicDraft;
   mobileBlocks: APIMobileProfileBlock[];
@@ -98,6 +102,7 @@ type SpaceProfileSettingId =
   | "bio"
   | "pronouns"
   | "nameStyle"
+  | "typingEmojis"
   | "theme"
   | "background"
   | "pageFont"
@@ -111,6 +116,7 @@ const SETTING_ORDER: SpaceProfileSettingId[] = [
   "bio",
   "pronouns",
   "nameStyle",
+  "typingEmojis",
   "theme",
   "background",
   "pageFont",
@@ -130,6 +136,8 @@ const formFromProfile = (
     pageFontFamily?: string | null;
     theme?: APIProfileTheme | null;
     displayNameStyle?: APIDisplayNameStyle | null;
+    typingEmojis?: APITypingEmojis | null;
+    typingEmojiAnimation?: TypingEmojiAnimation | null;
     badgeSettings?: APIBadgeSettings | null;
     profileMusic?: APIProfileMusic | null;
     mobileBlocks?: APIMobileProfileBlock[] | null;
@@ -147,6 +155,8 @@ const formFromProfile = (
   pageFontFamily: profile.pageFontFamily ?? "",
   theme: profile.theme ?? null,
   displayNameStyle: profile.displayNameStyle ?? null,
+  typingEmojis: profile.typingEmojis ?? null,
+  typingEmojiAnimation: profile.typingEmojiAnimation ?? null,
   badgeSettings: profile.badgeSettings ?? null,
   music: createProfileMusicDraft(profile.profileMusic),
   mobileBlocks: toEditableMobileBlocks(profile.mobileBlocks),
@@ -317,6 +327,11 @@ export const SpaceProfileEditor = observer(
           return !sameValue(form.theme, mainForm.theme);
         case "nameStyle":
           return !sameValue(form.displayNameStyle, mainForm.displayNameStyle);
+        case "typingEmojis":
+          return (
+            !sameValue(form.typingEmojis, mainForm.typingEmojis) ||
+            form.typingEmojiAnimation !== mainForm.typingEmojiAnimation
+          );
         case "badges":
           return !sameValue(form.badgeSettings, mainForm.badgeSettings);
         case "layout":
@@ -349,6 +364,11 @@ export const SpaceProfileEditor = observer(
           return patchForm({ theme: mainForm.theme });
         case "nameStyle":
           return patchForm({ displayNameStyle: mainForm.displayNameStyle });
+        case "typingEmojis":
+          return patchForm({
+            typingEmojis: mainForm.typingEmojis,
+            typingEmojiAnimation: mainForm.typingEmojiAnimation,
+          });
         case "badges":
           return patchForm({ badgeSettings: mainForm.badgeSettings });
         case "layout":
@@ -500,6 +520,10 @@ export const SpaceProfileEditor = observer(
         theme: isOverridden("theme") ? form.theme : null,
         displayNameStyle: isOverridden("nameStyle")
           ? form.displayNameStyle
+          : null,
+        typingEmojis: isOverridden("typingEmojis") ? form.typingEmojis : null,
+        typingEmojiAnimation: isOverridden("typingEmojis")
+          ? form.typingEmojiAnimation
           : null,
         badgeSettings: isOverridden("badges") ? form.badgeSettings : null,
         ...(!sameProfileMusicDraft(form.music, initialForm.music)
@@ -757,6 +781,10 @@ export const SpaceProfileEditor = observer(
           onNameStyleChange={(displayNameStyle) =>
             patchForm({ displayNameStyle })
           }
+          typingEmojis={form.typingEmojis}
+          typingEmojiAnimation={form.typingEmojiAnimation}
+          typingEmojiSpaceId={space.id}
+          onTypingEmojisChange={patchForm}
           pageFont={form.pageFontFamily || null}
           onPageFontChange={(font) => patchForm({ pageFontFamily: font ?? "" })}
           badgeSettings={form.badgeSettings}

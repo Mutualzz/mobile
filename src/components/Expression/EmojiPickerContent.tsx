@@ -49,10 +49,16 @@ interface Props {
   channel?: Channel | null;
   onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
   onSelectCustomEmoji: (expression: Expression) => void;
+  customEmojiFilter?: (expression: Expression) => boolean;
 }
 
 export const EmojiPickerContent = observer(
-  ({ channel, onSelectEmoji, onSelectCustomEmoji }: Props) => {
+  ({
+    channel,
+    onSelectEmoji,
+    onSelectCustomEmoji,
+    customEmojiFilter,
+  }: Props) => {
     const { t } = useTranslation("chat");
     const app = useAppStore();
     const { theme } = useTheme();
@@ -73,14 +79,16 @@ export const EmojiPickerContent = observer(
 
     const canUseEmoji = useCallback(
       (emoji: Expression) =>
-        canUseCustomEmoji(
-          meId,
-          emoji,
-          me,
-          channel,
-          app.spaces.all.map((space) => space.id),
-        ),
-      [app.spaces.all, channel, me, meId],
+        customEmojiFilter
+          ? customEmojiFilter(emoji)
+          : canUseCustomEmoji(
+              meId,
+              emoji,
+              me,
+              channel,
+              app.spaces.all.map((space) => space.id),
+            ),
+      [app.spaces.all, channel, customEmojiFilter, me, meId],
     );
 
     const myEmojis = app.expressions.emojis

@@ -8,16 +8,19 @@ import { useCallback } from "react";
 export interface EmojiPickerHandlers {
   onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
   onSelectCustomEmoji: (expression: Expression) => void;
+  customEmojiFilter?: (expression: Expression) => boolean;
 }
 
 const EmojiPickerPage = ({
   onSelectEmoji,
   onSelectCustomEmoji,
+  customEmojiFilter,
 }: EmojiPickerHandlers) => (
   <SheetPage scrollable={false}>
     <EmojiPickerContent
       onSelectEmoji={onSelectEmoji}
       onSelectCustomEmoji={onSelectCustomEmoji}
+      customEmojiFilter={customEmojiFilter}
     />
   </SheetPage>
 );
