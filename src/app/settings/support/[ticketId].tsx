@@ -1,115 +1,194 @@
 import { Button } from "@components/Button";
+import { AppKeyboardAvoidingView } from "@components/Keyboard";
 import { ListSkeleton } from "@components/Skeletons";
+import { TicketMessages } from "@components/Support/TicketMessages";
+import { TicketStatusChip } from "@components/Support/TicketStatusChip";
+import { TICKET_MESSAGE_MAX_LENGTH } from "@components/Support/supportTickets";
+import {
+  useReplyToTicket,
+  useSupportTicket,
+} from "@components/Support/useSupportTickets";
+import { useTicketDraft } from "@components/Support/useTicketDraft";
 import { SettingsScreen } from "@components/UserSettings/SettingsScreen";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import { useAppStore } from "@hooks/useStores";
-import type { APISupportTicketDetail } from "@mutualzz/types";
-import { Box, InputDefault, Typography } from "@mutualzz/ui-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Href, useLocalSearchParams } from "expo-router";
+import { formatColor } from "@mutualzz/ui-core";
+import { InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
 import dayjs from "dayjs";
+import { useLocalSearchParams } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { useState } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { ScrollView, StyleSheet, View } from "react-native";
 
-const SupportTicketScreen = () => {
+export default observer(function SupportTicketScreen() {
   const { t } = useTranslation("common");
   const { t: tSettings } = useTranslation("settings");
-  const app = useAppStore();
+  const { theme } = useTheme();
   const { navigate } = useAppNavigation();
-  const queryClient = useQueryClient();
-  const { ticketId } = useLocalSearchParams<{ ticketId: string }>();
-  const [reply, setReply] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const { ticketId = "" } = useLocalSearchParams<{ ticketId: string }>();
+  const scrollRef = useRef<ScrollView>(null);
+  const [reply, setReply] = useTicketDraft(`user:${ticketId}`);
 
-  const queryKey = ["support-ticket", ticketId];
-
-  const { data: ticket, isLoading } = useQuery({
-    queryKey,
-    enabled: !!ticketId,
-    queryFn: () => app.rest.get<APISupportTicketDetail>(`/support/${ticketId}`),
-  });
-
-  const { mutate: sendReply, isPending: sending } = useMutation({
-    mutationFn: () =>
-      app.rest.post<APISupportTicketDetail>(`/support/${ticketId}/messages`, {
-        message: reply.trim(),
-      }),
-    onSuccess: (updated) => {
-      setReply("");
-      setError(null);
-      queryClient.setQueryData(queryKey, updated);
-      queryClient.invalidateQueries({ queryKey: ["support-tickets"] });
-    },
-    onError: (err) => {
-      setError(
-        err instanceof Error ? err.message : t("support.sendReplyFailed"),
-      );
-    },
-  });
+  const { data: ticket, isLoading, isError } = useSupportTicket(ticketId);
+  const { mutate: sendReply, isPending: sending } = useReplyToTicket(
+    ticketId,
+    () => setReply(""),
+  );
 
   const isClosed = ticket?.status === "closed" || ticket?.status === "resolved";
+  const canSend = !sending && !!reply.trim();
+
+  const subtitle = ticket
+    ? `${t(`support.categories.${ticket.category}`)} · ${t("support.openedAt", {
+        date: dayjs(ticket.createdAt).format("MMM D, YYYY"),
+      })}`
+    : undefined;
+
+  const send = () => {
+    if (!canSend) return;
+    sendReply(reply.trim());
+  };
 
   return (
     <SettingsScreen
       title={ticket?.subject ?? t("support.myTickets")}
-      onBack={() => navigate("/settings/support")}
+      subtitle={subtitle}
+      contentStyle={styles.flex}
+      headerRight={
+        ticket ? (
+          <TicketStatusChip
+            status={ticket.status}
+            label={t(`support.status.${ticket.status}`)}
+          />
+        ) : undefined
+      }
     >
-      <Box style={{ padding: 16, gap: 12 }}>
-        {isLoading && (
-          <ListSkeleton label={t("support.loading")} count={3} lines={3} />
-        )}
-
-        {ticket?.messages.map((message) => (
-          <Box
-            key={message.id}
-            style={{
-              gap: 4,
-              alignSelf: message.isStaff ? "flex-start" : "flex-end",
-              maxWidth: "100%",
-            }}
-          >
-            <Typography level="body-xs" textColor="muted">
-              {message.isStaff
-                ? t("support.staffLabel")
-                : message.author.globalName || message.author.username}{" "}
-              · {dayjs(message.createdAt).format("MMM D, h:mm A")}
-            </Typography>
-            <Typography>{message.body}</Typography>
-          </Box>
-        ))}
-
-        {!isClosed && ticket && (
-          <Box style={{ gap: 8 }}>
-            <InputDefault
-              fullWidth
-              multiline
-              placeholder={t("support.writeReply")}
-              value={reply}
-              onChangeText={setReply}
+      <AppKeyboardAvoidingView>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.flex}
+          contentContainerStyle={styles.messages}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() =>
+            scrollRef.current?.scrollToEnd({ animated: false })
+          }
+        >
+          {isLoading ? (
+            <ListSkeleton
+              label={t("support.loading")}
+              count={3}
+              leading="avatar"
+              lines={3}
             />
-            {error && (
-              <Typography level="body-sm" color="danger">
-                {error}
-              </Typography>
-            )}
-            <Button
-              disabled={sending || !reply.trim()}
-              onPress={() => sendReply()}
+          ) : isError || !ticket ? (
+            <Typography
+              level="body-sm"
+              textColor="muted"
+              style={styles.centered}
             >
-              {sending ? tSettings("account.sending") : t("support.sendReply")}
-            </Button>
-          </Box>
-        )}
+              {t("support.ticketLoadFailed")}
+            </Typography>
+          ) : (
+            <TicketMessages
+              messages={ticket.messages}
+              viewer="user"
+              getAuthorName={(message) =>
+                message.isStaff
+                  ? t("support.staffLabel")
+                  : message.author.globalName || message.author.username
+              }
+            />
+          )}
+        </ScrollView>
 
-        {isClosed && (
-          <Typography level="body-sm" textColor="muted">
-            {t("support.ticketClosed")}
-          </Typography>
-        )}
-      </Box>
+        {ticket ? (
+          <View
+            style={[
+              styles.composer,
+              {
+                borderTopColor: formatColor(theme.typography.colors.primary, {
+                  alpha: 10,
+                  format: "hexa",
+                }),
+              },
+            ]}
+          >
+            {isClosed ? (
+              <View style={styles.closed}>
+                <Typography
+                  level="body-sm"
+                  textColor="muted"
+                  style={styles.centered}
+                >
+                  {t("support.ticketClosedHint")}
+                </Typography>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  onPress={() =>
+                    navigate("/settings/support/new", { replace: true })
+                  }
+                >
+                  {t("support.newTicket")}
+                </Button>
+              </View>
+            ) : (
+              <>
+                <InputDefault
+                  fullWidth
+                  multiline
+                  placeholder={t("support.writeReply")}
+                  value={reply}
+                  maxLength={TICKET_MESSAGE_MAX_LENGTH}
+                  onChangeText={setReply}
+                  style={styles.replyInput}
+                />
+                <Button
+                  color="primary"
+                  disabled={!canSend}
+                  onPress={send}
+                  style={styles.sendButton}
+                >
+                  {sending
+                    ? tSettings("account.sending")
+                    : t("support.sendReply")}
+                </Button>
+              </>
+            )}
+          </View>
+        ) : null}
+      </AppKeyboardAvoidingView>
     </SettingsScreen>
   );
-};
+});
 
-export default observer(SupportTicketScreen);
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  messages: {
+    padding: 16,
+    gap: 12,
+    flexGrow: 1,
+  },
+  centered: {
+    textAlign: "center",
+  },
+  composer: {
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  closed: {
+    alignItems: "center",
+    gap: 8,
+  },
+  replyInput: {
+    maxHeight: 140,
+  },
+  sendButton: {
+    alignSelf: "flex-end",
+  },
+});
