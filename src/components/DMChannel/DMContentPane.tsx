@@ -1,19 +1,21 @@
 import { ChatComposerPane } from "@components/Message/ChatComposerPane";
 import { DMChannelHeader } from "@components/DMChannel/DMChannelHeader";
 import { DMCallView } from "@components/DMChannel/DMCallView";
-import { ChannelSearchSheet } from "@components/Channel/ChannelSearchSheet";
-import { GroupDMAddRecipientSheet } from "@components/DMChannel/GroupDMAddRecipientSheet";
-import { GroupDMManageSheet } from "@components/DMChannel/GroupDMManageSheet";
+import { useChannelSearchSheet } from "@components/Channel/ChannelSearchPage";
+import { useGroupDMAddRecipientSheet } from "@components/DMChannel/DMRecipientPages";
+import { useGroupDMActions } from "@components/DMChannel/GroupDMActionsPage";
+import { FriendsScreen } from "@components/Friends/FriendsScreen";
 import { Screen } from "@components/Screen/Screen";
-import { UserActionSheet } from "@components/User/UserActionSheet";
-import { ChatCircleIcon, MagnifyingGlassIcon } from "phosphor-react-native";
+import { ChatCircleIcon } from "phosphor-react-native";
 import { useScreenComposer } from "@hooks/useScreenComposer";
 import { useAppStore } from "@hooks/useStores";
+import { useUserActions } from "@hooks/useUserActions";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable } from "react-native";
+import { Keyboard } from "react-native";
+import { useMePathname } from "@hooks/useMePathname";
 
 const EmptyDMState = () => {
   const { theme } = useTheme();
@@ -43,15 +45,18 @@ export const DMContentPane = observer(() => {
   const app = useAppStore();
   const { theme } = useTheme();
   const composerVisible = useScreenComposer();
-  const [addRecipientOpen, setAddRecipientOpen] = useState(false);
-  const [manageGroupOpen, setManageGroupOpen] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const openAddRecipient = useGroupDMAddRecipientSheet();
+  const openGroupActions = useGroupDMActions();
+  const { open: openUserActions } = useUserActions();
+  const openSearch = useChannelSearchSheet();
   const channel = app.channels.active;
+  const pathname = useMePathname();
+
+  const directMessagesPanel = app.chatPanels["@me"];
 
   useEffect(() => {
-    if (app.dmDrawerOpen) Keyboard.dismiss();
-  }, [app.dmDrawerOpen]);
+    if (directMessagesPanel !== "chat") Keyboard.dismiss();
+  }, [directMessagesPanel]);
 
   useEffect(() => {
     return () => {
@@ -59,7 +64,8 @@ export const DMContentPane = observer(() => {
     };
   }, [channel?.id]);
 
-  if (!channel) return <EmptyDMState />;
+  if (pathname === "/@me/friends") return <FriendsScreen />;
+  if (!channel || channel.spaceId) return <EmptyDMState />;
 
   const dmRecipient = channel.dmRecipient;
   const hasWallpaper = Boolean(theme.backgroundImageUrl);
@@ -72,52 +78,21 @@ export const DMContentPane = observer(() => {
     >
       <DMChannelHeader
         channel={channel}
-        onBack={() => app.setDMDrawerOpen(true)}
-        onOpenSearch={() => setSearchOpen(true)}
+        onOpenSearch={() => openSearch(channel)}
         onOpenAddRecipient={
-          channel.isGroupDM ? () => setAddRecipientOpen(true) : undefined
+          channel.isGroupDM ? () => openAddRecipient(channel) : undefined
         }
         onOpenManage={
-          channel.isGroupDM ? () => setManageGroupOpen(true) : undefined
+          channel.isGroupDM ? () => openGroupActions(channel) : undefined
         }
         onOpenUserMenu={
           !channel.isGroupDM && dmRecipient
-            ? () => setUserMenuOpen(true)
+            ? () => openUserActions({ user: dmRecipient, insideDMs: true })
             : undefined
         }
       />
       <DMCallView channel={channel} />
       <ChatComposerPane channel={channel} composerVisible={composerVisible} />
-
-      <ChannelSearchSheet
-        channel={channel}
-        visible={searchOpen}
-        onClose={() => setSearchOpen(false)}
-      />
-
-      {channel.isGroupDM ? (
-        <>
-          <GroupDMAddRecipientSheet
-            visible={addRecipientOpen}
-            onClose={() => setAddRecipientOpen(false)}
-            channel={channel}
-          />
-          <GroupDMManageSheet
-            visible={manageGroupOpen}
-            onClose={() => setManageGroupOpen(false)}
-            channel={channel}
-          />
-        </>
-      ) : (
-        dmRecipient && (
-          <UserActionSheet
-            user={dmRecipient}
-            visible={userMenuOpen}
-            onClose={() => setUserMenuOpen(false)}
-            insideDMs
-          />
-        )
-      )}
     </Screen>
   );
 });

@@ -1,25 +1,24 @@
-import { useOpenUserProfile } from "@hooks/useOpenUserProfile";
-import { GroupDMActionSheet } from "@components/DMChannel/GroupDMActionSheet";
-import { GroupDMManageSheet } from "@components/DMChannel/GroupDMManageSheet";
-import { UserActionSheet } from "@components/User/UserActionSheet";
-import { UserAvatar } from "@components/User/UserAvatar";
+import { useGroupDMActions } from "@components/DMChannel/GroupDMActionsPage";
+import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
+import { SmallActivityStatus } from "@components/SmallActivityStatus";
+import { UnreadIndicator } from "@components/UnreadIndicator";
 import { Paper } from "@components/Paper";
 import { useUserRowStyle } from "@components/userRowStyle";
-import {
-  useScaledMentionBadgeStyle,
-  useScaledSquareSize,
-} from "@utils/accessibilityLayout";
-import { formatDmMessagePreview } from "@utils/formatDmMessagePreview";
+import { dmChannelTitle } from "@utils/dmChannelTitle";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
-import { ChannelType } from "@mutualzz/types";
+import { useUserActions } from "@hooks/useUserActions";
+import { ChannelType, type PresencePayload } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
-import { BellSlashIcon } from "phosphor-react-native";
+import { BellSlashIcon, ChatCircleSlashIcon } from "phosphor-react-native";
 import type { Channel } from "@stores/objects/Channel";
+import { useMePathname } from "@hooks/useMePathname";
 import { observer } from "mobx-react-lite";
-import { useState } from "react";
 import { Keyboard, Pressable } from "react-native";
 import { useTranslation } from "react-i18next";
+import { UserDisplayName } from "@components/User/UserDisplayName";
+
+const AVATAR_SIZE = 40;
 
 interface Props {
   channel: Channel;
@@ -30,16 +29,15 @@ export const DMChannelItem = observer(({ channel }: Props) => {
   const { t: tCommon } = useTranslation("common");
   const app = useAppStore();
   const { navigate } = useAppNavigation();
-  const openProfile = useOpenUserProfile();
+  const pathname = useMePathname();
   const { theme } = useTheme();
   const rowStyle = useUserRowStyle();
-  const mentionBadgeStyle = useScaledMentionBadgeStyle();
-  const unreadDotSize = useScaledSquareSize(8);
-  const [actionSheetOpen, setActionSheetOpen] = useState(false);
-  const [groupActionOpen, setGroupActionOpen] = useState(false);
-  const [manageGroupOpen, setManageGroupOpen] = useState(false);
+  const { open: openUserActions } = useUserActions();
+  const openGroupActions = useGroupDMActions();
 
   const active = app.channels.activeId === channel.id;
+  const chatVisible =
+    active && app.chatPanels["@me"] === "chat" && pathname !== "/@me/friends";
   const meId = app.account?.id;
   const recipient = channel.dmRecipient;
   const recipients = channel.dmRecipientsList;
@@ -56,200 +54,123 @@ export const DMChannelItem = observer(({ channel }: Props) => {
   const iBlockedThem =
     !!relationship?.isBlocked && relationship.userId === meId;
 
-  const title = (() => {
-    if (channel.type === ChannelType.DM)
-      return recipient?.displayName ?? t("deletedUser");
+  const title = dmChannelTitle(channel, t, tCommon);
 
-    if (channel.name) return channel.name;
-
-    const names = recipients.map((user) => user.displayName).filter(Boolean);
-
-    if (!names.length) return tCommon("notifications.groupDmChannel");
-    if (names.length <= 2) return names.join(", ");
-    return `${names.slice(0, 2).join(", ")}, +${names.length - 2}`;
-  })();
-
-  let preview: string | null = null;
-  const lastMessage = channel.lastMessage;
+  let preview: PresencePayload | string | null | undefined = null;
   try {
-    if (app.calls.isRingingForMe(channel.id)) {
-      preview = t("call.incoming");
-    } else if (app.calls.isOutgoing(channel.id)) {
-      preview = t("call.calling");
-    } else if (app.calls.isActive(channel.id)) {
+    if (app.calls.isRingingForMe(channel.id)) preview = t("call.incoming");
+    else if (app.calls.isOutgoing(channel.id)) preview = t("call.calling");
+    else if (app.calls.isActive(channel.id)) {
       const inThisCall =
         app.voice.currentChannelId === channel.id &&
         app.voice.connectionStatus !== "idle";
       preview = inThisCall ? t("call.inCall") : t("call.active");
-    } else if (lastMessage && !("status" in lastMessage)) {
-      preview = formatDmMessagePreview(lastMessage);
-    }
-
-    if (!preview) {
-      if (channel.isGroupDM) {
-        preview = `${recipients.length} ${t("groupDm.manage.members")}`;
-      } else if (recipient) {
-        const presence = app.presence.get(recipient.id);
-        const status = presence?.status ?? "offline";
-        if (status === "online") preview = t("online");
-        else if (status === "idle") preview = tCommon("status.idle");
-        else if (status === "dnd") preview = tCommon("status.dnd");
-        else preview = t("offline");
-      }
-    }
-  } catch {
-    if (lastMessage && !("status" in lastMessage)) {
-      preview = formatDmMessagePreview(lastMessage);
-    }
-    if (!preview && channel.isGroupDM) {
+    } else if (channel.isGroupDM)
       preview = `${recipients.length} ${t("groupDm.manage.members")}`;
-    }
+    else if (recipient) preview = app.presence.get(recipient.id);
+  } catch {
+    if (recipient) preview = app.presence.get(recipient.id);
   }
 
   const openChannel = () => {
     Keyboard.dismiss();
-
-    app.setDMDrawerOpen(false);
-
-    if (!active) {
-      app.channels.setActive(channel.id);
-      app.channels.setMostRecentChannelForSpace("@me", channel.id);
-      navigate(`/@me/${channel.id}`);
-    }
+    app.setChatPanel("@me", "chat");
+    app.channels.setActive(channel.id);
+    app.channels.setMostRecentChannelForSpace("@me", channel.id);
+    navigate(`/@me/${channel.id}`);
   };
 
-  const accessibilityLabel = `${title}${
+  const accessibilityLabel = [
+    title,
     mentionCount > 0
-      ? `, ${t("a11y.mentionsCount", { value: mentionCount })}`
+      ? t("a11y.mentionsCount", { value: mentionCount })
       : isUnread
-        ? `, ${t("a11y.unread")}`
-        : ""
-  }`;
+        ? t("a11y.unread")
+        : null,
+    iBlockedThem ? t("blocked") : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const rowOpacity = iBlockedThem
+    ? 0.6
+    : isNotificationMuted && !active
+      ? 0.6
+      : 1;
 
   return (
-    <>
-      <Pressable
-        onPress={openChannel}
-        onLongPress={
-          channel.type === ChannelType.DM && recipient
-            ? () => setActionSheetOpen(true)
-            : channel.isGroupDM
-              ? () => setGroupActionOpen(true)
-              : undefined
-        }
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ selected: active }}
+    <Pressable
+      onPress={openChannel}
+      onLongPress={
+        channel.type === ChannelType.DM && recipient
+          ? () => openUserActions({ user: recipient, insideDMs: true })
+          : channel.isGroupDM
+            ? () => openGroupActions(channel)
+            : undefined
+      }
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: active }}
+    >
+      <Paper
+        variant={active ? "soft" : "plain"}
+        surfaceRole={active && theme.backgroundImageUrl ? "card" : undefined}
+        color={active ? theme.typography.colors.primary : undefined}
+        style={{
+          ...rowStyle,
+          borderRadius: 6,
+          marginBottom: 4,
+          opacity: rowOpacity,
+        }}
       >
-        <Paper
-          variant={active ? "soft" : "plain"}
-          style={{
-            ...rowStyle,
-            marginBottom: 4,
-            opacity: iBlockedThem ? 0.6 : active ? 1 : 0.94,
-          }}
-        >
-          {recipient && channel.type === ChannelType.DM ? (
-            <Pressable onPress={() => openProfile(recipient)} hitSlop={4}>
-              <UserAvatar user={recipient} size="md" />
-            </Pressable>
-          ) : (
-            <UserAvatar user={recipient ?? recipients[0]} size="md" />
-          )}
+        <DMChannelIcon channel={channel} size={AVATAR_SIZE} presence />
 
-          <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Typography
-              level="body-sm"
-              weight={active ? "bold" : "medium"}
-              truncate="single"
-            >
-              {title}
-            </Typography>
-            {preview && (
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          <UserDisplayName
+            userId={recipient?.id}
+            nameStyle={
+              channel.type === ChannelType.DM
+                ? recipient?.displayNameStyle
+                : null
+            }
+            level="label-sm"
+            textColor="secondary"
+            weight={isUnread || active ? 700 : 600}
+            truncate="single"
+          >
+            {title}
+          </UserDisplayName>
+          {preview &&
+            (typeof preview === "string" ? (
               <Typography level="body-xs" textColor="muted" truncate="single">
                 {preview}
               </Typography>
-            )}
-          </Box>
+            ) : (
+              <SmallActivityStatus
+                userId={recipient?.id}
+                presence={preview}
+                showStatus
+              />
+            ))}
+        </Box>
 
-          {!active && (
-            <Box
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                minWidth: 16,
-                justifyContent: "center",
-              }}
-            >
-              {isNotificationMuted && (
-                <BellSlashIcon
-                  size={14}
-                  weight="fill"
-                  color={theme.typography.colors.muted}
-                />
-              )}
-              {mentionCount > 0 ? (
-                <Box
-                  style={{
-                    ...mentionBadgeStyle,
-                    borderRadius: 9999,
-                    backgroundColor: theme.colors.danger,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Typography
-                    level="body-xs"
-                    style={{
-                      color: "#fff",
-                      fontWeight: "600",
-                    }}
-                  >
-                    {mentionCount > 99 ? "99+" : mentionCount}
-                  </Typography>
-                </Box>
-              ) : (
-                isUnread && (
-                  <Box
-                    style={{
-                      width: unreadDotSize,
-                      height: unreadDotSize,
-                      borderRadius: 9999,
-                      backgroundColor: theme.typography.colors.primary,
-                    }}
-                  />
-                )
-              )}
-            </Box>
-          )}
-        </Paper>
-      </Pressable>
-
-      {recipient && channel.type === ChannelType.DM && (
-        <UserActionSheet
-          user={recipient}
-          visible={actionSheetOpen}
-          onClose={() => setActionSheetOpen(false)}
-          insideDMs
-        />
-      )}
-
-      {channel.isGroupDM && (
-        <>
-          <GroupDMActionSheet
-            channel={channel}
-            visible={groupActionOpen}
-            onClose={() => setGroupActionOpen(false)}
-            onOpenManage={() => setManageGroupOpen(true)}
+        {!chatVisible &&
+          (isNotificationMuted ? (
+            <BellSlashIcon
+              size={14}
+              weight="fill"
+              color={theme.typography.colors.muted}
+            />
+          ) : (
+            <UnreadIndicator mentionCount={mentionCount} unread={isUnread} />
+          ))}
+        {iBlockedThem && (
+          <ChatCircleSlashIcon
+            size={16}
+            color={theme.typography.colors.muted}
           />
-          <GroupDMManageSheet
-            visible={manageGroupOpen}
-            onClose={() => setManageGroupOpen(false)}
-            channel={channel}
-          />
-        </>
-      )}
-    </>
+        )}
+      </Paper>
+    </Pressable>
   );
 });

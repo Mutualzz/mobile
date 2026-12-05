@@ -1,32 +1,59 @@
 import { DMContentPane } from "@components/DMChannel/DMContentPane";
+import { DMGroupMemberPanel } from "@components/DMChannel/DMGroupMemberPanel";
 import { MeDrawerContent } from "@components/DMChannel/MeDrawerContent";
-import { SwipeableDrawer } from "@components/Navigation/SwipeableDrawer";
+import { ChatPanels } from "@components/Navigation/ChatPanels";
 import { SpacesSidebar } from "@components/Space/SpacesSidebar";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useBridgeListSync } from "@hooks/useBridgeListSync";
+import { useMePathname } from "@hooks/useMePathname";
 import { useAppStore } from "@hooks/useStores";
-import { Box, hasOpenSheets } from "@mutualzz/ui-native";
-import { useFocusEffect, useLocalSearchParams, usePathname } from "expo-router";
+import { ChannelType } from "@mutualzz/types";
+import { Box } from "@mutualzz/ui-native";
+import type { ChatPanel } from "@stores/App.store";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useCallback, useEffect, useRef } from "react";
-import { BackHandler } from "react-native";
-
-const DRAWER_ANIM_MS = 280;
 
 const MeLayout = () => {
   const app = useAppStore();
   const { navigate } = useAppNavigation();
-  const pathname = usePathname();
+  const router = useRouter();
+  const navigation = useNavigation();
+  const pathname = useMePathname();
   const bridgesQuery = useBridgeListSync();
   const { channelId } = useLocalSearchParams<{
     channelId?: string;
   }>();
   const lastSyncedChannelIdRef = useRef<string | undefined>(undefined);
   const resolvingChannelIdRef = useRef<string | undefined>(undefined);
-  const prevDrawerOpenRef = useRef(app.dmDrawerOpen);
+  const panelRouteKeyRef = useRef<string | undefined>(undefined);
   const channelFromRoute = channelId ? app.channels.get(channelId) : undefined;
   const onBridgeRoute = pathname.includes("/@me/bridges/");
-  const onDetailRoute = Boolean(channelId);
+  const onFriendsRoute = pathname === "/@me/friends";
+  const panelRouteKey = channelId
+    ? `channel:${channelId}`
+    : onFriendsRoute
+      ? "friends"
+      : "hub";
+  const panelChannel = channelId ? channelFromRoute : app.channels.active;
+  const groupChannel =
+    !onBridgeRoute &&
+    !onFriendsRoute &&
+    panelChannel &&
+    !panelChannel.spaceId &&
+    panelChannel.type === ChannelType.GroupDM
+      ? panelChannel
+      : undefined;
+  const routePanel: ChatPanel | undefined = onBridgeRoute
+    ? undefined
+    : channelId || onFriendsRoute
+      ? "chat"
+      : "channels";
 
   useEffect(() => {
     return () => {
@@ -51,18 +78,41 @@ const MeLayout = () => {
       app.bridgeChat.spaceIdByBridge.get(bridgeId) ??
       bridgesQuery.data?.find((bridge) => bridge.id === bridgeId)?.spaceId;
 
-    if (!spaceId) return;
+    if (!spaceId) {
+      if (!bridgesQuery.isPending) navigate("/@me");
+      return;
+    }
 
     app.spaces.setSidebarTab(spaceId, "bridges");
     navigate(`/spaces/bridges/${bridgeId}`, { replace: true });
-  }, [onBridgeRoute, pathname, app, navigate, bridgesQuery.data]);
+  }, [
+    onBridgeRoute,
+    pathname,
+    app,
+    navigate,
+    bridgesQuery.data,
+    bridgesQuery.isPending,
+  ]);
 
   const syncDM = useCallback(() => {
-    if (onBridgeRoute) return;
+    if (onBridgeRoute || !navigation.isFocused()) return;
     if (app.mode !== "@me") app.setMode("@me");
 
+    if (onFriendsRoute) {
+      lastSyncedChannelIdRef.current = undefined;
+      resolvingChannelIdRef.current = undefined;
+      app.spaces.setActive("@me");
+      return;
+    }
+
     if (channelId) {
-      if (lastSyncedChannelIdRef.current === channelId) return;
+      if (
+        lastSyncedChannelIdRef.current === channelId &&
+        app.channels.activeId === channelId &&
+        !app.spaces.activeId
+      ) {
+        return;
+      }
 
       const channel = app.channels.get(channelId);
       if (channel) {
@@ -71,16 +121,18 @@ const MeLayout = () => {
         app.spaces.unsetActive();
         app.channels.setActive(channelId);
         app.channels.setMostRecentChannelForSpace("@me", channelId);
-        if (!app.dmDrawerOpen) app.setDMDrawerOpen(false);
         return;
       }
 
       if (resolvingChannelIdRef.current !== channelId) {
         resolvingChannelIdRef.current = channelId;
         void app.channels.resolve(channelId).catch(() => {
-          if (resolvingChannelIdRef.current === channelId) {
-            resolvingChannelIdRef.current = undefined;
+          if (resolvingChannelIdRef.current !== channelId) return;
+          resolvingChannelIdRef.current = undefined;
+          if (!app.token || !app.isGatewayReady || !navigation.isFocused()) {
+            return;
           }
+          router.navigate("/@me");
         });
       }
       return;
@@ -89,7 +141,10 @@ const MeLayout = () => {
     lastSyncedChannelIdRef.current = undefined;
     resolvingChannelIdRef.current = undefined;
     app.spaces.setActive("@me");
-  }, [channelId, onBridgeRoute, app]);
+    if (!app.channels.active || app.channels.active.spaceId) {
+      app.channels.setPreferredActive();
+    }
+  }, [channelId, onBridgeRoute, onFriendsRoute, app, navigation, router]);
 
   useEffect(() => {
     syncDM();
@@ -102,50 +157,37 @@ const MeLayout = () => {
   );
 
   useEffect(() => {
-    const wasOpen = prevDrawerOpenRef.current;
-    prevDrawerOpenRef.current = app.dmDrawerOpen;
-    if (!wasOpen && app.dmDrawerOpen && onDetailRoute) {
-      const timeout = setTimeout(() => {
-        navigate("/@me", { replace: true });
-      }, DRAWER_ANIM_MS);
-      return () => clearTimeout(timeout);
-    }
-  }, [app.dmDrawerOpen, onDetailRoute, navigate]);
+    if (!routePanel || panelRouteKeyRef.current === panelRouteKey) return;
+    panelRouteKeyRef.current = panelRouteKey;
+    app.setChatPanel("@me", routePanel);
+  }, [app, panelRouteKey, routePanel]);
 
-  useEffect(() => {
-    if (channelId) {
-      app.setDMDrawerOpen(false);
-    }
-  }, []);
+  const handlePanelChange = useCallback(
+    (panel: ChatPanel) => {
+      if (panel !== "chat" || onBridgeRoute || onFriendsRoute) return;
 
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (hasOpenSheets()) return false;
-        if (app.mode !== "@me") return false;
+      if (!app.channels.active || app.channels.active.spaceId) {
+        app.channels.setPreferredActive();
+      }
+      const activeChannel = app.channels.active;
+      if (!activeChannel || activeChannel.spaceId) return;
+      if (activeChannel.id === channelId) return;
 
-        if (!app.dmDrawerOpen) {
-          app.setDMDrawerOpen(true);
-          return true;
-        }
-
-        if (onDetailRoute) {
-          navigate("/@me", { replace: true });
-          return true;
-        }
-
-        return false;
-      },
-    );
-    return () => subscription.remove();
-  }, [app, onDetailRoute, navigate]);
+      navigate(`/@me/${activeChannel.id}`);
+    },
+    [app, onBridgeRoute, onFriendsRoute, channelId, navigate],
+  );
 
   return (
-    <SwipeableDrawer
-      open={app.dmDrawerOpen}
-      onOpenChange={(open) => app.setDMDrawerOpen(open)}
-      drawerContent={
+    <ChatPanels
+      scope="@me"
+      initialPanel={routePanel}
+      onPanelChange={handlePanelChange}
+      rightEnabled={Boolean(groupChannel)}
+      rightPanel={
+        groupChannel ? <DMGroupMemberPanel channel={groupChannel} /> : null
+      }
+      leftPanel={
         <Box
           style={{
             flex: 1,
@@ -160,7 +202,7 @@ const MeLayout = () => {
       }
     >
       <DMContentPane />
-    </SwipeableDrawer>
+    </ChatPanels>
   );
 };
 

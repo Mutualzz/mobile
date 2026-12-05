@@ -1,12 +1,12 @@
 import { CustomStatusDisplay } from "@components/CustomStatus/CustomStatusDisplay";
 import { HubModeSwitcher } from "@components/Navigation/HubModeSwitcher";
 import { IconButton } from "@components/IconButton";
-import { SpaceModeratedSheet } from "@components/Sheets/SpaceModeratedSheet";
+import { useSpaceModeratedPage } from "@components/Voice/SpaceModeratedPage";
+import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useElapsedClock } from "@hooks/useElapsedClock";
 import { useOpenUserProfile } from "@hooks/useOpenUserProfile";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import { useSheet } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { shouldShowVoiceUserBarPill } from "@utils/layout";
@@ -25,20 +25,21 @@ import {
   WaveformIcon,
 } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
-import { useNoiseSuppressionSheet } from "@components/User/NoiseSuppressionSheet";
+import { useNoiseSuppressionPage } from "@components/Voice/NoiseSuppressionPage";
 import { CountBadge, useInboxCount } from "@components/Inbox/InboxParts";
 
 export const UserBar = observer(() => {
   const app = useAppStore();
   const { theme } = useTheme();
   const { navigate } = useAppNavigation();
-  const { openSheet } = useSheet();
   const account = app.account;
   const openProfile = useOpenUserProfile();
   const { t } = useTranslation("chat");
   const { t: tCommon } = useTranslation("common");
   const inboxCount = useInboxCount();
-  const openNoiseSuppression = useNoiseSuppressionSheet();
+  const openNoiseSuppression = useNoiseSuppressionPage();
+  const openSpaceModerated = useSpaceModeratedPage();
+  const openVoiceSheet = useVoiceSheet();
 
   const selfVoiceState = account ? app.voiceStates.get(account.id) : undefined;
   const selfElapsed = useElapsedClock(
@@ -50,11 +51,6 @@ export const UserBar = observer(() => {
   const openUserSheet = () => {
     if (!account) return;
     openProfile(account, undefined, true);
-  };
-
-  const openSpaceModerated = (type: "muted" | "deafened") => {
-    const sheetId = type === "muted" ? "space-muted" : "space-deafened";
-    openSheet(sheetId, <SpaceModeratedSheet type={type} sheetId={sheetId} />);
   };
 
   if (!account) return null;
@@ -117,19 +113,12 @@ export const UserBar = observer(() => {
   const goToVoiceChannel = () => {
     if (!voiceChannel) return;
 
-    app.channels.setActive(voiceChannel.id);
-
     if (voiceChannel.spaceId) {
-      app.spaces.setActive(voiceChannel.spaceId);
-      app.channels.setMostRecentChannelForSpace(
-        voiceChannel.spaceId,
-        voiceChannel.id,
-      );
-      app.setSpacesDrawerOpen(false);
-      navigate(`/spaces/channel/${voiceChannel.id}`);
+      openVoiceSheet(voiceChannel.id);
       return;
     }
 
+    app.channels.setActive(voiceChannel.id);
     app.channels.setMostRecentChannelForSpace("@me", voiceChannel.id);
     app.setDMDrawerOpen(false);
     navigate(`/@me/${voiceChannel.id}`);
@@ -285,13 +274,14 @@ export const UserBar = observer(() => {
               padding={8}
               onPress={() => {
                 app.voice.toggleCamera();
-                if (
-                  voiceChannel &&
-                  app.channels.activeId !== voiceChannel.id &&
-                  !cameraEnabled
-                ) {
+                if (!voiceChannel || cameraEnabled) return;
+                if (voiceChannel.spaceId) {
+                  openVoiceSheet(voiceChannel.id);
+                  return;
+                }
+                if (app.channels.activeId !== voiceChannel.id) {
                   app.channels.setActive(voiceChannel.id);
-                  navigate(`/spaces/channel/${voiceChannel.id}`);
+                  navigate(`/@me/${voiceChannel.id}`);
                 }
               }}
               expand
@@ -323,6 +313,28 @@ export const UserBar = observer(() => {
         }}
       >
         <HubModeSwitcher />
+        <Box
+          style={{
+            position: "absolute",
+            top: 8,
+            bottom: 4,
+            right: 12,
+            justifyContent: "center",
+          }}
+        >
+          <IconButton
+            variant="plain"
+            padding={8}
+            onPress={() => navigate("/inbox")}
+            accessibilityLabel={tCommon("notifications.inbox")}
+          >
+            <BellIcon size={20} weight={inboxCount > 0 ? "fill" : "regular"} />
+          </IconButton>
+          <CountBadge
+            count={inboxCount}
+            style={{ position: "absolute", top: -2, right: -2 }}
+          />
+        </Box>
       </Box>
 
       <Box
@@ -382,23 +394,6 @@ export const UserBar = observer(() => {
         </Pressable>
 
         <Box style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-          <Box>
-            <IconButton
-              variant="plain"
-              padding={4}
-              onPress={() => navigate("/inbox")}
-              accessibilityLabel={tCommon("notifications.inbox")}
-            >
-              <BellIcon
-                size={18}
-                weight={inboxCount > 0 ? "fill" : "regular"}
-              />
-            </IconButton>
-            <CountBadge
-              count={inboxCount}
-              style={{ position: "absolute", top: -2, right: -2 }}
-            />
-          </Box>
           <IconButton
             variant="plain"
             padding={4}

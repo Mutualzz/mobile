@@ -9,9 +9,15 @@ import {
   type Hex,
   type Size,
 } from "@mutualzz/ui-core";
-import { Avatar as MAvatar, Box, useTheme, type AvatarProps } from "@mutualzz/ui-native";
+import {
+  Avatar as MAvatar,
+  Box,
+  useTheme,
+  type AvatarProps,
+} from "@mutualzz/ui-native";
 import { useAppStore } from "@hooks/useStores";
 import type { AccountStore } from "@stores/Account.store";
+import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { User } from "@stores/objects/User";
 import { observer } from "mobx-react-lite";
 import { useMemo } from "react";
@@ -27,6 +33,7 @@ function isStoreUser(user: UserLike): user is AccountStore | User {
 
 interface UserAvatarProps extends AvatarProps {
   user?: UserLike | null;
+  member?: SpaceMember | null;
   badge?: boolean;
   showInvisible?: boolean;
   speaking?: boolean;
@@ -44,6 +51,7 @@ const DEFAULT_AVATAR_ELEVATION = 5;
 export const UserAvatar = observer(
   ({
     user,
+    member,
     badge = false,
     showInvisible,
     speaking = false,
@@ -78,7 +86,10 @@ export const UserAvatar = observer(
       ? app.presence.get(resolvedUser.id)?.status
       : null;
 
-    const hasAvatar = Boolean(resolvedUser?.avatar);
+    const memberAvatarUrl = member?.avatar
+      ? member.constructAvatarUrl(true, size)
+      : null;
+    const hasAvatar = !!memberAvatarUrl || Boolean(resolvedUser?.avatar);
 
     const avatarBody = !resolvedUser ? (
       <MAvatar
@@ -114,15 +125,14 @@ export const UserAvatar = observer(
         color={
           hasAvatar
             ? undefined
-            : ((resolvedUser.defaultAvatar.color as Hex) || "neutral")
+            : (resolvedUser.defaultAvatar.color as Hex) || "neutral"
         }
       >
         <MAvatar
-          src={resolvedUser.constructAvatarUrl(
-            hasAvatar,
-            version,
-            size,
-          )}
+          src={
+            memberAvatarUrl ??
+            resolvedUser.constructAvatarUrl(hasAvatar, version, size)
+          }
           {...props}
           style={style}
           size={size}

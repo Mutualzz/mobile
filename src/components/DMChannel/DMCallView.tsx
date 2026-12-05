@@ -1,17 +1,32 @@
+import { ScreenShareTile } from "@components/Voice/ScreenShareTile";
+import {
+  openCameraViewer,
+  useCallPage,
+} from "@components/Voice/streamViewerState";
+import { useIsFocused } from "expo-router";
 import { CallRingingAvatar } from "@components/Call/CallRingingAvatar";
+import { HeadphonesOffIcon } from "@components/icons/HeadphonesOffIcon";
 import { IconButton } from "@components/IconButton";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppStore } from "@hooks/useStores";
 import { useElapsedClock } from "@hooks/useElapsedClock";
 import { dynamicElevation, formatColor } from "@mutualzz/ui-core";
-import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import {
+  Box,
+  Paper as SolidPaper,
+  Typography,
+  useTheme,
+} from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
 import {
+  HeadphonesIcon,
   MicrophoneIcon,
   MicrophoneSlashIcon,
   PhoneIcon,
   PhoneSlashIcon,
+  CameraRotateIcon,
+  MonitorArrowUpIcon,
   VideoCameraIcon,
   VideoCameraSlashIcon,
 } from "phosphor-react-native";
@@ -22,6 +37,16 @@ import { useTranslation } from "react-i18next";
 interface Props {
   channel: Channel;
 }
+
+const tileBadgeStyle = {
+  width: 26,
+  height: 26,
+  borderRadius: 999,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
+
+const SHARE_TILE_SIZE = 140;
 
 const CallParticipantTile = observer(
   ({
@@ -35,6 +60,7 @@ const CallParticipantTile = observer(
   }) => {
     const app = useAppStore();
     const { theme } = useTheme();
+    const { t } = useTranslation("chat");
     const isSelf = app.account?.id === userId;
     const cameraStream = isSelf
       ? app.voice.getLocalCameraStream()
@@ -43,12 +69,24 @@ const CallParticipantTile = observer(
     const speaking =
       app.voice.isUserSpeaking(userId) &&
       !(isSelf && app.voice.effectiveSelfMute);
+    const voiceState = isSelf ? undefined : app.voiceStates.get(userId);
+    const spaceMuted = !!voiceState?.spaceMute;
+    const spaceDeafened = !!voiceState?.spaceDeaf;
     const muted = isSelf
       ? app.voice.effectiveSelfMute
-      : !!app.voiceStates.get(userId)?.selfMute;
+      : spaceMuted || !!voiceState?.selfMute;
+    const deafened = isSelf
+      ? app.voice.effectiveSelfDeaf
+      : spaceDeafened || !!voiceState?.selfDeaf;
+    const live =
+      !!voiceState?.selfStream && !app.voice.isUserScreenSharing(userId);
 
     return (
-      <Box
+      <Pressable
+        disabled={!streamURL}
+        onPress={() => openCameraViewer(userId)}
+        accessibilityRole={streamURL ? "button" : undefined}
+        accessibilityLabel={displayName}
         style={{
           flex: fill ? 1 : undefined,
           width: fill ? undefined : 140,
@@ -75,33 +113,102 @@ const CallParticipantTile = observer(
               left: 0,
             }}
             objectFit="cover"
-            mirror={isSelf}
+            mirror={isSelf && !app.voice.isBackCamera}
             zOrder={0}
           />
         ) : (
-          <UserAvatar user={app.users.get(userId) ?? null} size={fill ? 80 : 64} />
+          <UserAvatar
+            user={app.users.get(userId) ?? null}
+            size={fill ? 80 : 64}
+          />
         )}
-        {muted && (
+        {live ? (
+          <SolidPaper
+            variant="solid"
+            color="success"
+            style={{
+              position: "absolute",
+              top: 10,
+              left: 10,
+              paddingHorizontal: 6,
+              paddingVertical: 1,
+              borderRadius: 4,
+              zIndex: 2,
+            }}
+          >
+            <Typography level="label-xs" style={{ letterSpacing: 0.5 }}>
+              {t("voice.controls.live")}
+            </Typography>
+          </SolidPaper>
+        ) : null}
+        {muted || deafened ? (
           <Box
             style={{
               position: "absolute",
               top: 10,
               right: 10,
-              width: 26,
-              height: 26,
-              borderRadius: 999,
-              alignItems: "center",
-              justifyContent: "center",
+              flexDirection: "row",
+              gap: 4,
               zIndex: 2,
-              backgroundColor: formatColor(theme.colors.danger, {
-                alpha: 92,
-                format: "hexa",
-              }),
             }}
           >
-            <MicrophoneSlashIcon size={14} weight="fill" color="#fff" />
+            {muted ? (
+              <Box
+                accessibilityLabel={t(
+                  spaceMuted
+                    ? "voice.controls.spaceMuted"
+                    : "voice.controls.muted",
+                )}
+                style={[
+                  tileBadgeStyle,
+                  {
+                    backgroundColor: formatColor(
+                      spaceMuted
+                        ? theme.colors.danger
+                        : theme.colors.background,
+                      { alpha: spaceMuted ? 92 : 75, format: "hexa" },
+                    ),
+                  },
+                ]}
+              >
+                <MicrophoneSlashIcon
+                  size={14}
+                  weight="fill"
+                  color={spaceMuted ? "#fff" : theme.typography.colors.primary}
+                />
+              </Box>
+            ) : null}
+            {deafened ? (
+              <Box
+                accessibilityLabel={t(
+                  spaceDeafened
+                    ? "voice.controls.spaceDeafened"
+                    : "voice.controls.deafened",
+                )}
+                style={[
+                  tileBadgeStyle,
+                  {
+                    backgroundColor: formatColor(
+                      spaceDeafened
+                        ? theme.colors.danger
+                        : theme.colors.background,
+                      { alpha: spaceDeafened ? 92 : 75, format: "hexa" },
+                    ),
+                  },
+                ]}
+              >
+                <HeadphonesOffIcon
+                  size={14}
+                  color={
+                    spaceDeafened
+                      ? "#fff"
+                      : String(theme.typography.colors.primary)
+                  }
+                />
+              </Box>
+            ) : null}
           </Box>
-        )}
+        ) : null}
         <Box
           style={{
             position: "absolute",
@@ -121,7 +228,7 @@ const CallParticipantTile = observer(
             {displayName}
           </Typography>
         </Box>
-      </Box>
+      </Pressable>
     );
   },
 );
@@ -221,6 +328,12 @@ export const DMCallView = observer(({ channel }: Props) => {
       : null,
   );
 
+  const screenFocused = useIsFocused();
+  useCallPage(
+    String(channel.id),
+    screenFocused && inThisCall && !!call && call.status !== "ended",
+  );
+
   if (!call || call.status === "ended") return null;
 
   const isParticipant =
@@ -231,18 +344,33 @@ export const DMCallView = observer(({ channel }: Props) => {
   const showHangup = inThisCall || outgoing;
 
   const voiceStates = Array.from(channel.voiceStates.values());
-  const voiceUserIds = new Set(voiceStates.map((state) => String(state.userId)));
+  const voiceUserIds = new Set(
+    voiceStates.map((state) => String(state.userId)),
+  );
   const ringingTargets = call.ringing
     .map(String)
     .filter((id) => id !== selfId && !voiceUserIds.has(id));
   const pendingSelf =
     outgoing && !!selfId && !voiceUserIds.has(selfId) ? selfId : null;
+  const sharingUserIds = inThisCall
+    ? voiceStates
+        .map((state) => String(state.userId))
+        .filter(
+          (userId) =>
+            userId !== selfId && app.voice.isUserScreenSharing(userId),
+        )
+    : [];
   const participantCount =
-    (pendingSelf ? 1 : 0) + voiceStates.length + ringingTargets.length;
-  const connecting =
-    inThisCall && app.voice.connectionStatus === "connecting";
+    (pendingSelf ? 1 : 0) +
+    voiceStates.length +
+    ringingTargets.length +
+    sharingUserIds.length;
+  const connecting = inThisCall && app.voice.connectionStatus === "connecting";
   const fillPair =
-    participantCount === 2 && !ringingForMe && !connecting;
+    participantCount === 2 &&
+    sharingUserIds.length === 0 &&
+    !ringingForMe &&
+    !connecting;
   const showIncomingStage = ringingForMe;
   const showCallerGrid =
     !showIncomingStage &&
@@ -258,13 +386,13 @@ export const DMCallView = observer(({ channel }: Props) => {
       (ringingPeerId ? app.users.get(String(ringingPeerId)) : null) ??
       null)
     : outgoing
-      ? (channel.isDM
-          ? (channel.dmRecipient ??
-            (ringingPeerId ? app.users.get(String(ringingPeerId)) : null) ??
-            null)
-          : (channel.dmRecipients[0] ??
-            (ringingPeerId ? app.users.get(String(ringingPeerId)) : null) ??
-            null))
+      ? channel.isDM
+        ? (channel.dmRecipient ??
+          (ringingPeerId ? app.users.get(String(ringingPeerId)) : null) ??
+          null)
+        : (channel.dmRecipients[0] ??
+          (ringingPeerId ? app.users.get(String(ringingPeerId)) : null) ??
+          null)
       : (initiator ?? null);
   const stageName =
     stageUser?.displayName ??
@@ -280,8 +408,7 @@ export const DMCallView = observer(({ channel }: Props) => {
 
   const hangup = () => {
     void (async () => {
-      const isInitiator =
-        !!selfId && String(call.initiatorId) === selfId;
+      const isInitiator = !!selfId && String(call.initiatorId) === selfId;
       if (isInitiator && (call.status === "ringing" || outgoing)) {
         await app.calls.cancel(channel.id);
       } else if (!isInitiator && isParticipant) {
@@ -338,12 +465,7 @@ export const DMCallView = observer(({ channel }: Props) => {
                 paddingBottom: 36,
               }}
             >
-              <CallRingingAvatar
-                user={stageUser}
-                size={88}
-                pulsing
-                dimmed
-              />
+              <CallRingingAvatar user={stageUser} size={88} pulsing dimmed />
             </Box>
             <Box
               style={{
@@ -400,6 +522,16 @@ export const DMCallView = observer(({ channel }: Props) => {
                 userId={state.userId}
                 displayName={state.user?.displayName ?? t("deletedUser")}
                 fill={fillPair}
+              />
+            ))}
+            {sharingUserIds.map((userId) => (
+              <ScreenShareTile
+                key={`screen:${userId}`}
+                userId={userId}
+                name={app.users.get(userId)?.displayName ?? t("deletedUser")}
+                width={SHARE_TILE_SIZE}
+                height={SHARE_TILE_SIZE}
+                borderRadius={8}
               />
             ))}
             {ringingTargets.map((userId) => (
@@ -548,6 +680,32 @@ export const DMCallView = observer(({ channel }: Props) => {
                 <IconButton
                   padding={12}
                   variant="soft"
+                  accessibilityLabel={
+                    app.voice.selfDeaf
+                      ? t("voice.controls.undeafen")
+                      : t("voice.controls.deafen")
+                  }
+                  onPress={() => app.voice.setDeaf(!app.voice.selfDeaf)}
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 999,
+                    backgroundColor: app.voice.selfDeaf
+                      ? theme.colors.danger
+                      : controlCircle,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {app.voice.selfDeaf ? (
+                    <HeadphonesOffIcon size={22} color="#fff" />
+                  ) : (
+                    <HeadphonesIcon size={22} weight="fill" />
+                  )}
+                </IconButton>
+                <IconButton
+                  padding={12}
+                  variant="soft"
                   onPress={() => void app.voice.toggleCamera()}
                   style={{
                     width: 48,
@@ -570,6 +728,59 @@ export const DMCallView = observer(({ channel }: Props) => {
                     />
                   )}
                 </IconButton>
+                {cameraEnabled && app.voice.flipCameraTarget ? (
+                  <IconButton
+                    padding={12}
+                    variant="soft"
+                    accessibilityLabel={t("voice.controls.switchCamera")}
+                    onPress={() => app.voice.flipCamera()}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 999,
+                      backgroundColor: controlCircle,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <CameraRotateIcon size={22} weight="fill" />
+                  </IconButton>
+                ) : null}
+                {app.voice.connectionStatus === "connected" &&
+                app.voice.canShareScreen ? (
+                  <IconButton
+                    padding={12}
+                    variant={app.voice.isSharingScreen ? "solid" : "soft"}
+                    color={app.voice.isSharingScreen ? "success" : "neutral"}
+                    accessibilityLabel={
+                      app.voice.screenShareStarting
+                        ? t("voice.startingScreenShare")
+                        : app.voice.screenLive
+                          ? t("voice.controls.stopSharing")
+                          : t("voice.controls.shareScreen")
+                    }
+                    accessibilityState={{
+                      selected: app.voice.isSharingScreen,
+                    }}
+                    onPress={() => app.voice.toggleScreenShare()}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 999,
+                      backgroundColor: app.voice.isSharingScreen
+                        ? theme.colors.success
+                        : controlCircle,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <MonitorArrowUpIcon
+                      size={22}
+                      weight="fill"
+                      color={app.voice.isSharingScreen ? "#fff" : undefined}
+                    />
+                  </IconButton>
+                ) : null}
               </>
             )}
 
