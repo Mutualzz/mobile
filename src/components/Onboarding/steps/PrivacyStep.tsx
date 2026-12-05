@@ -1,0 +1,88 @@
+import {
+  SettingsSection,
+  SettingsSelectRow,
+  SettingsToggleRow,
+} from "@components/UserSettings/SettingsField";
+import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
+import { useAppStore } from "@hooks/useStores";
+import { privacyLabelKey } from "@mutualzz/client";
+import {
+  DM_PRIVACY_OPTIONS,
+  PROFILE_VISIBILITY_OPTIONS,
+  type DmPrivacy,
+  type ProfileVisibility,
+} from "@mutualzz/types";
+import { observer } from "mobx-react-lite";
+import { useTranslation } from "react-i18next";
+import { OnboardingStepLayout } from "../OnboardingStepLayout";
+
+export const PrivacyStep = observer(() => {
+  const { t } = useTranslation("settings");
+  const app = useAppStore();
+  const openOptionPicker = useSettingsOptionSheet();
+  const settings = app.settings;
+
+  const privacyLabel = (value: DmPrivacy | ProfileVisibility) =>
+    t(privacyLabelKey(value));
+
+  const privacyOptions = (values: readonly string[]) =>
+    values.map((value) => ({
+      value,
+      label: privacyLabel(value as DmPrivacy | ProfileVisibility),
+    }));
+
+  return (
+    <OnboardingStepLayout title={t("onboarding.steps.privacy.title")}>
+      {settings ? (
+        <SettingsSection>
+          <SettingsSelectRow
+            title={t("privacy.whoCanDm")}
+            description={t("privacy.whoCanDmDescription")}
+            value={privacyLabel(settings.whoCanDm)}
+            onPress={() =>
+              openOptionPicker({
+                key: "onboarding-who-can-dm",
+                title: t("privacy.whoCanDm"),
+                caption: t("privacy.whoCanDmDescription"),
+                options: privacyOptions(DM_PRIVACY_OPTIONS),
+                selected: settings.whoCanDm,
+                onSelect: (value) =>
+                  settings.patchSettings({ whoCanDm: value as DmPrivacy }),
+              })
+            }
+          />
+          <SettingsSelectRow
+            title={t("privacy.profileVisibility")}
+            description={t("privacy.profileVisibilityDescription")}
+            value={privacyLabel(settings.profileVisibility)}
+            onPress={() =>
+              openOptionPicker({
+                key: "onboarding-profile-visibility",
+                title: t("privacy.profileVisibility"),
+                caption: t("privacy.profileVisibilityDescription"),
+                options: privacyOptions(PROFILE_VISIBILITY_OPTIONS),
+                selected: settings.profileVisibility,
+                onSelect: (value) =>
+                  settings.patchSettings({
+                    profileVisibility: value as ProfileVisibility,
+                  }),
+              })
+            }
+          />
+          <SettingsToggleRow
+            title={t("notifications.shareActivity")}
+            description={t("notifications.shareActivityDescription")}
+            checked={settings.shareActivity}
+            onChange={(checked) => settings.setShareActivity(checked)}
+          />
+          <SettingsToggleRow
+            title={t("notifications.shareRecentActivity")}
+            description={t("notifications.shareRecentActivityDescription")}
+            checked={settings.shareRecentActivity}
+            onChange={(checked) => settings.setShareRecentActivity(checked)}
+          />
+        </SettingsSection>
+      ) : null}
+    </OnboardingStepLayout>
+  );
+});

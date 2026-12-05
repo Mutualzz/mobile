@@ -1,7 +1,11 @@
 import { Button } from "@components/Button";
-import { Paper } from "@components/Paper";
+import { LanguageSelect } from "@components/Onboarding/LanguageSelect";
+import { OnboardingFrame } from "@components/Onboarding/OnboardingFrame";
+import { OnboardingHeading } from "@components/Onboarding/OnboardingHeading";
+import { OnboardingProgress } from "@components/Onboarding/OnboardingProgress";
+import { SheetHostBootstrap } from "@components/SheetHost/SheetHostBootstrap";
 import { useAppStore } from "@hooks/useStores";
-import type { HttpException } from "@mutualzz/types";
+import { type HttpException, ONBOARDING_STEPS } from "@mutualzz/types";
 import { Box, InputDefault, Typography } from "@mutualzz/ui-native";
 import { useMutation } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -40,66 +44,86 @@ const RegisterDiscordRoute = () => {
 
   if (!pending || !verifier) {
     return (
-      <Box style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <Box
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+        }}
+      >
         <Typography>{t("discordAuth.invalidCallback")}</Typography>
       </Box>
     );
   }
 
   return (
-    <Box style={{ flex: 1, justifyContent: "center", padding: 16 }}>
-      <Paper style={{ padding: 20, gap: 16 }}>
-        <Typography level="h5">{t("discordAuth.completeTitle")}</Typography>
-        <Typography textColor="muted" level="body-sm">
-          {t("discordAuth.completeDescription")}
-        </Typography>
-        <Box style={{ gap: 12 }}>
-          <Box style={{ gap: 4 }}>
-            <Typography level="body-sm" weight={500}>
-              {t("discordAuth.username")}
-            </Typography>
-            <InputDefault
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              fullWidth
-            />
+    <SheetHostBootstrap id="auth" priority={1}>
+      <OnboardingFrame
+        header={
+          <OnboardingProgress
+            steps={[
+              "account",
+              ...ONBOARDING_STEPS.filter((step) => step !== "verify"),
+            ]}
+            current="account"
+          />
+        }
+        footer={<LanguageSelect />}
+      >
+        <Box style={{ gap: 20 }}>
+          <OnboardingHeading
+            title={t("discordAuth.completeTitle")}
+            description={t("discordAuth.completeDescription")}
+          />
+          <Box style={{ gap: 12 }}>
+            <Box style={{ gap: 4 }}>
+              <Typography level="body-sm" weight={500}>
+                {t("discordAuth.username")}
+              </Typography>
+              <InputDefault
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                fullWidth
+              />
+            </Box>
+            <Box style={{ gap: 4 }}>
+              <Typography level="body-sm" weight={500}>
+                {t("discordAuth.displayName")}
+              </Typography>
+              <InputDefault
+                value={globalName}
+                onChangeText={setGlobalName}
+                fullWidth
+              />
+            </Box>
+            <Box style={{ gap: 4 }}>
+              <Typography level="body-sm" weight={500}>
+                {t("discordAuth.dateOfBirth")}
+              </Typography>
+              <InputDefault
+                value={dateOfBirth}
+                onChangeText={setDateOfBirth}
+                placeholder={t("discordAuth.dateOfBirthPlaceholder")}
+                fullWidth
+              />
+            </Box>
+            {error && (
+              <Typography color="danger" level="body-sm">
+                {error}
+              </Typography>
+            )}
+            <Button
+              disabled={isPending || !username || !dateOfBirth}
+              onPress={() => mutate()}
+            >
+              {t("discordAuth.finishSignup")}
+            </Button>
           </Box>
-          <Box style={{ gap: 4 }}>
-            <Typography level="body-sm" weight={500}>
-              {t("discordAuth.displayName")}
-            </Typography>
-            <InputDefault
-              value={globalName}
-              onChangeText={setGlobalName}
-              fullWidth
-            />
-          </Box>
-          <Box style={{ gap: 4 }}>
-            <Typography level="body-sm" weight={500}>
-              {t("discordAuth.dateOfBirth")}
-            </Typography>
-            <InputDefault
-              value={dateOfBirth}
-              onChangeText={setDateOfBirth}
-              placeholder={t("discordAuth.dateOfBirthPlaceholder")}
-              fullWidth
-            />
-          </Box>
-          {error && (
-            <Typography color="danger" level="body-sm">
-              {error}
-            </Typography>
-          )}
-          <Button
-            disabled={isPending || !username || !dateOfBirth}
-            onPress={() => mutate()}
-          >
-            {t("discordAuth.finishSignup")}
-          </Button>
         </Box>
-      </Paper>
-    </Box>
+      </OnboardingFrame>
+    </SheetHostBootstrap>
   );
 };
 

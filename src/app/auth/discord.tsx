@@ -2,6 +2,7 @@ import { useAppStore } from "@hooks/useStores";
 import type { DiscordOAuthExchangeResult } from "@mutualzz/client";
 import type { APIPrivateUser } from "@mutualzz/types";
 import { Typography } from "@mutualzz/ui-native";
+import { setPendingDiscordImportGuild } from "@utils/discordImportReturn";
 import { rememberOAuthVerifier, takeOAuthVerifier } from "@utils/oauthVerifier";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { observer } from "mobx-react-lite";
@@ -60,8 +61,13 @@ const DiscordAuthCallback = () => {
           return;
         }
         case "import":
+          if (app.needsOnboarding) {
+            setPendingDiscordImportGuild(result.guildId);
+            router.dismissTo("/onboarding");
+            return;
+          }
           router.replace(
-            `/settings/discord-import?guild=${encodeURIComponent(result.guildId)}` as Href,
+            `/settings/connections?tab=discord-import&guild=${encodeURIComponent(result.guildId)}` as Href,
           );
           return;
         case "error":

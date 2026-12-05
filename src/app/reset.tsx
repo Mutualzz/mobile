@@ -1,6 +1,8 @@
-import { KeyboardForm } from "@components/Keyboard";
 import { Button } from "@components/Button";
-import { Paper } from "@components/Paper";
+import { LanguageSelect } from "@components/Onboarding/LanguageSelect";
+import { OnboardingFrame } from "@components/Onboarding/OnboardingFrame";
+import { OnboardingHeading } from "@components/Onboarding/OnboardingHeading";
+import { SheetHostBootstrap } from "@components/SheetHost/SheetHostBootstrap";
 import { useAppStore } from "@hooks/useStores";
 import { type HttpException } from "@mutualzz/types";
 import { Box, InputPassword, Typography } from "@mutualzz/ui-native";
@@ -38,52 +40,39 @@ const ResetPassword = () => {
   if (!token) return <Redirect href="/login" />;
 
   return (
-    <KeyboardForm
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        paddingHorizontal: 24,
-      }}
-      contentContainerStyle={{ justifyContent: "center" }}
-    >
-      <Paper
-        style={{
-          padding: 24,
-          borderRadius: 12,
-          gap: 16,
-        }}
-      >
-        <Typography level="body-lg" weight="bold">
-          {t("reset.title")}
-        </Typography>
-        <Box style={{ gap: 12 }}>
-          <InputPassword
-            fullWidth
-            placeholder={t("reset.newPasswordPlaceholder")}
-            value={password}
-            onChangeText={setPassword}
-          />
-          <InputPassword
-            fullWidth
-            placeholder={t("reset.confirmNewPasswordPlaceholder")}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-          />
-          {error && (
-            <Typography variant="plain" color="danger" level="body-sm">
-              {error}
-            </Typography>
-          )}
-          <Button
-            fullWidth
-            disabled={isPending || !password || !confirmPassword}
-            onPress={() => changePassword()}
-          >
-            {t("actions.changePassword")}
-          </Button>
+    <SheetHostBootstrap id="auth" priority={1}>
+      <OnboardingFrame footer={<LanguageSelect />}>
+        <Box style={{ gap: 20 }}>
+          <OnboardingHeading title={t("reset.title")} />
+          <Box style={{ gap: 12 }}>
+            <InputPassword
+              fullWidth
+              placeholder={t("reset.newPasswordPlaceholder")}
+              value={password}
+              onChangeText={setPassword}
+            />
+            <InputPassword
+              fullWidth
+              placeholder={t("reset.confirmNewPasswordPlaceholder")}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
+            {error && (
+              <Typography variant="plain" color="danger" level="body-sm">
+                {error}
+              </Typography>
+            )}
+            <Button
+              fullWidth
+              disabled={isPending || !password || !confirmPassword}
+              onPress={() => changePassword()}
+            >
+              {t("actions.changePassword")}
+            </Button>
+          </Box>
         </Box>
-      </Paper>
-    </KeyboardForm>
+      </OnboardingFrame>
+    </SheetHostBootstrap>
   );
 };
 

@@ -1,11 +1,16 @@
-import { KeyboardForm } from "@components/Keyboard";
 import { Button } from "@components/Button";
 import { DOBInput } from "@components/DOBInput";
-import { Paper } from "@components/Paper";
+import { LanguageSelect } from "@components/Onboarding/LanguageSelect";
+import { OnboardingFrame } from "@components/Onboarding/OnboardingFrame";
+import { OnboardingHeading } from "@components/Onboarding/OnboardingHeading";
+import { OnboardingProgress } from "@components/Onboarding/OnboardingProgress";
+import { OrDivider } from "@components/Onboarding/OrDivider";
+import { SheetHostBootstrap } from "@components/SheetHost/SheetHostBootstrap";
+import { SheetField } from "@components/Sheet/SheetField";
 import { useAppStore } from "@hooks/useStores";
-import { type HttpException } from "@mutualzz/types";
+import { type HttpException, ONBOARDING_STEPS } from "@mutualzz/types";
 import { IconButton } from "@components/IconButton";
-import { Box, InputDefault, InputPassword, type InputPasswordProps, type InputRootProps, Typography } from "@mutualzz/ui-native";
+import { Box, Typography } from "@mutualzz/ui-native";
 import { validateRegister } from "@mutualzz/validators";
 import { type AnyFieldApi, revalidateLogic } from "@tanstack/form-core";
 import { useForm } from "@tanstack/react-form";
@@ -13,10 +18,11 @@ import { useMutation } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Redirect, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
-import { forwardRef, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { Pressable, Linking } from "react-native";
 import { useTranslation } from "react-i18next";
+import { DiscordLogoIcon } from "phosphor-react-native";
 import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 interface ApiErrors {
@@ -28,59 +34,13 @@ interface ApiErrors {
   dateOfBirth?: string;
 }
 
-const InputWithLabel = forwardRef<
-  TextInput,
-  InputRootProps &
-    InputPasswordProps & {
-      field: AnyFieldApi;
-      label: string;
-      apiErrors: ApiErrors;
-      required?: boolean;
-    }
->(({ apiErrors, field, label, type, ...props }, ref) => (
-  <Box
-    style={{
-      width: "100%",
-      flexDirection: "column",
-      gap: 4,
-    }}
-  >
-    <Typography weight={500} level="body-sm">
-      {label}{" "}
-      {props.required && (
-        <Typography variant="plain" color="danger">
-          *
-        </Typography>
-      )}
-    </Typography>
-    {type === "password" ? (
-      <InputPassword {...props} ref={ref} fullWidth />
-    ) : (
-      <InputDefault autoCapitalize="none" {...props} ref={ref} fullWidth />
-    )}
-    {!field.state.meta.isValid && field.state.meta.isTouched && (
-      <Typography
-        variant="plain"
-        color="danger"
-        level="body-sm"
-        accessibilityLiveRegion="polite"
-      >
-        {field.state.meta.errors[0].message}
-      </Typography>
-    )}
-    {apiErrors[field.name as keyof ApiErrors] && (
-      <Typography
-        variant="plain"
-        color="danger"
-        level="body-sm"
-        accessibilityLiveRegion="polite"
-      >
-        {apiErrors[field.name as keyof ApiErrors]}
-      </Typography>
-    )}
-  </Box>
-));
-InputWithLabel.displayName = "InputWithLabel";
+const fieldError = (field: AnyFieldApi, apiErrors: ApiErrors) => {
+  const validationError =
+    !field.state.meta.isValid && field.state.meta.isTouched
+      ? field.state.meta.errors[0]?.message
+      : undefined;
+  return validationError ?? apiErrors[field.name as keyof ApiErrors];
+};
 
 const Register = () => {
   const { t } = useTranslation("auth");
@@ -89,6 +49,7 @@ const Register = () => {
   const router = useRouter();
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [apiErrors, setApiErrors] = useState<ApiErrors>({});
+  const [generalError, setGeneralError] = useState<string | null>(null);
   const usernameRef = useRef<TextInput>(null);
   const globalNameRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
@@ -97,15 +58,20 @@ const Register = () => {
   const { mutate: register, isPending } = useMutation({
     mutationFn: async (values: any) =>
       app.rest.post<any, { token: string }>("auth/register", values),
+    onMutate: () => {
+      setApiErrors({});
+      setGeneralError(null);
+    },
     onSuccess: ({ token }) => {
       app.setToken(token);
     },
-    onError: (error: HttpException) => {
+    onError: (error: Error & { errors?: HttpException["errors"] }) => {
       const errors: ApiErrors = {};
-      error.errors.forEach((err) => {
-        errors[err.path as keyof ApiErrors] = err.message;
+      error.errors?.forEach((apiFieldError) => {
+        errors[apiFieldError.path as keyof ApiErrors] = apiFieldError.message;
       });
       setApiErrors(errors);
+      setGeneralError(Object.keys(errors).length > 0 ? null : error.message);
     },
   });
 
@@ -130,39 +96,18 @@ const Register = () => {
   if (app.token) return <Redirect href="/" />;
 
   return (
-    <KeyboardForm
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 24,
-      }}
-      contentContainerStyle={{
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-    >
-      <Paper
-        style={{
-          width: "100%",
-          paddingVertical: 20,
-            paddingHorizontal: 24,
-            borderRadius: 12,
-            gap: 16,
-            justifyContent: "center",
-            alignItems: "center",
-          }}
-        >
-          <Box
-            style={{
-              gap: 16,
-              alignItems: "center",
-            }}
-          >
-            <Typography level="body-lg" weight="bold">
-              {t("register.title")}
-            </Typography>
-          </Box>
+    <SheetHostBootstrap id="auth" priority={1}>
+      <OnboardingFrame
+        header={
+          <OnboardingProgress
+            steps={["account", ...ONBOARDING_STEPS]}
+            current="account"
+          />
+        }
+        footer={<LanguageSelect />}
+      >
+        <Box style={{ gap: 20, alignItems: "center", width: "100%" }}>
+          <OnboardingHeading title={t("register.title")} />
           <Box
             style={{
               flexDirection: "column",
@@ -173,10 +118,9 @@ const Register = () => {
             <Form.Field
               name="email"
               children={(field) => (
-                <InputWithLabel
-                  field={field}
+                <SheetField
+                  error={fieldError(field, apiErrors)}
                   label={t("register.email")}
-                  apiErrors={apiErrors}
                   onChangeText={field.handleChange}
                   onBlur={field.handleBlur}
                   value={field.state.value}
@@ -201,11 +145,10 @@ const Register = () => {
             <Form.Field
               name="username"
               children={(field) => (
-                <InputWithLabel
+                <SheetField
                   ref={usernameRef}
-                  field={field}
+                  error={fieldError(field, apiErrors)}
                   label={t("register.username")}
-                  apiErrors={apiErrors}
                   required
                   onChangeText={field.handleChange}
                   onBlur={field.handleBlur}
@@ -229,11 +172,10 @@ const Register = () => {
             <Form.Field
               name="globalName"
               children={(field) => (
-                <InputWithLabel
+                <SheetField
                   ref={globalNameRef}
-                  field={field}
+                  error={fieldError(field, apiErrors)}
                   label={t("register.displayName")}
-                  apiErrors={apiErrors}
                   autoCapitalize="words"
                   onChangeText={(text) =>
                     field.handleChange(text.length > 0 ? text : undefined)
@@ -259,11 +201,10 @@ const Register = () => {
             <Form.Field
               name="password"
               children={(field) => (
-                <InputWithLabel
+                <SheetField
                   ref={passwordRef}
-                  field={field}
+                  error={fieldError(field, apiErrors)}
                   label={t("register.password")}
-                  apiErrors={apiErrors}
                   type="password"
                   onChangeText={field.handleChange}
                   onBlur={field.handleBlur}
@@ -279,11 +220,10 @@ const Register = () => {
             <Form.Field
               name="confirmPassword"
               children={(field) => (
-                <InputWithLabel
+                <SheetField
                   ref={confirmPasswordRef}
-                  field={field}
+                  error={fieldError(field, apiErrors)}
                   label={t("register.confirmPassword")}
-                  apiErrors={apiErrors}
                   type="password"
                   onChangeText={field.handleChange}
                   onBlur={field.handleBlur}
@@ -306,25 +246,37 @@ const Register = () => {
                 />
               )}
             />
+            {generalError && (
+              <Typography
+                variant="plain"
+                color="danger"
+                level="body-sm"
+                accessibilityLiveRegion="polite"
+              >
+                {generalError}
+              </Typography>
+            )}
             <Form.Subscribe
               selector={(state) => [state.isSubmitting]}
               children={([isSubmitting]) => (
                 <Button
                   fullWidth
+                  color="success"
                   onPress={Form.handleSubmit}
                   disabled={isSubmitting || isPending}
-                  style={{
-                    marginTop: 16,
-                    marginBottom: 16,
-                  }}
+                  style={{ marginTop: 8 }}
                 >
-                  {isSubmitting ? t("actions.submitting") : t("actions.createAccount")}
+                  {isSubmitting
+                    ? t("actions.submitting")
+                    : t("actions.createAccount")}
                 </Button>
               )}
             />
+            <OrDivider label={t("onboarding.joinSpace.or")} />
             <Button
               fullWidth
               variant="soft"
+              startDecorator={<DiscordLogoIcon weight="fill" />}
               onPress={() => {
                 void app.rest
                   .get<OAuthStart>("auth/discord/url?client=mobile&verify=1")
@@ -345,8 +297,9 @@ const Register = () => {
               </Typography>
             </Typography>
           </Pressable>
-        </Paper>
-    </KeyboardForm>
+        </Box>
+      </OnboardingFrame>
+    </SheetHostBootstrap>
   );
 };
 

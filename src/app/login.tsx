@@ -1,6 +1,9 @@
-import { KeyboardForm } from "@components/Keyboard";
 import { Button } from "@components/Button";
-import { Paper } from "@components/Paper";
+import { LanguageSelect } from "@components/Onboarding/LanguageSelect";
+import { OnboardingFrame } from "@components/Onboarding/OnboardingFrame";
+import { OnboardingHeading } from "@components/Onboarding/OnboardingHeading";
+import { OrDivider } from "@components/Onboarding/OrDivider";
+import { SheetHostBootstrap } from "@components/SheetHost/SheetHostBootstrap";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { useAppStore } from "@hooks/useStores";
 import type { HttpException } from "@mutualzz/types";
@@ -19,8 +22,9 @@ import { Redirect, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { forwardRef, useRef, useState } from "react";
 import type { TextInput } from "react-native";
-import { Alert, Pressable, Linking } from "react-native";
+import { Pressable, Linking } from "react-native";
 import { useTranslation } from "react-i18next";
+import { DiscordLogoIcon } from "phosphor-react-native";
 import { type OAuthStart, rememberOAuthVerifier } from "@utils/oauthVerifier";
 
 const InputWithLabel = forwardRef<
@@ -90,7 +94,7 @@ const Login = () => {
     },
     onSuccess: ({ token, deletionCancelled }) => {
       app.setToken(token);
-      if (deletionCancelled) Alert.alert(t("login.deletionCancelled"));
+      if (deletionCancelled) app.toasts.success(t("login.deletionCancelled"));
     },
     onError: (err: HttpException) => {
       setError(err.message);
@@ -134,156 +138,140 @@ const Login = () => {
   const space = app.joiningSpace;
 
   return (
-    <KeyboardForm
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        paddingHorizontal: 24,
-      }}
-      contentContainerStyle={{
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-    >
-      <Paper
-        style={{
-          width: "100%",
-          paddingVertical: 20,
-          paddingHorizontal: 24,
-          borderRadius: 12,
-          gap: 16,
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <Box style={{ gap: 8, alignItems: "center", width: "100%" }}>
-          <Typography level="body-lg" weight="bold">
-            {t("login.title")}
-          </Typography>
-          {space && (
-            <Box
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 8,
-                flexWrap: "wrap",
-                justifyContent: "center",
-              }}
-            >
-              <Typography level="body-sm" style={{ textAlign: "center" }}>
-                {t("login.inviteContext")}
-              </Typography>
-              <SpaceIcon size={36} space={space} />
-              <Typography level="body-sm" style={{ textAlign: "center" }}>
-                {space.name}
-              </Typography>
-            </Box>
-          )}
-        </Box>
+    <SheetHostBootstrap id="auth" priority={1}>
+      <OnboardingFrame footer={<LanguageSelect />}>
+        <Box style={{ gap: 20, alignItems: "center", width: "100%" }}>
+          <Box style={{ gap: 8, alignItems: "center", width: "100%" }}>
+            <OnboardingHeading title={t("login.title")} />
+            {space && (
+              <Box
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  justifyContent: "center",
+                }}
+              >
+                <Typography level="body-sm" style={{ textAlign: "center" }}>
+                  {t("login.inviteContext")}
+                </Typography>
+                <SpaceIcon size={36} space={space} />
+                <Typography level="body-sm" style={{ textAlign: "center" }}>
+                  {space.name}
+                </Typography>
+              </Box>
+            )}
+          </Box>
 
-        {forgotSent ? (
-          <Typography level="body-sm" style={{ textAlign: "center" }}>
-            {t("forgotPassword.messageShort")}
-          </Typography>
-        ) : (
-          <Box style={{ flexDirection: "column", gap: 12, width: "100%" }}>
-            <Form.Field
-              name="usernameOrEmail"
-              children={(field) => (
-                <InputWithLabel
-                  label={t("login.usernameOrEmail")}
-                  apiError={forgotError}
-                  onChangeText={field.handleChange}
-                  onBlur={field.handleBlur}
-                  value={field.state.value}
-                  returnKeyType="next"
-                  onSubmitEditing={() => passwordRef.current?.focus()}
-                  required
-                  testID="login-username"
-                />
-              )}
-            />
-            <Form.Field
-              name="password"
-              children={(field) => (
-                <Box style={{ gap: 8, width: "100%" }}>
+          {forgotSent ? (
+            <Typography level="body-sm" style={{ textAlign: "center" }}>
+              {t("forgotPassword.messageShort")}
+            </Typography>
+          ) : (
+            <Box style={{ flexDirection: "column", gap: 12, width: "100%" }}>
+              <Form.Field
+                name="usernameOrEmail"
+                children={(field) => (
                   <InputWithLabel
-                    ref={passwordRef}
-                    label={t("login.password")}
-                    type="password"
-                    apiError={error}
+                    label={t("login.usernameOrEmail")}
+                    apiError={forgotError}
                     onChangeText={field.handleChange}
                     onBlur={field.handleBlur}
                     value={field.state.value}
-                    returnKeyType="done"
-                    onSubmitEditing={() => Form.handleSubmit()}
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
                     required
-                    testID="login-password"
+                    testID="login-username"
                   />
-                  <Pressable
-                    disabled={forgettingPassword}
-                    onPress={() => {
-                      const usernameOrEmail =
-                        Form.getFieldValue("usernameOrEmail");
+                )}
+              />
+              <Form.Field
+                name="password"
+                children={(field) => (
+                  <Box style={{ gap: 8, width: "100%" }}>
+                    <InputWithLabel
+                      ref={passwordRef}
+                      label={t("login.password")}
+                      type="password"
+                      apiError={error}
+                      onChangeText={field.handleChange}
+                      onBlur={field.handleBlur}
+                      value={field.state.value}
+                      returnKeyType="done"
+                      onSubmitEditing={() => Form.handleSubmit()}
+                      required
+                      testID="login-password"
+                    />
+                    <Pressable
+                      disabled={forgettingPassword}
+                      onPress={() => {
+                        const usernameOrEmail =
+                          Form.getFieldValue("usernameOrEmail");
 
-                      if (!usernameOrEmail) {
-                        setForgotError(t("forgotPassword.usernameRequired"));
-                        return;
-                      }
+                        if (!usernameOrEmail) {
+                          setForgotError(t("forgotPassword.usernameRequired"));
+                          return;
+                        }
 
-                      forgotPassword(usernameOrEmail);
-                    }}
+                        forgotPassword(usernameOrEmail);
+                      }}
+                    >
+                      <Typography color="info" variant="plain" level="body-sm">
+                        {t("login.forgotPassword")}
+                      </Typography>
+                    </Pressable>
+                  </Box>
+                )}
+              />
+              <Form.Subscribe
+                selector={(state) => [state.isSubmitting]}
+                children={([isSubmitting]) => (
+                  <Button
+                    fullWidth
+                    color="success"
+                    onPress={Form.handleSubmit}
+                    disabled={isSubmitting || isPending}
+                    style={{ marginTop: 8 }}
+                    testID="login-submit"
+                    accessibilityLabel="login-submit"
                   >
-                    <Typography color="info" variant="plain" level="body-sm">
-                      {t("login.forgotPassword")}
-                    </Typography>
-                  </Pressable>
-                </Box>
-              )}
-            />
-            <Form.Subscribe
-              selector={(state) => [state.isSubmitting]}
-              children={([isSubmitting]) => (
-                <Button
-                  fullWidth
-                  onPress={Form.handleSubmit}
-                  disabled={isSubmitting || isPending}
-                  style={{ marginTop: 8 }}
-                  testID="login-submit"
-                  accessibilityLabel="login-submit"
-                >
-                  {isSubmitting ? t("actions.submitting") : t("actions.login")}
-                </Button>
-              )}
-            />
-            <Button
-              fullWidth
-              variant="soft"
-              onPress={() => {
-                void app.rest
-                  .get<OAuthStart>("auth/discord/url?client=mobile&verify=1")
-                  .then(({ url, state, verifier }) => {
-                    rememberOAuthVerifier(state, verifier);
-                    return Linking.openURL(url);
-                  });
-              }}
-            >
-              {ts("discord.continueWithDiscord")}
-            </Button>
-          </Box>
-        )}
+                    {isSubmitting
+                      ? t("actions.submitting")
+                      : t("actions.login")}
+                  </Button>
+                )}
+              />
+              <OrDivider label={t("onboarding.joinSpace.or")} />
+              <Button
+                fullWidth
+                variant="soft"
+                startDecorator={<DiscordLogoIcon weight="fill" />}
+                onPress={() => {
+                  void app.rest
+                    .get<OAuthStart>("auth/discord/url?client=mobile&verify=1")
+                    .then(({ url, state, verifier }) => {
+                      rememberOAuthVerifier(state, verifier);
+                      return Linking.openURL(url);
+                    });
+                }}
+              >
+                {ts("discord.continueWithDiscord")}
+              </Button>
+            </Box>
+          )}
 
-        <Pressable onPress={() => router.replace("/register")}>
-          <Typography>
-            {t("login.noAccount")}{" "}
-            <Typography color="info" variant="plain">
-              {t("actions.register")}
+          <Pressable onPress={() => router.replace("/register")}>
+            <Typography>
+              {t("login.noAccount")}{" "}
+              <Typography color="info" variant="plain">
+                {t("actions.register")}
+              </Typography>
             </Typography>
-          </Typography>
-        </Pressable>
-      </Paper>
-    </KeyboardForm>
+          </Pressable>
+        </Box>
+      </OnboardingFrame>
+    </SheetHostBootstrap>
   );
 };
 
