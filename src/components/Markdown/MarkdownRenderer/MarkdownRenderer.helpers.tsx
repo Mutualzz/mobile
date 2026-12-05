@@ -1,20 +1,36 @@
 import { Blockquote } from "@components/Markdown/components/Blockquote";
 import { CustomEmoji } from "@components/Markdown/components/CustomEmoji";
 import { Emoji } from "@components/Markdown/components/Emoji";
+import { AppLink } from "@components/Markdown/components/mention/AppLink";
+import { ChannelLink } from "@components/Markdown/components/mention/ChannelLink";
 import { DefaultMention } from "@components/Markdown/components/mention/DefaultMention";
 import { RoleMention } from "@components/Markdown/components/mention/RoleMention";
 import { UserMention } from "@components/Markdown/components/mention/UserMention";
 import { Spoiler } from "@components/Markdown/components/Spoiler";
+import { TextEffect } from "@components/Markdown/components/TextEffect";
+import { Timestamp } from "@components/Markdown/components/Timestamp";
+import {
+  resolveShadowStyle,
+  shimmerFill,
+  type NameFill,
+} from "@components/User/UserDisplayName";
+import type { DisplayNameEffect } from "@mutualzz/types";
 import type { Theme } from "@emotion/react";
 import type { TypographyColor, TypographyLevel } from "@mutualzz/ui-core";
 import type { ColorLike } from "@mutualzz/ui-core";
 import type { Snowflake } from "@mutualzz/types";
+import {
+  CodeBlock,
+  monospaceFontFamily,
+} from "@components/Markdown/components/CodeBlock";
 import { Box, Typography } from "@mutualzz/ui-native";
+import { parseAppUrl } from "@utils/appUrl";
+import { ESCAPED_LINK_ATTRIBUTE } from "@mutualzz/client";
 import { openExternalLink } from "@utils/openExternalLink";
 import { appStore } from "@hooks/useStores";
 import type { ReactElement, ReactNode } from "react";
 import { isValidElement } from "react";
-import { Text, type TextStyle } from "react-native";
+import { Text, type StyleProp, type TextStyle } from "react-native";
 
 const inlineRowStyle = {
   flexDirection: "row" as const,
@@ -27,7 +43,19 @@ interface BlockStackFrame {
   children: ReactNode[];
   inlineLevel?: TypographyLevel;
   inlineWeight?: 700;
+  inlineTextColor?: TypographyColor;
+  itemCount?: number;
+  listMarker?: string;
 }
+
+const nextListMarker = (listFrame: BlockStackFrame | undefined) => {
+  if (!listFrame) return "•";
+  const itemIndex = listFrame.itemCount ?? 0;
+  listFrame.itemCount = itemIndex + 1;
+  if (listFrame.token.type !== "ordered_list_open") return "•";
+  const start = Number(listFrame.token.attrGet?.("start") ?? 1);
+  return `${(Number.isFinite(start) ? start : 1) + itemIndex}.`;
+};
 
 const headingTypographyLevel = (tag: string): TypographyLevel => {
   switch (tag) {
@@ -55,6 +83,7 @@ interface FormatFrame {
     textColor?: TypographyColor | ColorLike | "inherit";
     style?: TextStyle;
   };
+  fill?: NameFill;
 }
 
 const isTypographyElement = (node: ReactNode) =>
@@ -65,6 +94,7 @@ const createTextRunBuilder = (
     level: TypographyLevel;
     textColor: TypographyColor | ColorLike | "inherit";
     weight?: 700;
+    style?: StyleProp<TextStyle>;
   },
   theme: Theme,
   flushTo: (node: ReactNode) => void,
@@ -88,13 +118,65 @@ const createTextRunBuilder = (
     segments = [];
   };
 
+  const renderFrames = (
+    key: string,
+    frameSegments: RunSegment[],
+    frames: FormatFrame[],
+  ) => {
+    let weight = textProps.weight as FormatFrame["textProps"]["weight"];
+    let textColor = textProps.textColor;
+    let fill: NameFill | undefined;
+    for (const frame of frames) {
+      weight = frame.textProps.weight ?? weight;
+      textColor = frame.textProps.textColor ?? textColor;
+      fill = frame.fill ?? fill;
+    }
+    const style = [
+      textProps.style,
+      ...frames.map((frame) => frame.textProps.style),
+    ];
+
+    if (fill) {
+      return (
+        <TextEffect
+          key={key}
+          fill={fill}
+          level={textProps.level}
+          textColor={textColor}
+          weight={weight}
+          style={style}
+        >
+          {frameSegments}
+        </TextEffect>
+      );
+    }
+
+    return (
+      <Typography
+        key={key}
+        {...textProps}
+        weight={weight}
+        textColor={textColor}
+        style={style}
+      >
+        {frameSegments}
+      </Typography>
+    );
+  };
+
   const pushFormatted = (
     key: string,
     frameSegments: RunSegment[],
     frameProps: FormatFrame["textProps"],
   ) => {
+    if (frameSegments.length === 0) return;
     activeSegments().push(
-      <Typography key={key} {...textProps} {...frameProps}>
+      <Typography
+        key={key}
+        {...textProps}
+        {...frameProps}
+        style={[textProps.style, frameProps.style]}
+      >
         {frameSegments}
       </Typography>,
     );
@@ -127,20 +209,25 @@ const createTextRunBuilder = (
     },
     pushCustomEmoji(raw: string | undefined, key: string) {
       if (!raw) return;
-      activeSegments().push(
-        <CustomEmoji key={key} raw={raw} inline />,
-      );
+      activeSegments().push(<CustomEmoji key={key} raw={raw} inline />);
     },
     pushLink(content: string, href: string, key: string) {
       activeSegments().push(
         <Text
           key={key}
-          style={{
-            color: theme.colors.info,
-            textDecorationLine: "underline",
-          }}
+          style={{ color: theme.colors.info }}
           onPress={() => href && void openExternalLink(appStore, href)}
         >
+          {content}
+        </Text>,
+      );
+    },
+    pushTimestamp(raw: string, key: string) {
+      activeSegments().push(<Timestamp key={key} raw={raw} />);
+    },
+    pushCode(content: string, key: string) {
+      activeSegments().push(
+        <Text key={key} style={{ fontFamily: monospaceFontFamily }}>
           {content}
         </Text>,
       );
@@ -197,6 +284,61 @@ const createTextRunBuilder = (
       if (!frame) return;
       pushFormatted(key, frame.segments, frame.textProps);
     },
+    openEffect(effect: DisplayNameEffect | null) {
+      let inheritedColor: string | undefined;
+      for (let i = formatStack.length - 1; i >= 0; i -= 1) {
+        const color = formatStack[i].textProps.style?.color;
+        if (color) {
+          inheritedColor = String(color);
+          break;
+        }
+      }
+      const effectColor = inheritedColor ?? String(theme.colors.primary);
+      const fill: NameFill | undefined =
+        effect === "rainbow"
+          ? { kind: "rainbow" }
+          : effect === "shimmer"
+            ? shimmerFill(
+                inheritedColor ?? String(theme.typography.colors.primary),
+                effectColor,
+              )
+            : undefined;
+      formatStack.push({
+        segments: [],
+        textProps: {
+          style: effect
+            ? (resolveShadowStyle(effect, effectColor) ?? undefined)
+            : undefined,
+        },
+        fill,
+      });
+    },
+    closeEffect(key: string) {
+      const frame = formatStack.pop();
+      if (!frame) return;
+      if (!frame.fill) {
+        pushFormatted(key, frame.segments, frame.textProps);
+        return;
+      }
+      if (linkStack) {
+        activeSegments().push(renderFrames(key, frame.segments, [frame]));
+        return;
+      }
+      flush(`${key}-before`);
+      formatStack.forEach((outerFrame, index) => {
+        if (outerFrame.segments.length > 0) {
+          flushTo(
+            renderFrames(
+              `${key}-outer-${index}`,
+              outerFrame.segments,
+              formatStack.slice(0, index + 1),
+            ),
+          );
+        }
+        outerFrame.segments = [];
+      });
+      flushTo(renderFrames(key, frame.segments, [...formatStack, frame]));
+    },
     openLink(href: string) {
       linkStack = { href, segments: [] };
     },
@@ -207,10 +349,7 @@ const createTextRunBuilder = (
       activeSegments().push(
         <Text
           key={key}
-          style={{
-            color: theme.colors.info,
-            textDecorationLine: "underline",
-          }}
+          style={{ color: theme.colors.info }}
           onPress={() => href && void openExternalLink(appStore, href)}
         >
           {linkSegments}
@@ -228,6 +367,8 @@ export const renderBlocks = (
   isEmojiOnly: boolean,
   spaceId?: Snowflake | null,
   textColor: TypographyColor | ColorLike | "inherit" = "primary",
+  textStyle?: StyleProp<TextStyle>,
+  baseLevel?: TypographyLevel,
 ) => {
   const out: ReactNode[] = [];
   const stack: BlockStackFrame[] = [];
@@ -239,6 +380,7 @@ export const renderBlocks = (
         return {
           level: frame.inlineLevel,
           weight: frame.inlineWeight,
+          textColor: frame.inlineTextColor,
         };
       }
     }
@@ -258,13 +400,28 @@ export const renderBlocks = (
               inlineWeight: 700 as const,
             }
           : null),
+        ...(t.type === "small_open"
+          ? {
+              inlineLevel: "body-xs" as const,
+              inlineTextColor: "muted" as const,
+            }
+          : null),
+        ...(t.type === "list_item_open"
+          ? { listMarker: nextListMarker(stack[stack.length - 1]) }
+          : null),
       });
       continue;
     }
     if (t.type.endsWith("_close")) {
       const node = stack.pop();
       if (!node) continue;
-      const el = renderBlockNode(theme, node.token, node.children, i);
+      const el = renderBlockNode(
+        theme,
+        node.token,
+        node.children,
+        i,
+        node.listMarker,
+      );
       if (stack.length) stack[stack.length - 1].children.push(el);
       else out.push(el);
       continue;
@@ -277,12 +434,38 @@ export const renderBlocks = (
         t.children ?? [],
         isEmojiOnly,
         spaceId,
-        textColor,
-        inlineStyle?.level,
+        inlineStyle?.textColor ?? textColor,
+        inlineStyle?.level ?? baseLevel,
         inlineStyle?.weight,
+        textStyle,
       );
       if (stack.length) stack[stack.length - 1].children.push(inline);
       else out.push(inline);
+      continue;
+    }
+
+    if (t.type === "blank_line") {
+      const blankLine = (
+        <Typography key={`blank-line-${i}`} level="body-sm">
+          {" "}
+        </Typography>
+      );
+      if (stack.length) stack[stack.length - 1].children.push(blankLine);
+      else out.push(blankLine);
+      continue;
+    }
+
+    if (t.type === "fence" || t.type === "code_block") {
+      const language = t.info?.trim().split(/\s+/)[0] || null;
+      const codeBlock = (
+        <CodeBlock
+          key={`code-block-${i}`}
+          code={t.content.replace(/\n$/, "")}
+          language={language}
+        />
+      );
+      if (stack.length) stack[stack.length - 1].children.push(codeBlock);
+      else out.push(codeBlock);
       continue;
     }
 
@@ -293,8 +476,9 @@ export const renderBlocks = (
       isEmojiOnly,
       spaceId,
       textColor,
-      inlineStyle?.level,
+      inlineStyle?.level ?? baseLevel,
       inlineStyle?.weight,
+      textStyle,
     );
     if (stack.length) stack[stack.length - 1].children.push(leaf);
     else out.push(leaf);
@@ -308,9 +492,11 @@ export const renderBlockNode = (
   openToken: any,
   children: ReactNode[],
   key: number,
+  listMarker = "•",
 ) => {
   switch (openToken.type) {
     case "paragraph_open":
+    case "small_open":
       return (
         <Box key={key} style={{ flexShrink: 1, alignSelf: "stretch" }}>
           {children}
@@ -365,7 +551,6 @@ export const renderBlockNode = (
       );
 
     case "list_item_open": {
-      const marker = openToken.markup === "." ? "–" : "•";
       return (
         <Box
           key={key}
@@ -376,8 +561,11 @@ export const renderBlockNode = (
             alignSelf: "stretch",
           }}
         >
-          <Typography level="body-sm" textColor={theme.typography.colors.primary}>
-            {marker}
+          <Typography
+            level="body-sm"
+            textColor={theme.typography.colors.primary}
+          >
+            {listMarker}
           </Typography>
           <Box style={{ flex: 1, gap: 2 }}>{children}</Box>
         </Box>
@@ -408,6 +596,7 @@ export const renderInline = (
   textColor: TypographyColor | ColorLike | "inherit" = "primary",
   level: TypographyLevel = "body-sm",
   weight?: 700,
+  textStyle?: StyleProp<TextStyle>,
 ) => {
   const out: ReactNode[] = [];
   const stack: { type: string; attrs?: any; children: ReactNode[] }[] = [];
@@ -416,6 +605,7 @@ export const renderInline = (
     level,
     textColor,
     weight,
+    style: textStyle,
   };
 
   let flushTarget: (node: ReactNode) => void = (node) => {
@@ -505,7 +695,33 @@ export const renderInline = (
       continue;
     }
 
+    if (token.type === "timestamp") {
+      run.pushTimestamp(token.content, `timestamp-${i}`);
+      continue;
+    }
+
+    if (token.type === "channel_link") {
+      run.flush(`run-${i}`);
+      pushNode(
+        <ChannelLink
+          key={`channel-link-${i}`}
+          channelId={token.attrGet?.("id") ?? ""}
+        />,
+      );
+      continue;
+    }
+
     if (token.type === "link") {
+      const href = token.attrGet?.("href") ?? token.content;
+      const appLink =
+        token.content === href && !token.attrGet?.(ESCAPED_LINK_ATTRIBUTE)
+          ? parseAppUrl(href)
+          : null;
+      if (appLink) {
+        run.flush(`run-${i}`);
+        pushNode(<AppLink key={`app-link-${i}`} link={appLink} />);
+        continue;
+      }
       run.pushLink(
         token.content,
         token.attrGet?.("href") ?? token.content,
@@ -522,6 +738,11 @@ export const renderInline = (
 
     if (token.type === "text") {
       run.pushText(token.content);
+      continue;
+    }
+
+    if (token.type === "code_inline") {
+      run.pushCode(token.content, `code-${i}`);
       continue;
     }
 
@@ -611,6 +832,17 @@ export const renderInline = (
         out.push(node);
       };
       pushNode(<Spoiler key={`spoiler-${i}`}>{node.children}</Spoiler>);
+      continue;
+    }
+
+    if (token.type === "effect_open") {
+      run.openEffect(
+        (token.attrGet?.("effect") as DisplayNameEffect | null) ?? null,
+      );
+      continue;
+    }
+    if (token.type === "effect_close") {
+      run.closeEffect(`effect-${i}`);
       continue;
     }
 

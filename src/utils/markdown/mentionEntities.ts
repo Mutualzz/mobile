@@ -1,7 +1,10 @@
+import { maskMarkdownEscapes } from "@mutualzz/validators";
+import { APP_URL_IN_TEXT_SOURCE } from "@utils/appUrl";
+
 export interface MentionEntity {
   start: number;
   end: number;
-  type: "user" | "role";
+  type: "user" | "role" | "channel" | "timestamp" | "appLink";
   id: string;
 }
 
@@ -61,6 +64,37 @@ export function shiftEntitiesForEdit(
   return result;
 }
 
+export const entityToRawMarkdown = (entity: MentionEntity) =>
+  entity.type === "role"
+    ? `<@&${entity.id}>`
+    : entity.type === "channel"
+      ? `<#${entity.id}>`
+      : entity.type === "timestamp" || entity.type === "appLink"
+        ? entity.id
+        : `<@${entity.id}>`;
+
+export function escapeEntityAtCaret(
+  text: string,
+  entities: MentionEntity[],
+  caret: number,
+): { text: string; entities: MentionEntity[] } | null {
+  if (text[caret - 1] !== "\\") return null;
+
+  const entity = entities.find((candidate) => candidate.start === caret);
+  if (!entity) return null;
+
+  const nextText =
+    text.slice(0, entity.start) +
+    entityToRawMarkdown(entity) +
+    text.slice(entity.end);
+  const remaining = entities.filter((candidate) => candidate !== entity);
+
+  return {
+    text: nextText,
+    entities: shiftEntitiesForEdit(remaining, text, nextText),
+  };
+}
+
 export function entitiesToRawMarkdown(
   text: string,
   entities: MentionEntity[],
@@ -74,7 +108,7 @@ export function entitiesToRawMarkdown(
   for (const entity of sorted) {
     if (entity.start < cursor || entity.end > text.length) continue;
     result += text.slice(cursor, entity.start);
-    result += entity.type === "role" ? `<@&${entity.id}>` : `<@${entity.id}>`;
+    result += entityToRawMarkdown(entity);
     cursor = entity.end;
   }
 
@@ -82,21 +116,31 @@ export function entitiesToRawMarkdown(
   return result;
 }
 
-const RAW_MENTION_REGEX = /<@!?(\d+)>|<@&(\d+)>/g;
+const RAW_MENTION_REGEX = new RegExp(
+  `<@!?(\\d+)>|<@&(\\d+)>|<#(\\d+)>|(<t:-?\\d{1,13}(?::[tTdDfFR])?>)|(${APP_URL_IN_TEXT_SOURCE})`,
+  "g",
+);
 
 export function rawMarkdownToFriendly(
   raw: string,
   resolveUserLabel: (id: string) => string | undefined,
   resolveRoleLabel: (id: string) => string | undefined,
+  resolveChannelLabel?: (id: string) => string | undefined,
+  resolveTimestampLabel?: (raw: string) => string | null,
+  resolveAppLinkLabel?: (url: string) => string | null,
 ): { text: string; entities: MentionEntity[] } {
   const entities: MentionEntity[] = [];
+  const maskedRaw = maskMarkdownEscapes(raw);
   let result = "";
   let cursor = 0;
 
   RAW_MENTION_REGEX.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = RAW_MENTION_REGEX.exec(raw))) {
-    const [full, userId, roleId] = match;
+  while ((match = RAW_MENTION_REGEX.exec(maskedRaw))) {
+    const [maskedFull, userId, roleId, channelId, timestampRaw, maskedAppUrl] =
+      match;
+    const full = raw.slice(match.index, match.index + maskedFull.length);
+    const appUrl = maskedAppUrl ? full : undefined;
     result += raw.slice(cursor, match.index);
 
     if (userId) {
@@ -117,6 +161,46 @@ export function rawMarkdownToFriendly(
         id: roleId,
       });
       result += label;
+    } else if (channelId) {
+      const channelLabel = resolveChannelLabel?.(channelId);
+      if (!channelLabel) {
+        result += full;
+      } else {
+        const label = `#${channelLabel}`;
+        entities.push({
+          start: result.length,
+          end: result.length + label.length,
+          type: "channel",
+          id: channelId,
+        });
+        result += label;
+      }
+    } else if (timestampRaw) {
+      const label = resolveTimestampLabel?.(timestampRaw);
+      if (!label) {
+        result += full;
+      } else {
+        entities.push({
+          start: result.length,
+          end: result.length + label.length,
+          type: "timestamp",
+          id: timestampRaw,
+        });
+        result += label;
+      }
+    } else if (appUrl) {
+      const label = resolveAppLinkLabel?.(appUrl);
+      if (!label) {
+        result += full;
+      } else {
+        entities.push({
+          start: result.length,
+          end: result.length + label.length,
+          type: "appLink",
+          id: appUrl,
+        });
+        result += label;
+      }
     }
 
     cursor = match.index + full.length;
@@ -124,4 +208,81 @@ export function rawMarkdownToFriendly(
 
   result += raw.slice(cursor);
   return { text: result, entities };
+}
+
+const TYPED_PILL_REGEX = new RegExp(
+  `(<t:-?\\d{1,13}(?::[tTdDfFR])?>)|<#(\\d+)>|(${APP_URL_IN_TEXT_SOURCE})`,
+  "g",
+);
+
+const isInsideCode = (textBefore: string) =>
+  (textBefore.split("```").length - 1) % 2 === 1 ||
+  (textBefore.replace(/```/g, "").split("`").length - 1) % 2 === 1;
+
+interface PillLabelResolvers {
+  timestamp: (raw: string) => string | null;
+  channel: (channelId: string) => string | null;
+  appLink: (url: string) => string | null;
+}
+
+export function convertTypedPills(
+  text: string,
+  entities: MentionEntity[],
+  caret: number,
+  isTyping: boolean,
+  resolvers: PillLabelResolvers,
+): { text: string; entities: MentionEntity[]; caret: number } | null {
+  const matches = [
+    ...maskMarkdownEscapes(text).matchAll(TYPED_PILL_REGEX),
+  ].filter((match) => {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (match[3] && isTyping && end === caret) return false;
+    if (isInsideCode(text.slice(0, start))) return false;
+    return !entities.some((entity) => entity.start < end && entity.end > start);
+  });
+  if (matches.length === 0) return null;
+
+  let nextText = text;
+  let nextEntities = entities;
+  let nextCaret = caret;
+
+  for (const match of matches.reverse()) {
+    const [maskedRaw, timestampRaw, channelId, maskedAppUrl] = match;
+    const raw = text.slice(
+      match.index ?? 0,
+      (match.index ?? 0) + maskedRaw.length,
+    );
+    const appUrl = maskedAppUrl ? raw : undefined;
+    const entity: Pick<MentionEntity, "type" | "id"> | null = timestampRaw
+      ? { type: "timestamp", id: timestampRaw }
+      : channelId
+        ? { type: "channel", id: channelId }
+        : appUrl
+          ? { type: "appLink", id: appUrl }
+          : null;
+    if (!entity) continue;
+
+    const label =
+      entity.type === "timestamp"
+        ? resolvers.timestamp(entity.id)
+        : entity.type === "channel"
+          ? resolvers.channel(entity.id)
+          : resolvers.appLink(entity.id);
+    if (!label) continue;
+
+    const start = match.index ?? 0;
+    const end = start + raw.length;
+    const replaced = nextText.slice(0, start) + label + nextText.slice(end);
+    nextEntities = [
+      ...shiftEntitiesForEdit(nextEntities, nextText, replaced),
+      { start, end: start + label.length, ...entity },
+    ];
+    if (nextCaret >= end) nextCaret += label.length - raw.length;
+    nextText = replaced;
+  }
+
+  return nextText === text
+    ? null
+    : { text: nextText, entities: nextEntities, caret: nextCaret };
 }

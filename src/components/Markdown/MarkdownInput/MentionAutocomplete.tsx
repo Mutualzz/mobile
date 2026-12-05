@@ -1,17 +1,16 @@
-import { Paper } from "@components/Paper";
+import {
+  AutocompletePanel,
+  AutocompleteRow,
+} from "@components/Markdown/MarkdownInput/AutocompletePanel";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppStore } from "@hooks/useStores";
 import type { MentionType, Snowflake } from "@mutualzz/types";
-import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import { Typography } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useScaledAutocompleteMaxHeight,
-  useScaledSquareSize,
-} from "@utils/accessibilityLayout";
-import { Pressable, ScrollView } from "react-native";
+import { useScaledSquareSize } from "@utils/accessibilityLayout";
 
 interface Candidate {
   id: string;
@@ -31,8 +30,6 @@ export const MentionAutocomplete = observer(
   ({ channel, search, onSelect }: Props) => {
     const { t } = useTranslation("chat");
     const app = useAppStore();
-    const { theme } = useTheme();
-    const autocompleteMaxHeight = useScaledAutocompleteMaxHeight();
     const avatarSize = useScaledSquareSize(24);
 
     const space = channel.spaceId ? app.spaces.get(channel.spaceId) : null;
@@ -121,69 +118,61 @@ export const MentionAutocomplete = observer(
 
     if (candidates.length === 0) return null;
 
+    const describe = (candidate: Candidate) => {
+      if (candidate.type === "role") return t("mentions.notifyRole");
+      if (candidate.type === "everyone") return t("mentions.notifyEveryone");
+      if (candidate.type === "here") return t("mentions.notifyHere");
+      return candidate.userId
+        ? (app.users.get(candidate.userId)?.username ?? "")
+        : "";
+    };
+
     return (
-      <Paper
-        surfaceRole="popout"
-        elevation={4}
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: "100%",
-          marginBottom: 6,
-          maxHeight: autocompleteMaxHeight,
-          zIndex: 20,
-          borderRadius: 12,
-          overflow: "hidden",
-        }}
+      <AutocompletePanel
+        title={
+          search.length === 0
+            ? t("mentions.members")
+            : t("mentions.membersMatching", { query: search })
+        }
       >
-        <Box style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
-          <Typography level="body-xs" textColor="muted">
-            {search.length === 0
-              ? t("mentions.members")
-              : t("mentions.membersMatching", { query: search })}
-          </Typography>
-        </Box>
-        <ScrollView keyboardShouldPersistTaps="handled">
-          {candidates.map((candidate) => (
-            <Pressable
-              key={`${candidate.type}:${candidate.id}`}
-              onPress={() =>
-                onSelect(candidate.type, candidate.id, candidate.mentionLabel)
-              }
-              style={({ pressed }) => ({
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-                paddingHorizontal: 12,
-                paddingVertical: 10,
-                backgroundColor: pressed
-                  ? `${theme.colors.neutral}22`
-                  : "transparent",
-              })}
-            >
-              {candidate.type === "user" && candidate.userId && (
-                <UserAvatar
-                  user={app.users.get(candidate.userId)}
-                  size={avatarSize}
-                />
-              )}
-              <Typography
-                level="body-sm"
-                style={{ flex: 1, minWidth: 0 }}
-                truncate="single"
-              >
-                {candidate.displayName}
-              </Typography>
-              {candidate.type === "role" && (
-                <Typography level="body-xs" textColor="muted">
-                  {t("mentions.role")}
+        {candidates.map((candidate) => (
+          <AutocompleteRow
+            key={`${candidate.type}:${candidate.id}`}
+            accessibilityLabel={candidate.displayName}
+            onPress={() =>
+              onSelect(candidate.type, candidate.id, candidate.mentionLabel)
+            }
+            start={
+              <>
+                {candidate.type === "user" && candidate.userId ? (
+                  <UserAvatar
+                    user={app.users.get(candidate.userId)}
+                    size={avatarSize}
+                  />
+                ) : null}
+                <Typography
+                  level="body-sm"
+                  weight={600}
+                  truncate="single"
+                  style={{ flexShrink: 1 }}
+                >
+                  {candidate.displayName}
                 </Typography>
-              )}
-            </Pressable>
-          ))}
-        </ScrollView>
-      </Paper>
+              </>
+            }
+            end={
+              <Typography
+                level="body-xs"
+                textColor="secondary"
+                numberOfLines={2}
+                style={{ textAlign: "right" }}
+              >
+                {describe(candidate)}
+              </Typography>
+            }
+          />
+        ))}
+      </AutocompletePanel>
     );
   },
 );

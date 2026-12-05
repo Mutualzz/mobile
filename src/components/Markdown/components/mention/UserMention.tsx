@@ -1,56 +1,70 @@
+import { LinkPill } from "@components/Markdown/components/mention/LinkPill";
 import { UserAvatar } from "@components/User/UserAvatar";
+import {
+  resolveNameStyle,
+  UserDisplayName,
+} from "@components/User/UserDisplayName";
+import { useOpenUserProfile } from "@hooks/useOpenUserProfile";
 import { useAppStore } from "@hooks/useStores";
+import { useUserActions } from "@hooks/useUserActions";
 import type { Snowflake } from "@mutualzz/types";
-import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import { Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 
 interface Props {
-    userId: Snowflake;
-    spaceId?: Snowflake | null;
+  userId: Snowflake;
+  spaceId?: Snowflake | null;
 }
 
 export const UserMention = observer(({ userId, spaceId }: Props) => {
-    const app = useAppStore();
-    const { theme } = useTheme();
+  const app = useAppStore();
+  const { theme } = useTheme();
+  const { t } = useTranslation("chat");
+  const openUserProfile = useOpenUserProfile();
+  const userActions = useUserActions();
 
-    const space = spaceId
+  const space =
+    spaceId === undefined
+      ? (app.spaces.active ?? undefined)
+      : spaceId
         ? app.spaces.get(spaceId)
-        : (app.spaces.active ?? null);
-    const user = app.users.get(userId);
-    const member = space?.members.get(userId);
+        : undefined;
+  const user = app.users.get(userId);
+  const member = space?.members.get(userId);
 
-    useEffect(() => {
-        if (!user) void app.users.resolve(userId);
-    }, [app.users, userId, user]);
+  useEffect(() => {
+    if (app.isGatewayReady && !user) void app.users.resolve(userId);
+  }, [app.isGatewayReady, app.users, userId, user]);
 
-    if (!user) {
-        return (
-            <Typography level="body-sm" textColor="muted">
-                @unknown-user
-            </Typography>
-        );
-    }
-
+  if (!user) {
     return (
-        <Box
-            style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                backgroundColor: `${theme.colors.info}22`,
-                borderRadius: 4,
-                paddingHorizontal: 4,
-                paddingVertical: 1,
-            }}
-        >
-            <UserAvatar user={user} size={16} />
-            <Typography
-                level="body-sm"
-                style={{ color: theme.colors.info }}
-            >
-                @{member?.displayName || user.displayName}
-            </Typography>
-        </Box>
+      <LinkPill>
+        <Typography level="body-sm" textColor="secondary">
+          @{t("unknownUser")}
+        </Typography>
+      </LinkPill>
     );
+  }
+
+  const label = member?.displayName || user.displayName || t("deletedUser");
+
+  return (
+    <LinkPill
+      accessibilityLabel={`@${label}`}
+      onOpen={() => openUserProfile(user, member)}
+      onLongPress={() => userActions.open({ user, space, member })}
+    >
+      <UserAvatar user={user} member={member} size={16} />
+      <UserDisplayName
+        userId={user.id}
+        nameStyle={resolveNameStyle(member, user)}
+        fallbackColor={String(theme.typography.colors.primary)}
+        level="body-sm"
+      >
+        @{label}
+      </UserDisplayName>
+    </LinkPill>
+  );
 });

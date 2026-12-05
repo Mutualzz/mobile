@@ -1,4 +1,5 @@
 import type { MentionType } from "@mutualzz/types";
+import { findMarkdownEscapes, maskMarkdownEscapes } from "@mutualzz/validators";
 import type { Expression } from "@stores/objects/Expression";
 import type { Selection } from "./types";
 
@@ -25,6 +26,7 @@ export function detectMentionQuery(
   while (beforeIndex >= 0) {
     const char = text[beforeIndex];
     if (char === "@") {
+      if (findMarkdownEscapes(text).includes(beforeIndex - 1)) return null;
       const search = text.substring(beforeIndex + 1, caret);
       if (/\s/.test(search)) return null;
 
@@ -49,7 +51,7 @@ export function detectColonQuery(
   if (selection.start !== selection.end) return null;
 
   const caret = selection.start;
-  const before = text.slice(0, caret);
+  const before = maskMarkdownEscapes(text).slice(0, caret);
   const match = COLON_QUERY.exec(before);
   if (!match) return null;
 
@@ -87,11 +89,12 @@ export function expandCustomEmojiShortcodes(
   }
 
   CUSTOM_EMOJI_SHORTCODE.lastIndex = 0;
+  const maskedText = maskMarkdownEscapes(text);
   let result = "";
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
-  while ((match = CUSTOM_EMOJI_SHORTCODE.exec(text))) {
+  while ((match = CUSTOM_EMOJI_SHORTCODE.exec(maskedText))) {
     const isExcluded = excludedRanges.some(
       ([start, end]) => match!.index >= start && match!.index < end,
     );
@@ -107,4 +110,87 @@ export function expandCustomEmojiShortcodes(
 
   result += text.slice(lastIndex);
   return result;
+}
+
+export const MARKDOWN_TAG_NAMES = ["color", "effect"] as const;
+
+export type MarkdownTagName = (typeof MARKDOWN_TAG_NAMES)[number];
+
+export type TagSuggestionQuery =
+  | { stage: "name"; start: number; end: number; query: string }
+  | {
+      stage: "value";
+      start: number;
+      end: number;
+      tagName: MarkdownTagName;
+      query: string;
+    };
+
+const CHANNEL_QUERY = /(?:^|[\s*_~|(])#([^\s#*~|`<>@[\]]*)$/;
+const TAG_QUERY = /\[([a-z]*)(?:=([^\]\s]*))?$/i;
+
+const isInsideInlineCode = (textBefore: string) =>
+  (textBefore.split("`").length - 1) % 2 === 1;
+
+const isInsideCodeBlock = (textBefore: string) =>
+  (textBefore.split("```").length - 1) % 2 === 1;
+
+export function detectChannelQuery(
+  text: string,
+  selection: Selection,
+): ActiveQuery | null {
+  if (selection.start !== selection.end) return null;
+
+  const caret = selection.start;
+  const textBefore = text.slice(0, caret);
+  if (isInsideCodeBlock(textBefore)) return null;
+
+  const match = CHANNEL_QUERY.exec(textBefore);
+  if (!match) return null;
+
+  const start = caret - match[1].length - 1;
+  if (isInsideInlineCode(textBefore.slice(0, start))) return null;
+
+  return { start, end: caret, search: match[1] };
+}
+
+const TAG_REST = /^([^\]\s[]*)\]/;
+
+const isCompletedTag = (textAfter: string, value: string | undefined) => {
+  const rest = TAG_REST.exec(textAfter);
+  if (!rest) return false;
+  return value === undefined || `${value}${rest[1]}`.length > 0;
+};
+
+export function detectTagQuery(
+  text: string,
+  selection: Selection,
+): TagSuggestionQuery | null {
+  if (selection.start !== selection.end) return null;
+
+  const caret = selection.start;
+  const textBefore = text.slice(0, caret);
+  if (isInsideCodeBlock(textBefore)) return null;
+
+  const match = TAG_QUERY.exec(maskMarkdownEscapes(textBefore));
+  if (!match || match.index === undefined) return null;
+
+  const name = match[1].toLowerCase();
+  const value = match[2];
+  if (isCompletedTag(text.slice(caret), value)) return null;
+
+  if (value === undefined) {
+    return { stage: "name", start: match.index, end: caret, query: name };
+  }
+
+  const tagName = MARKDOWN_TAG_NAMES.find((candidate) => candidate === name);
+  if (!tagName) return null;
+
+  return {
+    stage: "value",
+    start: match.index,
+    end: caret,
+    tagName,
+    query: value.toLowerCase(),
+  };
 }

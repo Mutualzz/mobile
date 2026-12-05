@@ -1,6 +1,9 @@
 import { Paper } from "@components/Paper";
+import { ChannelAutocomplete } from "@components/Markdown/MarkdownInput/ChannelAutocomplete";
 import { EmojiAutocomplete } from "@components/Markdown/MarkdownInput/EmojiAutocomplete";
 import { MentionAutocomplete } from "@components/Markdown/MarkdownInput/MentionAutocomplete";
+import { FormattingToolbar } from "@components/Markdown/MarkdownInput/FormattingToolbar";
+import { TagAutocomplete } from "@components/Markdown/MarkdownInput/TagAutocomplete";
 import { useAppStore } from "@hooks/useStores";
 import type {
   MarkdownStyle,
@@ -8,16 +11,43 @@ import type {
 } from "@expensify/react-native-live-markdown";
 import { normalizeTypography } from "@mutualzz/ui-core";
 import type { MentionType, Snowflake } from "@mutualzz/types";
-import { type PaperProps, MAX_FONT_SCALE_MULTIPLIER, useFontScale, useTheme } from "@mutualzz/ui-native";
+import {
+  type PaperProps,
+  MAX_FONT_SCALE_MULTIPLIER,
+  useFontScale,
+  useNativeFontResolver,
+  useTheme,
+} from "@mutualzz/ui-native";
+import type { Channel } from "@stores/objects/Channel";
 import type { Expression } from "@stores/objects/Expression";
 import {
+  detectChannelQuery,
   detectColonQuery,
   detectMentionQuery,
+  detectTagQuery,
   formatMentionMarkdown,
+  type MarkdownTagName,
 } from "@utils/markdown/composerQueries";
 import { applyEmojiTransforms } from "@utils/markdown/emojiTransforms";
-import { liveMarkdownParser } from "@utils/markdown/liveMarkdownParser";
 import {
+  getActiveWrappers,
+  isQuoteActive,
+  toggleQuote,
+  toggleWrapper,
+  wrapWithTag,
+  type FormatWrapper,
+  type FormattingResult,
+} from "@utils/markdown/formatting";
+import { liveMarkdownParser } from "@utils/markdown/liveMarkdownParser";
+import { formatTimestampLabel } from "@utils/formatTimestamp";
+import { parseAppUrl } from "@utils/appUrl";
+import {
+  resolveAppLinkLabel,
+  resolveRawPillLabel,
+} from "@utils/markdown/appLinkLabels";
+import {
+  convertTypedPills,
+  escapeEntityAtCaret,
   shiftEntitiesForEdit,
   type MentionEntity,
 } from "@utils/markdown/mentionEntities";
@@ -35,6 +65,7 @@ import {
   type ReactNode,
   type RefAttributes,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { View, type TextInput } from "react-native";
 
 type MarkdownTextInputComponent = ForwardRefExoticComponent<
@@ -59,6 +90,8 @@ interface Props extends Omit<PaperProps, "onChange"> {
   enableEmoticons?: boolean;
   enableMentions?: boolean;
   enableEmojiAutocomplete?: boolean;
+  enableTagSuggestions?: boolean;
+  formattingToolbarOpen?: boolean;
 
   paddingLeft?: number;
   paddingRight?: number;
@@ -83,6 +116,8 @@ export const MarkdownInput = observer(
     enableEmoticons: enableEmoticonsProp,
     enableMentions = true,
     enableEmojiAutocomplete = true,
+    enableTagSuggestions = false,
+    formattingToolbarOpen = false,
     placeholder,
     editable = true,
     endAdornment,
@@ -99,6 +134,7 @@ export const MarkdownInput = observer(
     const enableEmoticons =
       enableEmoticonsProp ?? app.settings?.convertEmoticons ?? true;
     const { theme } = useTheme();
+    const { i18n } = useTranslation();
     const fontScale = useFontScale();
     const inputRef = useRef<TextInput>(null);
 
@@ -111,11 +147,12 @@ export const MarkdownInput = observer(
 
     const channel = channelId ? app.channels.get(channelId) : null;
 
+    const fontResolver = useNativeFontResolver();
     const metrics = useMemo(
       () =>
         makeTextMetrics({
           ...normalizeTypography(theme.typography.levels["body-md"]),
-          fontFamily: theme.typography.fontFamily,
+          fontFamily: fontResolver?.("400")?.fontFamily,
           paddingLeft,
           paddingRight,
           paddingTop,
@@ -126,7 +163,7 @@ export const MarkdownInput = observer(
         paddingLeft,
         paddingRight,
         paddingTop,
-        theme.typography.fontFamily,
+        fontResolver,
         theme.typography.levels,
         fontScale,
       ],
@@ -146,8 +183,8 @@ export const MarkdownInput = observer(
           backgroundColor: `${theme.colors.primary}18`,
         },
         mentionReport: {
-          color: theme.colors.primary,
-          backgroundColor: `${theme.colors.primary}18`,
+          color: theme.typography.colors.primary,
+          backgroundColor: `${theme.typography.colors.muted}44`,
         },
         code: {
           fontFamily: "monospace",
@@ -189,10 +226,28 @@ export const MarkdownInput = observer(
       return detectMentionQuery(value, selection);
     }, [channel, enableMentions, selection, value]);
 
+    const channelQuery = useMemo(() => {
+      if (!enableMentions || !channel?.space || mentionQuery) return null;
+      return detectChannelQuery(value, selection);
+    }, [channel?.space, enableMentions, mentionQuery, selection, value]);
+
+    const tagQuery = useMemo(() => {
+      if (!enableTagSuggestions || mentionQuery || channelQuery) return null;
+      return detectTagQuery(value, selection);
+    }, [channelQuery, enableTagSuggestions, mentionQuery, selection, value]);
+
     const colonQuery = useMemo(() => {
-      if (!enableEmojiAutocomplete || mentionQuery) return null;
+      if (!enableEmojiAutocomplete || mentionQuery || channelQuery || tagQuery)
+        return null;
       return detectColonQuery(value, selection);
-    }, [enableEmojiAutocomplete, mentionQuery, selection, value]);
+    }, [
+      channelQuery,
+      enableEmojiAutocomplete,
+      mentionQuery,
+      selection,
+      tagQuery,
+      value,
+    ]);
 
     const parser = useCallback(
       (text: string) => {
@@ -209,10 +264,11 @@ export const MarkdownInput = observer(
         insert: string,
         trailingSpace = true,
         entity?: { type: MentionEntity["type"]; id: string },
+        caretFromEnd = 0,
       ) => {
         const replacement = trailingSpace ? `${insert} ` : insert;
         const rep = replaceRange(value, start, end, replacement);
-        const caret = start + replacement.length;
+        const caret = start + replacement.length - caretFromEnd;
 
         let nextEntities = shiftEntitiesForEdit(entities, value, rep.text);
         if (entity) {
@@ -257,6 +313,77 @@ export const MarkdownInput = observer(
       [applyReplacement, mentionQuery],
     );
 
+    const handleChannelSelect = useCallback(
+      (selectedChannel: Channel) => {
+        if (!channelQuery) return;
+        applyReplacement(
+          channelQuery.start,
+          channelQuery.end,
+          `#${selectedChannel.name ?? selectedChannel.id}`,
+          true,
+          { type: "channel", id: selectedChannel.id },
+        );
+      },
+      [applyReplacement, channelQuery],
+    );
+
+    const handleTagNameSelect = useCallback(
+      (tagName: MarkdownTagName) => {
+        if (!tagQuery) return;
+        applyReplacement(tagQuery.start, tagQuery.end, `[${tagName}=`, false);
+      },
+      [applyReplacement, tagQuery],
+    );
+
+    const handleTagValueSelect = useCallback(
+      (tagName: MarkdownTagName, tagValue: string) => {
+        if (!tagQuery) return;
+        const closeTag = `[/${tagName}]`;
+        applyReplacement(
+          tagQuery.start,
+          tagQuery.end,
+          `[${tagName}=${tagValue}]${closeTag}`,
+          false,
+          undefined,
+          closeTag.length,
+        );
+      },
+      [applyReplacement, tagQuery],
+    );
+
+    const showFormattingToolbar =
+      formattingToolbarOpen &&
+      !mentionQuery &&
+      !channelQuery &&
+      !tagQuery &&
+      !colonQuery;
+
+    const applyFormatting = (result: FormattingResult) => {
+      onChange(result.text);
+      onChangeEntities(result.entities);
+      onChangeSelection(result.selection);
+      requestAnimationFrame(() => {
+        inputRef.current?.setSelection(
+          result.selection.start,
+          result.selection.end,
+        );
+      });
+    };
+
+    const handleToggleWrapper = (wrapper: FormatWrapper) => {
+      applyFormatting(toggleWrapper(value, entities, selection, wrapper));
+    };
+
+    const handleToggleQuote = () => {
+      applyFormatting(toggleQuote(value, entities, selection));
+    };
+
+    const handleApplyTag = (tagName: "color" | "effect", tagValue: string) => {
+      applyFormatting(
+        wrapWithTag(value, entities, selection, tagName, tagValue.trim()),
+      );
+    };
+
     const handleStandardEmojiSelect = useCallback(
       (emoji: Emoji) => {
         if (!colonQuery) return;
@@ -287,6 +414,32 @@ export const MarkdownInput = observer(
             channel={channel}
             search={mentionQuery.search}
             onSelect={handleMentionSelect}
+          />
+        )}
+
+        {showFormattingToolbar && (
+          <FormattingToolbar
+            activeWrappers={getActiveWrappers(value, selection)}
+            quoteActive={isQuoteActive(value, selection)}
+            onToggleWrapper={handleToggleWrapper}
+            onToggleQuote={handleToggleQuote}
+            onApplyTag={handleApplyTag}
+          />
+        )}
+
+        {channelQuery && channel && (
+          <ChannelAutocomplete
+            channel={channel}
+            search={channelQuery.search}
+            onSelect={handleChannelSelect}
+          />
+        )}
+
+        {tagQuery && (
+          <TagAutocomplete
+            query={tagQuery}
+            onSelectName={handleTagNameSelect}
+            onSelectValue={handleTagValueSelect}
           />
         )}
 
@@ -325,6 +478,20 @@ export const MarkdownInput = observer(
                 end: caret + delta,
               };
 
+              const escaped =
+                delta === 1
+                  ? escapeEntityAtCaret(nextText, nextEntities, nextSel.start)
+                  : null;
+              if (escaped) {
+                nextText = escaped.text;
+                nextEntities = escaped.entities;
+                onChangeSelection(nextSel);
+                const escapedCaret = nextSel.start;
+                requestAnimationFrame(() => {
+                  inputRef.current?.setSelection(escapedCaret, escapedCaret);
+                });
+              }
+
               const out = applyEmojiTransforms(nextText, nextSel, {
                 enableEmoticons,
               });
@@ -338,6 +505,32 @@ export const MarkdownInput = observer(
                 nextText = out.text;
                 nextSel = out.selection;
                 onChangeSelection(nextSel);
+              }
+
+              const converted = convertTypedPills(
+                nextText,
+                nextEntities,
+                nextSel.start,
+                delta === 1,
+                {
+                  timestamp: (raw) => formatTimestampLabel(raw, i18n.language),
+                  channel: (channelId) =>
+                    resolveRawPillLabel(app, `<#${channelId}>`),
+                  appLink: (url) => {
+                    const link = parseAppUrl(url);
+                    return link ? resolveAppLinkLabel(app, link) : null;
+                  },
+                },
+              );
+              if (converted) {
+                nextText = converted.text;
+                nextEntities = converted.entities;
+                nextSel = { start: converted.caret, end: converted.caret };
+                onChangeSelection(nextSel);
+                const caret = converted.caret;
+                requestAnimationFrame(() => {
+                  inputRef.current?.setSelection(caret, caret);
+                });
               }
             }
 

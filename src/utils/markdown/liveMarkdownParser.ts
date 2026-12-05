@@ -6,17 +6,77 @@ import emojiUnicodeRegex from "emojibase-regex";
 
 const EMOJI_UNICODE_SOURCE = emojiUnicodeRegex.source;
 
-type MarkerType = "bold" | "italic" | "strikethrough" | "code" | null;
+type MarkerType =
+  | "bold"
+  | "italic"
+  | "strikethrough"
+  | "code"
+  | "mention-report"
+  | null;
 
 const MARKERS: { symbol: string; type: MarkerType }[] = [
   { symbol: "**", type: "bold" },
   { symbol: "__", type: null },
   { symbol: "~~", type: "strikethrough" },
   { symbol: "`", type: "code" },
-  { symbol: "||", type: null },
+  { symbol: "||", type: "mention-report" },
   { symbol: "*", type: "italic" },
   { symbol: "_", type: "italic" },
 ];
+
+const ESCAPE_PLACEHOLDER = "\uFFFC";
+
+function maskEscapes(value: string): { masked: string; escapes: number[] } {
+  "worklet";
+  const escapes: number[] = [];
+  let index = 0;
+
+  while (index < value.length) {
+    const character = value[index];
+
+    if (
+      character === "\\" &&
+      index + 1 < value.length &&
+      (/[!-/:-@[-`{-~]/.test(value[index + 1]) ||
+        /^https?:\/\//.test(value.slice(index + 1, index + 9)))
+    ) {
+      escapes.push(index);
+      index += 2;
+      continue;
+    }
+
+    if (character === "`") {
+      let runEnd = index;
+      while (value[runEnd] === "`") runEnd++;
+      const runLength = runEnd - index;
+
+      let closeStart = value.indexOf("`", runEnd);
+      while (closeStart !== -1) {
+        let closeEnd = closeStart;
+        while (value[closeEnd] === "`") closeEnd++;
+        if (closeEnd - closeStart === runLength) break;
+        closeStart = value.indexOf("`", closeEnd);
+      }
+
+      index = closeStart === -1 ? runEnd : closeStart + runLength;
+      continue;
+    }
+
+    index++;
+  }
+
+  let masked = "";
+  let cursor = 0;
+  for (const escapeIndex of escapes) {
+    masked +=
+      value.slice(cursor, escapeIndex) +
+      ESCAPE_PLACEHOLDER +
+      ESCAPE_PLACEHOLDER;
+    cursor = escapeIndex + 2;
+  }
+
+  return { masked: masked + value.slice(cursor), escapes };
+}
 
 interface AtomicSpan {
   start: number;
@@ -35,6 +95,11 @@ function findAtomicSpans(
   let m: RegExpExecArray | null;
   while ((m = customEmojiRe.exec(value))) {
     spans.push({ start: m.index, end: m.index + m[0].length, type: "emoji" });
+  }
+
+  const linkRe = /https?:\/\/[^\s<>]+/g;
+  while ((m = linkRe.exec(value))) {
+    spans.push({ start: m.index, end: m.index + m[0].length, type: "link" });
   }
 
   for (const entity of mentionEntities) {
@@ -67,18 +132,20 @@ function findAtomicSpans(
   return merged;
 }
 
-function scanColorTags(
+function scanTags(
   value: string,
+  tagName: string,
   start: number,
   end: number,
   ranges: MarkdownRange[],
 ) {
   "worklet";
   let i = start;
-  const closeTag = "[/color]";
+  const openTag = `[${tagName}=`;
+  const closeTag = `[/${tagName}]`;
 
   while (i < end) {
-    if (!value.startsWith("[color=", i)) {
+    if (!value.startsWith(openTag, i)) {
       i += 1;
       continue;
     }
@@ -140,15 +207,15 @@ function scanMarkers(
       continue;
     }
 
+    ranges.push({ type: "syntax", start: openAt, length: key.length });
     if (matched.type) {
-      ranges.push({ type: "syntax", start: openAt, length: key.length });
       ranges.push({
         type: matched.type,
         start: openAt + key.length,
         length: i - (openAt + key.length),
       });
-      ranges.push({ type: "syntax", start: i, length: key.length });
     }
+    ranges.push({ type: "syntax", start: i, length: key.length });
 
     delete openIndex[key];
     i += key.length;
@@ -156,11 +223,16 @@ function scanMarkers(
 }
 
 export function liveMarkdownParser(
-  value: string,
+  rawValue: string,
   mentionEntities: { start: number; end: number }[] = [],
 ): MarkdownRange[] {
   "worklet";
-  const ranges: MarkdownRange[] = [];
+  const { masked: value, escapes } = maskEscapes(rawValue);
+  const ranges: MarkdownRange[] = escapes.map((start) => ({
+    type: "syntax",
+    start,
+    length: 1,
+  }));
   const atomicSpans = findAtomicSpans(value, mentionEntities);
 
   for (const span of atomicSpans) {
@@ -179,6 +251,10 @@ export function liveMarkdownParser(
 
     const lineEnd = i;
     const line = value.slice(lineStart, lineEnd);
+
+    if (/^-#[ \t]+\S/.test(line)) {
+      ranges.push({ type: "syntax", start: lineStart, length: 2 });
+    }
 
     if (line.startsWith("> ")) {
       ranges.push({
@@ -204,7 +280,8 @@ export function liveMarkdownParser(
     lineStart = i + 1;
   }
 
-  scanColorTags(value, 0, value.length, ranges);
+  scanTags(value, "color", 0, value.length, ranges);
+  scanTags(value, "effect", 0, value.length, ranges);
 
   return ranges;
 }

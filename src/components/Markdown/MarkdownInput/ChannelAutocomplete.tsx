@@ -1,0 +1,93 @@
+import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import {
+  AutocompletePanel,
+  AutocompleteRow,
+} from "@components/Markdown/MarkdownInput/AutocompletePanel";
+import { Typography } from "@mutualzz/ui-native";
+import type { Channel } from "@stores/objects/Channel";
+import { observer } from "mobx-react-lite";
+import { useTranslation } from "react-i18next";
+
+const MAX_CHANNELS = 8;
+
+const getMatchRank = (channel: Channel, search: string) => {
+  const name = channel.name?.toLowerCase() ?? "";
+  if (name.startsWith(search)) return 0;
+  return name.includes(search) ? 1 : 2;
+};
+
+interface Props {
+  channel: Channel;
+  search: string;
+  onSelect: (channel: Channel) => void;
+}
+
+export const ChannelAutocomplete = observer(
+  ({ channel, search, onSelect }: Props) => {
+    const { t } = useTranslation("chat");
+    const space = channel.space;
+    const me = space?.members.me;
+    const normalizedSearch = search.toLowerCase();
+
+    const channels =
+      space && me
+        ? space.channels
+            .filter(
+              (candidate) =>
+                candidate.canRedirect &&
+                me.canViewChannel(candidate) &&
+                getMatchRank(candidate, normalizedSearch) < 2,
+            )
+            .sort(
+              (first, second) =>
+                getMatchRank(first, normalizedSearch) -
+                getMatchRank(second, normalizedSearch),
+            )
+            .slice(0, MAX_CHANNELS)
+        : [];
+
+    if (channels.length === 0) return null;
+
+    return (
+      <AutocompletePanel
+        title={
+          search.length === 0
+            ? t("mentions.channels")
+            : t("mentions.channelsMatching", { query: search })
+        }
+      >
+        {channels.map((candidate) => (
+          <AutocompleteRow
+            key={candidate.id}
+            accessibilityLabel={candidate.name ?? undefined}
+            onPress={() => onSelect(candidate)}
+            start={
+              <>
+                <ChannelIcon type={candidate.type} size={18} />
+                <Typography
+                  level="body-sm"
+                  weight={600}
+                  truncate="single"
+                  style={{ flexShrink: 1 }}
+                >
+                  {candidate.name}
+                </Typography>
+              </>
+            }
+            end={
+              candidate.parent?.name ? (
+                <Typography
+                  level="body-xs"
+                  textColor="secondary"
+                  truncate="single"
+                >
+                  {candidate.parent.name}
+                </Typography>
+              ) : undefined
+            }
+          />
+        ))}
+      </AutocompletePanel>
+    );
+  },
+);
