@@ -1,4 +1,5 @@
-import { ExpressionPickerSheet } from "@components/Expression/ExpressionPickerSheet";
+import { useExpressionPickerSheet } from "@components/Expression/ExpressionPicker";
+import { TimestampPickerPage } from "@components/Expression/TimestampPickerPage";
 import { IconButton } from "@components/IconButton";
 import { MarkdownInput } from "@components/Markdown/MarkdownInput/MarkdownInput";
 import { Paper } from "@components/Paper";
@@ -7,13 +8,16 @@ import {
   CheckIcon,
   EyeSlashIcon,
   FileIcon,
+  ImagesIcon,
   CalendarPlusIcon,
+  ClockIcon,
   FileArrowUpIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
   PencilSimpleIcon,
   PlayIcon,
   SmileyIcon,
+  TextAaIcon,
   XIcon,
 } from "phosphor-react-native";
 import { useAppStore } from "@hooks/useStores";
@@ -48,6 +52,8 @@ import {
 } from "@utils/markdown/mentionEntities";
 import type { MessageDraft } from "@stores/Draft.store";
 import { File as FileSystemFile } from "expo-file-system";
+import { formatTimestampLabel } from "@utils/formatTimestamp";
+import { resolveRawPillLabel } from "@utils/markdown/appLinkLabels";
 import { replaceRange } from "@utils/markdown/textUtils";
 import type { Selection } from "@utils/markdown/types";
 import type { PickerEmoji, SkinTone } from "@utils/emojis/emojiPickerData";
@@ -64,25 +70,42 @@ import {
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Image, Pressable, View } from "react-native";
-import { Button } from "@components/Button";
+import { Image, Keyboard, Pressable } from "react-native";
 import {
-  PickTimeSheet,
   schedulePresetLabel,
-} from "@components/Inbox/PickTimeSheet";
-import { useSheet } from "@hooks/useSheet";
+  usePickTimePage,
+  type PickTimeOptions,
+} from "@components/Inbox/PickTimePage";
+import { SheetPage } from "@components/Sheet/SheetPage";
+import { SheetRow } from "@components/Sheet/SheetRow";
+import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
+import { useSheet, useSheetPage } from "@hooks/useSheet";
 import {
   MESSAGE_SCHEDULE_PRESETS,
   resolveMessageSchedulePreset,
 } from "@mutualzz/client";
 import { createScheduledMessage } from "@utils/createScheduledMessage";
 import dayjs from "dayjs";
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 
 const MAX_STICKERS = 3;
 const MAX_ATTACHMENTS = 10;
+const ACCEPTED_FILE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/wav",
+  "application/pdf",
+  "text/plain",
+];
+const ACCEPTED_FILE_TYPE_SET = new Set(ACCEPTED_FILE_TYPES);
 const MAX_ATTACHMENT_SIZE = 100 * 1024 * 1024;
-const SHEET_CLOSE_DELAY_MS = 500;
 
 interface PickedAttachment {
   uri: string;
@@ -126,9 +149,110 @@ interface Props {
   channel: Channel;
 }
 
+interface UploadSourcePageProps {
+  onPickPhotos: () => void;
+  onPickFiles: () => void;
+}
+
+const UploadSourcePage = ({
+  onPickPhotos,
+  onPickFiles,
+}: UploadSourcePageProps) => {
+  const { t } = useTranslation("chat");
+  const page = useSheetPage();
+
+  const pick = async (picker: () => void) => {
+    await page.close();
+    picker();
+  };
+
+  return (
+    <SheetPage>
+      <SheetSections>
+        <SheetSection>
+          <SheetRow
+            label={t("scheduledMessages.uploadPhotos")}
+            icon={ImagesIcon}
+            onPress={() => void pick(onPickPhotos)}
+          />
+          <SheetRow
+            label={t("scheduledMessages.uploadFiles")}
+            icon={FileIcon}
+            onPress={() => void pick(onPickFiles)}
+          />
+        </SheetSection>
+      </SheetSections>
+    </SheetPage>
+  );
+};
+
+interface ComposerPlusPageProps extends UploadSourcePageProps {
+  canAttachFiles: boolean;
+  scheduleOptions: () => PickTimeOptions;
+  onInsertTimestamp: (raw: string) => void;
+}
+
+const ComposerPlusPage = ({
+  canAttachFiles,
+  onPickPhotos,
+  onPickFiles,
+  scheduleOptions,
+  onInsertTimestamp,
+}: ComposerPlusPageProps) => {
+  const { t } = useTranslation("chat");
+  const page = useSheetPage();
+  const openPickTime = usePickTimePage();
+
+  const openUploadSources = () =>
+    page.push(
+      <UploadSourcePage
+        onPickPhotos={onPickPhotos}
+        onPickFiles={onPickFiles}
+      />,
+      {
+        key: "composer-upload-sources",
+        title: t("scheduledMessages.uploadFile"),
+      },
+    );
+
+  return (
+    <SheetPage>
+      <SheetSections>
+        <SheetSection>
+          {canAttachFiles ? (
+            <SheetRow
+              label={t("scheduledMessages.uploadFile")}
+              icon={FileArrowUpIcon}
+              caret
+              onPress={openUploadSources}
+            />
+          ) : null}
+          <SheetRow
+            label={t("scheduledMessages.menuTitle")}
+            icon={CalendarPlusIcon}
+            caret
+            onPress={() => openPickTime(scheduleOptions())}
+          />
+          <SheetRow
+            label={t("composer.timestampPicker")}
+            icon={ClockIcon}
+            caret
+            onPress={() =>
+              page.push(<TimestampPickerPage onInsert={onInsertTimestamp} />, {
+                key: "composer-timestamp-picker",
+                title: t("composer.timestampPicker"),
+              })
+            }
+          />
+        </SheetSection>
+      </SheetSections>
+    </SheetPage>
+  );
+};
+
 export const MessageInput = observer(({ channel }: Props) => {
   const app = useAppStore();
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const { theme } = useTheme();
   const fontScale = useFontScale();
   const composerMaxHeight = useScaledComposerPanelMaxHeight();
@@ -137,14 +261,16 @@ export const MessageInput = observer(({ channel }: Props) => {
   const [content, setContent] = useState("");
   const [entities, setEntities] = useState<MentionEntity[]>([]);
   const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
+  const [formattingToolbarOpen, setFormattingToolbarOpen] = useState(false);
   const [stickers, setStickers] = useState<Expression[]>([]);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [saving, setSaving] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const openExpressionPickerSheet = useExpressionPickerSheet();
   const [pendingScheduleTime, setPendingScheduleTime] = useState<Date | null>(
     null,
   );
-  const { openSheet, closeSheet } = useSheet();
+  const { open: openSheetPage } = useSheet();
+  const openPickTime = usePickTimePage();
 
   useEffect(() => {
     setPendingScheduleTime(null);
@@ -153,6 +279,19 @@ export const MessageInput = observer(({ channel }: Props) => {
 
   const editingMessage =
     channel.messages.all.find((message) => message.editing) ?? null;
+
+  const editingMessageId = editingMessage?.id;
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener("keyboardDidHide", () =>
+      setFormattingToolbarOpen(false),
+    );
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    setFormattingToolbarOpen(false);
+  }, [editingMessageId]);
 
   const draftLoadedRef = useRef(false);
   const draftStateRef = useRef({
@@ -244,11 +383,19 @@ export const MessageInput = observer(({ channel }: Props) => {
     : !!space?.members.me?.canAttachFiles(channel);
 
   const showExpressionPicker =
-    !editingMessage &&
     !denySendingMessages &&
-    ((app.settings?.showEmojiPicker ?? true) ||
-      (app.settings?.showGifPicker ?? true) ||
-      (app.settings?.showStickerPicker ?? true));
+    (editingMessage
+      ? (app.settings?.showEmojiPicker ?? true)
+      : (app.settings?.showEmojiPicker ?? true) ||
+        (app.settings?.showGifPicker ?? true) ||
+        (app.settings?.showStickerPicker ?? true));
+
+  const scheduledHereCount = app.scheduledMessages.forChannel(
+    channel.id,
+  ).length;
+
+  const showFormattingButton =
+    !denySendingMessages && (app.settings?.showMarkdownToolbar ?? true);
 
   useEffect(() => {
     app.setReplyingTo(null);
@@ -315,6 +462,9 @@ export const MessageInput = observer(({ channel }: Props) => {
         return member?.displayName || user?.displayName || user?.username;
       },
       (id) => space?.roles.get(id)?.name,
+      (id) => app.channels.get(id)?.name ?? undefined,
+      (raw) => formatTimestampLabel(raw, i18n.language),
+      (url) => resolveRawPillLabel(app, url),
     );
 
     setContent(text);
@@ -364,6 +514,13 @@ export const MessageInput = observer(({ channel }: Props) => {
     }, 8000);
   };
 
+  const stopTyping = () => {
+    if (typingCooldownRef.current) {
+      clearTimeout(typingCooldownRef.current);
+    }
+    typingCooldownRef.current = null;
+  };
+
   const cancelEditing = () => {
     editingMessage?.setEditing(false);
     restoreDraft();
@@ -373,6 +530,31 @@ export const MessageInput = observer(({ channel }: Props) => {
     const rep = replaceRange(content, selection.start, selection.end, insert);
     const caret = selection.start + insert.length;
     setEntities((prev) => shiftEntitiesForEdit(prev, content, rep.text));
+    setContent(rep.text);
+    setSelection({ start: caret, end: caret });
+    triggerTyping();
+  };
+
+  const insertTimestamp = (raw: string) => {
+    const label = formatTimestampLabel(raw, i18n.language);
+    const textBefore = content.slice(0, selection.start);
+    const insideCodeBlock = (textBefore.split("```").length - 1) % 2 === 1;
+    if (!label || insideCodeBlock) {
+      insertIntoComposer(raw);
+      return;
+    }
+
+    const rep = replaceRange(content, selection.start, selection.end, label);
+    const caret = selection.start + label.length;
+    setEntities((prev) => [
+      ...shiftEntitiesForEdit(prev, content, rep.text),
+      {
+        start: selection.start,
+        end: caret,
+        type: "timestamp",
+        id: raw,
+      },
+    ]);
     setContent(rep.text);
     setSelection({ start: caret, end: caret });
     triggerTyping();
@@ -429,6 +611,36 @@ export const MessageInput = observer(({ channel }: Props) => {
     setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
   };
 
+  const pickFiles = async () => {
+    if (denySendingMessages || !canAttachFiles || editingMessage) return;
+    if (attachments.length >= MAX_ATTACHMENTS) return;
+
+    const result = await DocumentPicker.getDocumentAsync({
+      type: ACCEPTED_FILE_TYPES,
+      multiple: true,
+      copyToCacheDirectory: true,
+    });
+
+    if (result.canceled) return;
+
+    const next = result.assets
+      .filter(
+        (asset) =>
+          !!asset.mimeType &&
+          ACCEPTED_FILE_TYPE_SET.has(asset.mimeType) &&
+          (asset.size ?? 0) <= MAX_ATTACHMENT_SIZE,
+      )
+      .map((asset) => ({
+        uri: asset.uri,
+        type: asset.mimeType ?? "application/octet-stream",
+        name: asset.name,
+        size: asset.size ?? undefined,
+        spoiler: false,
+      }));
+
+    setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
+  };
+
   const removeAttachment = (index: number) => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   };
@@ -464,8 +676,15 @@ export const MessageInput = observer(({ channel }: Props) => {
     try {
       await message.edit(expandCustomEmoji(rawContent));
       restoreDraft();
-    } catch {
-      // ignore
+    } catch (editError) {
+      const error = formatRestError(editError, t("unknownError"));
+      const sysMessage = await createSystemMessage(
+        app,
+        channel.id,
+        error,
+        messageFlags.Ephemeral,
+      );
+      if (sysMessage) channel.messages.add(sysMessage);
     } finally {
       setSaving(false);
     }
@@ -478,6 +697,8 @@ export const MessageInput = observer(({ channel }: Props) => {
   ) => {
     const trimmed = text.trim();
     if (!trimmed && stickerList.length === 0 && fileList.length === 0) return;
+
+    stopTyping();
 
     const nonce = Snowflake.generate();
     const author = app.account!.raw;
@@ -500,18 +721,16 @@ export const MessageInput = observer(({ channel }: Props) => {
       repliedToId,
       repliedTo: replyingTo ?? null,
       mentionReply,
+      attachments: fileList,
     });
 
     app.setReplyingTo(null);
 
-    const body = {
-      content: text,
-      nonce,
-      ...(stickerIds.length > 0 ? { expressionIds: stickerIds } : {}),
-      ...(repliedToId ? { repliedToId, mentionReply } : {}),
-    };
-
     try {
+      if (text.length >= 2000) {
+        throw new HttpException(HttpStatusCode.Forbidden, t("messageTooLong"));
+      }
+
       if (isDM && theyBlockedMe) {
         throw new HttpException(
           HttpStatusCode.Forbidden,
@@ -519,32 +738,7 @@ export const MessageInput = observer(({ channel }: Props) => {
         );
       }
 
-      if (fileList.length > 0) {
-        const formData = new FormData();
-        if (text) formData.append("content", text);
-        formData.append("nonce", String(nonce));
-        stickerIds.forEach((id) =>
-          formData.append("expressionIds[]", String(id)),
-        );
-        if (repliedToId) {
-          formData.append("repliedToId", repliedToId);
-          formData.append("mentionReply", String(mentionReply));
-        }
-        fileList.forEach((file) => {
-          formData.append("attachments", {
-            uri: file.uri,
-            type: file.type,
-            name: file.name,
-          } as unknown as Blob);
-          formData.append(
-            "attachmentSpoilers[]",
-            String(file.spoiler ?? false),
-          );
-        });
-        await channel.sendMessage(formData, msg);
-      } else {
-        await channel.sendMessage(body, msg);
-      }
+      await channel.sendMessage(msg.buildRequestBody(), msg);
     } catch (e) {
       const error = formatRestError(e, t("unknownError"));
 
@@ -584,77 +778,62 @@ export const MessageInput = observer(({ channel }: Props) => {
       clearDraft();
       app.setReplyingTo(null);
       setPendingScheduleTime(null);
-      Alert.alert(
+      app.toasts.success(
         t("scheduledMessages.scheduledToast", {
           time: dayjs(time).format("ddd, MMM D · h:mm A"),
         }),
       );
     } catch (error) {
-      Alert.alert(formatRestError(error, t("unknownError")));
+      app.toasts.error(formatRestError(error, t("unknownError")));
     } finally {
       setSaving(false);
     }
   };
 
-  const openSchedulePicker = () => {
-    const sheetId = `schedule-message-${channel.id}`;
-    openSheet(
-      sheetId,
-      <PickTimeSheet
-        sheetId={sheetId}
-        title={t("scheduledMessages.pickTitle")}
-        confirmLabel={t("scheduledMessages.setTime")}
-        initial={pendingScheduleTime ?? undefined}
-        presets={MESSAGE_SCHEDULE_PRESETS.map((preset) => {
-          const time = resolveMessageSchedulePreset(preset);
-          return {
-            key: preset,
-            label: schedulePresetLabel(t, preset, time),
-            time,
-          };
-        })}
-        onConfirm={async (time) => {
-          setPendingScheduleTime(time);
-          return true;
-        }}
-      />,
-    );
-  };
+  const scheduleOptions = (): PickTimeOptions => ({
+    key: `schedule-message-${channel.id}`,
+    title: t("scheduledMessages.pickTitle"),
+    presets: MESSAGE_SCHEDULE_PRESETS.map((preset) => ({
+      key: preset,
+      label: schedulePresetLabel(
+        t,
+        preset,
+        resolveMessageSchedulePreset(preset),
+      ),
+      resolve: () => resolveMessageSchedulePreset(preset),
+    })),
+    customLabel: t("reminders.custom"),
+    customTitle: t("scheduledMessages.pickTitle"),
+    confirmLabel: t("scheduledMessages.setTime"),
+    initial: pendingScheduleTime ?? undefined,
+    onConfirm: async (time) => {
+      setPendingScheduleTime(time);
+      return true;
+    },
+  });
 
-  const openPlusSheet = () => {
-    const sheetId = `composer-plus-${channel.id}`;
-    openSheet(
-      sheetId,
-      <View style={{ width: "100%", padding: 12, gap: 4 }}>
-        {canAttachFiles && (
-          <Button
-            fullWidth
-            padding={12}
-            variant="plain"
-            disabled={attachments.length >= MAX_ATTACHMENTS}
-            startDecorator={<FileArrowUpIcon size={20} weight="fill" />}
-            onPress={() => {
-              closeSheet(sheetId);
-              setTimeout(() => void pickAttachments(), SHEET_CLOSE_DELAY_MS);
-            }}
-          >
-            {t("scheduledMessages.uploadFile")}
-          </Button>
-        )}
-        <Button
-          fullWidth
-          padding={12}
-          variant="plain"
-          startDecorator={<CalendarPlusIcon size={20} weight="fill" />}
-          onPress={() => {
-            closeSheet(sheetId);
-            openSchedulePicker();
-          }}
-        >
-          {t("scheduledMessages.menuTitle")}
-        </Button>
-      </View>,
+  const openSchedulePicker = () => openPickTime(scheduleOptions());
+
+  const openPlusSheet = () =>
+    openSheetPage(
+      <ComposerPlusPage
+        canAttachFiles={canAttachFiles}
+        onPickPhotos={() => void pickAttachments()}
+        onPickFiles={() => void pickFiles()}
+        scheduleOptions={scheduleOptions}
+        onInsertTimestamp={insertTimestamp}
+      />,
+      {
+        key: `composer-plus-${channel.id}`,
+        title: t("scheduledMessages.plusMenu"),
+      },
     );
+
+  const handleSelectionChange = (nextSelection: Selection) => {
+    const hadRange = selection.start !== selection.end;
+    const hasRange = nextSelection.start !== nextSelection.end;
+    if (hadRange && !hasRange) setFormattingToolbarOpen(false);
+    setSelection(nextSelection);
   };
 
   const sendMessage = async () => {
@@ -664,6 +843,7 @@ export const MessageInput = observer(({ channel }: Props) => {
     }
 
     if (!canSubmit()) return;
+    setFormattingToolbarOpen(false);
 
     const text = expandCustomEmoji(rawContent);
     const stickerList = stickers;
@@ -1069,49 +1249,102 @@ export const MessageInput = observer(({ channel }: Props) => {
         </Paper>
       )}
 
+      {scheduledHereCount > 0 && !editingMessage ? (
+        <Typography
+          level="body-xs"
+          textColor="muted"
+          style={{ paddingHorizontal: 16, paddingBottom: 6 }}
+        >
+          {t("scheduledMessages.channelNotice", { count: scheduledHereCount })}
+        </Typography>
+      ) : null}
+
       <Box
         style={{
           flexDirection: "row",
           alignItems: "center",
         }}
       >
-        <IconButton
-          padding={8}
-          onPress={openPlusSheet}
-          accessibilityLabel={t("scheduledMessages.plusMenu")}
-          hitSlop={4}
-          disabled={denySendingMessages || !!editingMessage}
-          style={{ borderRadius: 999, marginRight: 6 }}
-        >
-          <PlusIcon size={20} weight="bold" />
-        </IconButton>
+        {denySendingMessages || editingMessage ? null : (
+          <IconButton
+            padding={8}
+            onPress={openPlusSheet}
+            accessibilityLabel={t("scheduledMessages.plusMenu")}
+            hitSlop={4}
+            style={{ borderRadius: 999, marginRight: 6 }}
+          >
+            <PlusIcon size={20} weight="bold" />
+          </IconButton>
+        )}
         <MarkdownInput
           value={content}
           onChange={handleContentChange}
           selection={selection}
-          onChangeSelection={setSelection}
+          onChangeSelection={handleSelectionChange}
           entities={entities}
           onChangeEntities={setEntities}
           channelId={channel.id}
           enableEmoticons={app.settings?.convertEmoticons ?? true}
+          enableTagSuggestions={app.settings?.showMarkdownToolbar ?? true}
+          formattingToolbarOpen={showFormattingButton && formattingToolbarOpen}
           placeholder={placeholder}
           editable={!denySendingMessages}
           nativeID={CHAT_COMPOSER_NATIVE_ID}
           elevation={app.settings?.preferEmbossed ? 4 : 0}
           paddingLeft={14}
-          paddingRight={showExpressionPicker ? 40 : 14}
+          paddingRight={
+            14 +
+            (showExpressionPicker ? 26 : 0) +
+            (showFormattingButton ? 30 : 0)
+          }
           paddingTop={12}
           paddingBottom={12}
           endAdornment={
-            showExpressionPicker ? (
-              <IconButton
-                padding={4}
-                onPress={() => setPickerOpen(true)}
-                accessibilityLabel={t("composer.openExpressionPicker")}
-                hitSlop={4}
+            showFormattingButton || showExpressionPicker ? (
+              <Box
+                style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
               >
-                <SmileyIcon size={22} weight="fill" />
-              </IconButton>
+                {showFormattingButton ? (
+                  <IconButton
+                    padding={4}
+                    onPress={() => setFormattingToolbarOpen((open) => !open)}
+                    accessibilityLabel={t("common:markdown.formatting")}
+                    accessibilityState={{ selected: formattingToolbarOpen }}
+                    hitSlop={4}
+                  >
+                    <TextAaIcon
+                      size={22}
+                      weight="bold"
+                      color={
+                        formattingToolbarOpen
+                          ? String(theme.colors.success)
+                          : undefined
+                      }
+                    />
+                  </IconButton>
+                ) : null}
+                {showExpressionPicker ? (
+                  <IconButton
+                    padding={4}
+                    onPress={() =>
+                      openExpressionPickerSheet(
+                        channel,
+                        {
+                          onSelectEmoji: handleSelectEmoji,
+                          onSelectCustomEmoji: handleSelectCustomEmoji,
+                          onSelectGif: handleSelectGif,
+                          onSelectSticker: handleSelectSticker,
+                        },
+                        { emojiOnly: !!editingMessage },
+                      )
+                    }
+                    accessibilityLabel={t("composer.openExpressionPicker")}
+                    hitSlop={4}
+                  >
+                    <SmileyIcon size={22} weight="fill" />
+                  </IconButton>
+                ) : null}
+              </Box>
             ) : undefined
           }
           style={{
@@ -1139,19 +1372,6 @@ export const MessageInput = observer(({ channel }: Props) => {
           )}
         </IconButton>
       </Box>
-
-      <ExpressionPickerSheet
-        visible={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        channel={channel}
-        showEmoji={app.settings?.showEmojiPicker ?? true}
-        showGifs={app.settings?.showGifPicker ?? true}
-        showStickers={app.settings?.showStickerPicker ?? true}
-        onSelectEmoji={handleSelectEmoji}
-        onSelectCustomEmoji={handleSelectCustomEmoji}
-        onSelectGif={handleSelectGif}
-        onSelectSticker={handleSelectSticker}
-      />
     </Paper>
   );
 });

@@ -1,95 +1,205 @@
 import { Paper } from "@components/Paper";
+import { useAppStore } from "@hooks/useStores";
 import type { APIAttachment } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import { formatBytes, getAttachmentTypeColor } from "@utils/attachments";
+import {
+  computeContainedSize,
+  getMessageGifMaxWidth,
+  MESSAGE_GIF_MAX_HEIGHT,
+} from "@utils/gifs";
 import { Image } from "expo-image";
+import { observer } from "mobx-react-lite";
 import { FileIcon } from "phosphor-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, useWindowDimensions } from "react-native";
-import WebView from "react-native-webview";
+import {
+  Linking,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+} from "react-native";
+import { AttachmentDownloadButton } from "./AttachmentDownloadButton";
+import { ImageViewer } from "./ImageViewer";
+import { MessageAudioPlayer } from "./MessageAudioPlayer";
+import { MessageEmbedSpoiler } from "./MessageEmbedSpoiler";
+import { MessageVideoPlayer } from "./MessageVideoPlayer";
+
+const VIDEO_MAX_WIDTH = 400;
+const VIDEO_MAX_HEIGHT = 260;
+const FILE_CARD_MAX_WIDTH = 360;
 
 interface Props {
   attachment: APIAttachment;
 }
 
-export function MessageAttachment({ attachment }: Props) {
+export const MessageAttachment = observer(({ attachment }: Props) => {
+  const app = useAppStore();
   const { t } = useTranslation("common");
   const { theme } = useTheme();
-  const { width } = useWindowDimensions();
-  const maxWidth = Math.min(width - 96, 520);
+  const { width: windowWidth } = useWindowDimensions();
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const columnWidth = getMessageGifMaxWidth(windowWidth);
 
   const isImage = attachment.contentType.startsWith("image/");
   const isVideo = attachment.contentType.startsWith("video/");
-
-  const aspect =
-    attachment.width && attachment.height
-      ? attachment.width / attachment.height
-      : 16 / 9;
-
-  const mediaWidth = maxWidth;
-  const mediaHeight = Math.round(mediaWidth / aspect);
+  const isAudio = attachment.contentType.startsWith("audio/");
 
   if (isImage) {
+    const imageSize = computeContainedSize(
+      attachment.width ?? 0,
+      attachment.height ?? 0,
+      columnWidth,
+      MESSAGE_GIF_MAX_HEIGHT,
+    );
     const label = attachment.filename?.trim() || t("a11y.imageAttachment");
+
     return (
-      <Image
-        source={{ uri: attachment.url }}
-        style={{
-          width: mediaWidth,
-          height: Math.min(mediaHeight, 420),
-          borderRadius: 10,
-        }}
-        contentFit="cover"
-        recyclingKey={attachment.id}
-        accessibilityLabel={label}
-      />
+      <MessageEmbedSpoiler spoiler={attachment.spoiler} borderRadius={6}>
+        <Pressable
+          accessibilityRole="imagebutton"
+          accessibilityLabel={label}
+          onPress={() => setViewerOpen(true)}
+        >
+          <Image
+            source={{ uri: attachment.url }}
+            style={{ ...imageSize, borderRadius: 6 }}
+            contentFit="contain"
+            recyclingKey={attachment.id}
+          />
+        </Pressable>
+        {viewerOpen ? (
+          <ImageViewer
+            attachment={attachment}
+            onClose={() => setViewerOpen(false)}
+          />
+        ) : null}
+      </MessageEmbedSpoiler>
     );
   }
 
   if (isVideo) {
+    const videoWidth = Math.min(columnWidth, VIDEO_MAX_WIDTH);
+    const aspect =
+      attachment.width && attachment.height
+        ? attachment.width / attachment.height
+        : 16 / 9;
+    const videoHeight = Math.min(
+      Math.round(videoWidth / aspect),
+      VIDEO_MAX_HEIGHT,
+    );
+
     return (
-      <Box style={{ width: mediaWidth, height: Math.min(mediaHeight, 420) }}>
-        <WebView
-          source={{
-            html: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><style>body{margin:0;background:#000}video{width:100%;height:100%;object-fit:cover}</style></head><body><video src="${attachment.url}" controls playsinline></video></body></html>`,
-          }}
-          style={{
-            flex: 1,
-            borderRadius: 10,
-            overflow: "hidden",
-            backgroundColor: "#000",
-          }}
-          allowsInlineMediaPlayback
-          mediaPlaybackRequiresUserAction={false}
-          javaScriptEnabled
-        />
-      </Box>
+      <MessageEmbedSpoiler spoiler={attachment.spoiler} borderRadius={8}>
+        <Box style={[styles.videoFrame, { width: videoWidth }]}>
+          <Box style={{ width: videoWidth, height: videoHeight }}>
+            <MessageVideoPlayer uri={attachment.url} />
+          </Box>
+          <Box style={styles.videoBar}>
+            <Typography
+              level="body-xs"
+              truncate="single"
+              style={styles.videoName}
+            >
+              {attachment.filename}
+            </Typography>
+            <AttachmentDownloadButton
+              attachment={attachment}
+              iconSize={14}
+              color="#ffffff"
+            />
+          </Box>
+        </Box>
+      </MessageEmbedSpoiler>
     );
   }
 
+  if (isAudio)
+    return (
+      <MessageAudioPlayer attachment={attachment} maxWidth={columnWidth} />
+    );
+
+  const color = String(getAttachmentTypeColor(attachment.contentType, theme));
+
   return (
-    <Pressable onPress={() => Linking.openURL(attachment.url).catch(() => { return; })}>
+    <Pressable
+      accessibilityRole="link"
+      onPress={() =>
+        Linking.openURL(attachment.url).catch(() => {
+          return;
+        })
+      }
+    >
       <Paper
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          padding: 10,
-          borderRadius: 10,
-          maxWidth: mediaWidth,
-        }}
-        elevation={1}
+        variant="elevation"
+        elevation={app.settings?.preferEmbossed ? 5 : 1}
+        style={[
+          styles.fileCard,
+          { maxWidth: Math.min(columnWidth, FILE_CARD_MAX_WIDTH) },
+        ]}
       >
-        <FileIcon size={18} color={theme.colors.info} weight="fill" />
-        <Box style={{ flex: 1, minWidth: 0 }}>
-          <Typography level="body-sm" truncate="single">
-            {attachment.filename?.trim() || t("a11y.fileAttachment")}
-          </Typography>
+        <Box style={[styles.fileBadge, { backgroundColor: `${color}50` }]}>
+          <FileIcon size={18} weight="fill" color={color} />
+        </Box>
+        <Typography
+          level="body-sm"
+          weight={600}
+          truncate="single"
+          style={styles.fileName}
+        >
+          {attachment.filename?.trim() || t("a11y.fileAttachment")}
+        </Typography>
+        <Box style={styles.downloadColumn}>
+          <AttachmentDownloadButton attachment={attachment} />
           <Typography level="body-xs" textColor="muted">
-            {t("a11y.tapToOpen")}
+            {formatBytes(attachment.size)}
           </Typography>
         </Box>
       </Paper>
     </Pressable>
   );
-}
+});
 
+const styles = StyleSheet.create({
+  videoFrame: {
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "#000000",
+  },
+  videoBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 8,
+    paddingRight: 2,
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
+  },
+  videoName: {
+    flex: 1,
+    minWidth: 0,
+    color: "#aaaaaa",
+  },
+  fileCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 10,
+    borderRadius: 8,
+  },
+  fileBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  fileName: {
+    flex: 1,
+    minWidth: 0,
+  },
+  downloadColumn: {
+    alignItems: "center",
+    flexShrink: 0,
+  },
+});

@@ -1,11 +1,13 @@
 import { useAppStore } from "@hooks/useStores";
-import { Box, Typography } from "@mutualzz/ui-native";
+import { formatColor } from "@mutualzz/ui-core";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Message } from "@stores/objects/Message";
 import { getEmoji } from "@utils/emojis";
 import { useScaledReactionChipStyle } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
 import { Pressable } from "react-native";
 import { MessageReactionEmoji } from "./MessageReactionEmoji";
+import { useReactionUsersPage } from "./ReactionUsersPage";
 
 interface Props {
   message: Message;
@@ -13,7 +15,22 @@ interface Props {
 
 export const MessageReactions = observer(({ message }: Props) => {
   const app = useAppStore();
+  const { theme } = useTheme();
   const chipStyle = useScaledReactionChipStyle();
+  const openReactionUsers = useReactionUsersPage();
+  const activeBorder = theme.colors.primary;
+  const activeBackground = formatColor(theme.colors.primary, {
+    alpha: 18,
+    format: "hexa",
+  });
+  const inactiveBorder = formatColor(theme.colors.neutral, {
+    alpha: 24,
+    format: "hexa",
+  });
+  const inactiveBackground = formatColor(theme.colors.surface, {
+    alpha: 80,
+    format: "hexa",
+  });
 
   if (message.editing) return null;
 
@@ -23,7 +40,7 @@ export const MessageReactions = observer(({ message }: Props) => {
         flexDirection: "row",
         flexWrap: "wrap",
         gap: 6,
-        marginTop: 4,
+        marginTop: 6,
       }}
     >
       {message.reactions.map((reaction) => {
@@ -42,6 +59,8 @@ export const MessageReactions = observer(({ message }: Props) => {
                 : reaction.emoji.expression.id
             }
             onPress={() => void message.toggleReaction(reaction.emoji)}
+            onLongPress={() => openReactionUsers(message, reaction)}
+            delayLongPress={350}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`${emojiName}, ${reaction.count}`}
@@ -49,16 +68,23 @@ export const MessageReactions = observer(({ message }: Props) => {
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 4,
+              gap: 6,
               borderRadius: 8,
               ...chipStyle,
+              borderWidth: 1,
+              borderColor: reaction.me ? activeBorder : inactiveBorder,
               backgroundColor: reaction.me
-                ? "rgba(88, 101, 242, 0.2)"
-                : "rgba(255, 255, 255, 0.08)",
+                ? activeBackground
+                : inactiveBackground,
             }}
           >
             <MessageReactionEmoji emoji={reaction.emoji} />
-            <Typography level="body-xs">{reaction.count}</Typography>
+            <Typography
+              level="body-xs"
+              textColor={reaction.me ? "primary" : "muted"}
+            >
+              {reaction.count}
+            </Typography>
           </Pressable>
         );
       })}

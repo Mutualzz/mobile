@@ -1,3 +1,4 @@
+import { ChatFontScaleProvider } from "@components/Message/ChatFontScaleProvider";
 import { ComposerFooter } from "@components/Message/ComposerFooter";
 import { KeyboardComposer } from "@components/Keyboard/KeyboardComposer";
 import { MessageInput } from "@components/Message/MessageInput";
@@ -28,12 +29,14 @@ const ChatFooter = observer(
 
 export const ChatComposerPane = observer(
   ({ channel, composerVisible }: Props) => (
-    <KeyboardComposer
-      footer={
-        <ChatFooter channel={channel} composerVisible={composerVisible} />
-      }
-    >
-      <MessageList channel={channel} />
-    </KeyboardComposer>
+    <ChatFontScaleProvider>
+      <KeyboardComposer
+        footer={
+          <ChatFooter channel={channel} composerVisible={composerVisible} />
+        }
+      >
+        <MessageList channel={channel} />
+      </KeyboardComposer>
+    </ChatFontScaleProvider>
   ),
 );

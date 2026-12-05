@@ -3,23 +3,21 @@ import { UserProfileTrigger } from "@components/Profile/UserProfileTrigger";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppStore } from "@hooks/useStores";
 import { ExpressionType, MessageType } from "@mutualzz/types";
-import { formatColor } from "@mutualzz/ui-core";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { type MessageLike } from "@stores/objects/Message";
 import { QueuedMessageStatus } from "@stores/objects/QueuedMessage";
 import { GIF_ONLY_URL_PATTERN } from "@utils/gifs";
 import { isSystemMessageType, isSystemUser } from "@mutualzz/client";
 import { observer } from "mobx-react-lite";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable } from "react-native";
-import { MessageActionSheet } from "./MessageActionSheet";
-import { QueuedMessageActionSheet } from "./QueuedMessageActionSheet";
+import { Pressable, StyleSheet, View } from "react-native";
+import { useMessageActions } from "./MessageActionsPage";
 import { MessageAuthor } from "./MessageAuthor";
 import {
   MessageBase,
   MessageContent,
   MessageContentText,
+  EditedIndicator,
   MessageDetails,
   MessageInfo,
   MessageRow,
@@ -36,8 +34,14 @@ import { shouldHideInviteUrlContent } from "@mutualzz/client";
 import { MessageReactions } from "./MessageReactions";
 import { MessageSticker } from "./MessageSticker";
 import { MessageAttachment } from "./MessageAttachment";
+import { PendingAttachments } from "./PendingAttachments";
+import { JumpHighlight } from "./JumpHighlight";
 import { Message as MessageModel } from "@stores/objects/Message";
 import { QueuedMessage } from "@stores/objects/QueuedMessage";
+import {
+  resolveNameStyle,
+  UserDisplayName,
+} from "@components/User/UserDisplayName";
 
 interface Props {
   message: MessageLike;
@@ -55,52 +59,65 @@ export const Message = observer(
     compact = false,
     highlighted,
   }: Props) => {
-  const app = useAppStore();
-  const { t } = useTranslation("chat");
-  const { theme } = useTheme();
-  const space = message.spaceId ? app.spaces.get(message.spaceId) : null;
-  const showLinkEmbeds = app.settings?.showLinkEmbeds ?? true;
-  const [actionSheetOpen, setActionSheetOpen] = useState(false);
-  const isSent = message instanceof MessageModel;
-  const isQueued = message instanceof QueuedMessage;
-  const isEdited = isSent && message.edited;
+    const app = useAppStore();
+    const { t } = useTranslation("chat");
+    const { theme } = useTheme();
+    const space = message.spaceId ? app.spaces.get(message.spaceId) : null;
+    const showLinkEmbeds = app.settings?.showLinkEmbeds ?? true;
+    const openMessageActions = useMessageActions();
+    const isSent = message instanceof MessageModel;
+    const isQueued = message instanceof QueuedMessage;
+    const isEdited = isSent && message.edited;
 
-  const hasGifEmbed =
-    "embeds" in message &&
-    message.embeds?.some((embed) => embed.type === "gifv");
+    const hasGifEmbed =
+      "embeds" in message &&
+      message.embeds?.some((embed) => embed.type === "gifv");
 
-  const isOnlyGifUrl =
-    hasGifEmbed &&
-    !!message.content &&
-    GIF_ONLY_URL_PATTERN.test(message.content.trim()) &&
-    message.content.trim().split(/\s+/).length === 1;
+    const isOnlyGifUrl =
+      hasGifEmbed &&
+      !!message.content &&
+      GIF_ONLY_URL_PATTERN.test(message.content.trim()) &&
+      message.content.trim().split(/\s+/).length === 1;
 
-  const hideInviteUrl =
-    "codedLinks" in message &&
-    shouldHideInviteUrlContent(
-      message.content,
-      message.codedLinks?.length ?? 0,
-    );
+    const hideInviteUrl =
+      "codedLinks" in message &&
+      shouldHideInviteUrlContent(
+        message.content,
+        message.codedLinks?.length ?? 0,
+      );
 
-  const stickerExpressions =
-    "expressions" in message
-      ? message.expressions.filter(
-          (expression) => expression.type === ExpressionType.Sticker,
-        )
-      : [];
+    const stickerExpressions =
+      "expressions" in message
+        ? message.expressions.filter(
+            (expression) => expression.type === ExpressionType.Sticker,
+          )
+        : [];
 
-  const repliedMessage =
-    message.type === MessageType.Reply ? (message.repliedTo ?? null) : null;
+    const repliedMessage =
+      message.type === MessageType.Reply && !message.isReplyBlocked
+        ? (message.repliedTo ?? null)
+        : null;
 
-  const isHighlighted = Boolean(highlighted);
+    const isHighlighted = Boolean(highlighted);
+    const isFailed = isQueued && message.status === QueuedMessageStatus.Failed;
 
-  const handleJumpToReplied = () => {
-    if (!repliedMessage?.id || !message.channelId) return;
-    app.requestJumpToMessage(message.channelId, repliedMessage.id);
-  };
+    const me = space?.members.me;
+    const hasProperMention =
+      isSent &&
+      message.mentions.some(
+        (mention) =>
+          (mention.type === "user" && mention.id === app.account?.id) ||
+          mention.type === "here" ||
+          mention.type === "everyone" ||
+          (mention.type === "role" && !!me?.roles.has(mention.id)),
+      );
 
-  return (
-    <>
+    const handleJumpToReplied = () => {
+      if (!repliedMessage?.id || !message.channelId) return;
+      app.requestJumpToMessage(message.channelId, repliedMessage.id);
+    };
+
+    return (
       <Pressable
         disabled={
           (!isSent &&
@@ -108,37 +125,28 @@ export const Message = observer(
           (isSent && message.editing)
         }
         onLongPress={() => {
-          if (isSent && !message.editing) setActionSheetOpen(true);
+          if (isSent && !message.editing) openMessageActions(message);
           else if (isQueued && message.status === QueuedMessageStatus.Failed)
-            setActionSheetOpen(true);
+            openMessageActions(message);
         }}
         delayLongPress={350}
       >
         <MessageBase
           header={header}
+          highlight={hasProperMention ? String(theme.colors.warning) : null}
           style={
-            isHighlighted
+            isSent && message.editing
               ? {
                   borderLeftWidth: 2,
-                  borderLeftColor: theme.colors.info,
+                  borderLeftColor: theme.colors.primary,
                   paddingLeft: 8,
                   marginLeft: -8,
-                  backgroundColor: formatColor(theme.colors.info, {
-                    alpha: 50,
-                    format: "hexa",
-                  }),
+                  opacity: 0.65,
                 }
-              : isSent && message.editing
-                ? {
-                    borderLeftWidth: 2,
-                    borderLeftColor: theme.colors.primary,
-                    paddingLeft: 8,
-                    marginLeft: -8,
-                    opacity: 0.65,
-                  }
-                : undefined
+              : undefined
           }
         >
+          {isHighlighted ? <JumpHighlight /> : null}
           {header && message.type === MessageType.Reply && (
             <Pressable
               disabled={!repliedMessage}
@@ -153,25 +161,50 @@ export const Message = observer(
                   {repliedMessage ? (
                     <>
                       {!compact && (
-                        <UserAvatar user={repliedMessage.author} size="sm" />
+                        <UserAvatar
+                          user={repliedMessage.author}
+                          member={repliedMessage.member}
+                          size="sm"
+                        />
                       )}
                       <ReplyAuthorName>
-                        <Typography level="body-xs" textColor="muted">
+                        <UserDisplayName
+                          userId={repliedMessage.author?.id}
+                          nameStyle={
+                            isSystemUser(repliedMessage.author)
+                              ? null
+                              : resolveNameStyle(
+                                  repliedMessage.author
+                                    ? repliedMessage.space?.members.get(
+                                        repliedMessage.author.id,
+                                      )
+                                    : null,
+                                  repliedMessage.author,
+                                )
+                          }
+                          level="body-xs"
+                          textColor="muted"
+                        >
                           {isSystemUser(repliedMessage.author) &&
                           !isSystemMessageType(repliedMessage.type)
                             ? t("unknown")
                             : (repliedMessage.author?.displayName ??
                               t("unknown"))}
-                        </Typography>
+                        </UserDisplayName>
                       </ReplyAuthorName>
                       <ReplyContentText>
-                        <Typography
-                          level="body-xs"
-                          textColor="muted"
-                          truncate="single"
-                        >
-                          {(repliedMessage.content ?? "").replace(/\n/g, " ")}
-                        </Typography>
+                        <View style={styles.replyMarkdown}>
+                          <MarkdownRenderer
+                            textColor="muted"
+                            level="body-xs"
+                            enlargeEmojiOnly={false}
+                            value={(repliedMessage.content ?? "").replace(
+                              /\n/g,
+                              " ",
+                            )}
+                            spaceId={message.channel?.spaceId ?? null}
+                          />
+                        </View>
                       </ReplyContentText>
                     </>
                   ) : (
@@ -180,7 +213,11 @@ export const Message = observer(
                       textColor="muted"
                       style={{ fontStyle: "italic" }}
                     >
-                      {t("reply.replyPreviewMissing")}
+                      {t(
+                        message.isReplyBlocked
+                          ? "reply.blockedMessage"
+                          : "reply.replyPreviewMissing",
+                      )}
                     </Typography>
                   )}
                 </ReplyContent>
@@ -190,23 +227,24 @@ export const Message = observer(
 
           <MessageRow header={header && !compact}>
             <MessageInfo>
-              {compact || !showAvatar ? null : (
-                message.author && (
-                  <UserProfileTrigger
-                    user={message.author}
-                    member={
-                      space && message.author.id
-                        ? space.members.get(message.author.id)
-                        : undefined
-                    }
-                  >
-                    <UserAvatar
+              {compact || !showAvatar
+                ? null
+                : message.author && (
+                    <UserProfileTrigger
                       user={message.author}
-                      size={header ? "md" : "sm"}
-                    />
-                  </UserProfileTrigger>
-                )
-              )}
+                      member={
+                        space && message.author.id
+                          ? space.members.get(message.author.id)
+                          : undefined
+                      }
+                    >
+                      <UserAvatar
+                        user={message.author}
+                        member={message.member}
+                        size={header ? "lg" : "sm"}
+                      />
+                    </UserProfileTrigger>
+                  )}
             </MessageInfo>
             <MessageContent>
               {header && !compact && (
@@ -258,62 +296,26 @@ export const Message = observer(
                   </Box>
                 )}
 
-                {message.content &&
-                  !isOnlyGifUrl &&
-                  !hideInviteUrl &&
-                  (!header && isEdited ? (
-                    <Box
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <MarkdownRenderer
-                        variant="plain"
-                        textColor="primary"
-                        spaceId={message.spaceId}
-                        value={message.content}
-                      />
-                      <Typography
-                        level="body-xs"
-                        textColor="muted"
-                        style={{ marginLeft: 4 }}
-                      >
-                        {t("message.edited")}
-                      </Typography>
-                    </Box>
-                  ) : (
+                {message.content && !isOnlyGifUrl && !hideInviteUrl && (
+                  <Box
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     <MarkdownRenderer
                       variant="plain"
-                      textColor="primary"
+                      textColor={isFailed ? theme.colors.danger : "primary"}
                       spaceId={message.spaceId}
                       value={message.content}
                     />
-                  ))}
+                    {isEdited && (
+                      <EditedIndicator updatedAt={message.updatedAt} />
+                    )}
+                  </Box>
+                )}
               </MessageContentText>
-
-              {"embeds" in message &&
-                showLinkEmbeds &&
-                message.embeds.length > 0 && (
-                <Box
-                  style={{
-                    paddingBottom: 4,
-                  }}
-                >
-                  {message.embeds.map((embed, index) => (
-                    <MessageEmbed key={index} embed={embed} />
-                  ))}
-                </Box>
-              )}
-
-              {"codedLinks" in message && message.codedLinks.length > 0 && (
-                <Box style={{ gap: 8, paddingBottom: 4 }}>
-                  {message.codedLinks.map((link) => (
-                    <CodedLinkPreview key={link.code} link={link} />
-                  ))}
-                </Box>
-              )}
 
               {isSent &&
                 "attachments" in message &&
@@ -328,27 +330,49 @@ export const Message = observer(
                   </Box>
                 )}
 
+              {isQueued && message.attachments.length > 0 && (
+                <PendingAttachments
+                  attachments={message.attachments}
+                  progress={message.progress}
+                />
+              )}
+
+              {"embeds" in message &&
+                showLinkEmbeds &&
+                message.embeds.length > 0 && (
+                  <Box
+                    style={{
+                      paddingBottom: 4,
+                    }}
+                  >
+                    {message.embeds.map((embed, index) => (
+                      <MessageEmbed key={index} embed={embed} />
+                    ))}
+                  </Box>
+                )}
+
+              {"codedLinks" in message && message.codedLinks.length > 0 && (
+                <Box style={{ gap: 8, paddingBottom: 4 }}>
+                  {message.codedLinks.map((link) => (
+                    <CodedLinkPreview key={link.code} link={link} />
+                  ))}
+                </Box>
+              )}
+
               {isSent && <MessageReactions message={message} />}
             </MessageContent>
           </MessageRow>
         </MessageBase>
       </Pressable>
+    );
+  },
+);
 
-      {isSent && (
-        <MessageActionSheet
-          message={message}
-          visible={actionSheetOpen}
-          onClose={() => setActionSheetOpen(false)}
-        />
-      )}
-
-      {isQueued && (
-        <QueuedMessageActionSheet
-          message={message}
-          visible={actionSheetOpen}
-          onClose={() => setActionSheetOpen(false)}
-        />
-      )}
-    </>
-  );
+const styles = StyleSheet.create({
+  replyMarkdown: {
+    flex: 1,
+    minWidth: 0,
+    maxHeight: 18,
+    overflow: "hidden",
+  },
 });

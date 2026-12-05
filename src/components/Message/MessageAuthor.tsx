@@ -3,9 +3,17 @@ import { useAppStore } from "@hooks/useStores";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { MessageLike } from "@stores/objects/Message";
 import type { Space } from "@stores/objects/Space";
-import { getMessageAuthorColor, isSystemMessageType, isSystemUser } from "@mutualzz/client";
+import {
+  getMessageAuthorColor,
+  isSystemMessageType,
+  isSystemUser,
+} from "@mutualzz/client";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
+import {
+  resolveNameStyle,
+  UserDisplayName,
+} from "@components/User/UserDisplayName";
 
 interface Props {
   message: MessageLike;
@@ -25,8 +33,7 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
     return <Typography>{t("unknown")}</Typography>;
   }
 
-  const member =
-    space && author.id ? space.members.get(author.id) : undefined;
+  const member = space && author.id ? space.members.get(author.id) : undefined;
   const primaryTextColor = theme.typography.colors.primary;
   const nameColor = getMessageAuthorColor({
     showRoleColors: app.settings?.showRoleColorsInMessages ?? false,
@@ -48,9 +55,18 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
           minWidth: 0,
         }}
       >
-        <Typography truncate="single" style={{ flexShrink: 1, color: nameColor }}>
+        <UserDisplayName
+          userId={author.id}
+          nameStyle={resolveNameStyle(
+            member,
+            app.users.get(author.id) ?? author,
+          )}
+          fallbackColor={String(nameColor)}
+          truncate="single"
+          style={{ flexShrink: 1, color: nameColor }}
+        >
           {displayName}
-        </Typography>
+        </UserDisplayName>
         {pronouns ? (
           <>
             <Typography level="body-sm" textColor="muted">

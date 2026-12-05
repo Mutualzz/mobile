@@ -1,3 +1,4 @@
+import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
 import type { Theme } from "@emotion/react";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
@@ -7,22 +8,23 @@ import type { MessageGroup as MessageGroupType } from "@stores/Message.store";
 import type { Channel } from "@stores/objects/Channel";
 import type { Space } from "@stores/objects/Space";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
 import {
   useCallback,
   useEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  AppState,
   Dimensions,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  StyleSheet,
 } from "react-native";
+import { useIsFocused } from "expo-router";
 import { MessageGroup } from "./MessageGroup";
 import { Logger } from "@mutualzz/logger";
 import { ChatListScrollView } from "@components/Keyboard/ChatListScrollView";
@@ -32,10 +34,8 @@ import {
 } from "@hooks/useGifOnScreen";
 import { Paper } from "@components/Paper";
 import { MessageListSkeleton } from "@components/Skeletons";
-import { UserAvatar } from "@components/User/UserAvatar";
 import { IconButton } from "@components/IconButton";
 import { HashIcon, ArrowDownIcon } from "phosphor-react-native";
-import { getChatFontScale, subscribeChatFontScale } from "@utils/chatFontScale";
 
 const CHAT_DRAW_DISTANCE = Math.ceil(Dimensions.get("window").height);
 interface Props {
@@ -43,8 +43,26 @@ interface Props {
   channel?: Channel | null;
 }
 
-const LIMIT = 50;
+const RETAINED_MESSAGE_COUNT = 100;
+const MAX_SAVED_SCROLL_ANCHORS = 10;
+
+interface ScrollAnchor {
+  groupKey: string;
+  hiddenPixels: number;
+}
+
+const savedScrollAnchors = new Map<string, ScrollAnchor>();
+
+const getGroupKey = (group: MessageGroupType) =>
+  `${group.blockedCount ? "blocked" : "message"}-group-${group.messages[0]?.id ?? group.createdAt.getTime()}`;
 const SCROLL_BOTTOM_THRESHOLD = 48;
+
+const subscribeAppState = (onChange: () => void) => {
+  const subscription = AppState.addEventListener("change", onChange);
+  return () => subscription.remove();
+};
+
+const getAppState = () => AppState.currentState;
 
 const getDMConversationName = (channel: Channel) =>
   channel.name ||
@@ -59,38 +77,19 @@ const SpaceEndMessage = ({
   canReadHistory: boolean;
   theme: Theme;
 }) => {
-  const app = useAppStore();
   const { t } = useTranslation("chat");
   const endIconSize = useScaledSquareSize(64);
 
   return (
-    <Box
-      style={{
-        flexDirection: "column",
-        marginLeft: 16,
-        paddingBottom: 16,
-      }}
-    >
+    <Box style={styles.endMessage}>
       <Paper
-        style={{
-          width: endIconSize,
-          height: endIconSize,
-          padding: 4,
-          borderRadius: 9999,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-        elevation={app.settings?.preferEmbossed ? 2 : 0}
+        variant="elevation"
+        elevation={10}
+        style={[styles.endIcon, { width: endIconSize, height: endIconSize }]}
       >
-        <HashIcon size={48} color={theme.typography.colors.muted} />
+        <HashIcon size={48} color={theme.typography.colors.primary} />
       </Paper>
-      <Typography
-        level="h4"
-        weight={700}
-        style={{
-          marginVertical: 8,
-        }}
-      >
+      <Typography level="h1" weight={700} style={styles.endTitle}>
         {t("empty.channel.welcome", { channel: channel?.name })}
       </Typography>
       {canReadHistory ? (
@@ -112,21 +111,10 @@ const DMEndMessage = ({ channel }: { channel: Channel }) => {
   const conversationName = getDMConversationName(channel);
 
   return (
-    <Box
-      style={{
-        flexDirection: "column",
-        marginLeft: 16,
-        gap: 8,
-        paddingBottom: 16,
-      }}
-    >
-      {isGroupDM ? (
-        <UserAvatar user={channel.dmRecipientsList[0]} size="lg" />
-      ) : (
-        <UserAvatar user={channel.dmRecipient} size="lg" />
-      )}
+    <Box style={styles.endMessage}>
+      <DMChannelIcon channel={channel} size={64} groupSize={96} />
 
-      <Typography level="h4" weight={700}>
+      <Typography level="h1" weight={700} style={styles.endTitle}>
         {isGroupDM
           ? conversationName
           : t("empty.dm.firstMessage", {
@@ -177,14 +165,10 @@ export const MessageList = observer(({ channel }: Props) => {
   const app = useAppStore();
   const { theme } = useTheme();
   const { t } = useTranslation("chat");
-  const chatFontScale = useSyncExternalStore(
-    subscribeChatFontScale,
-    getChatFontScale,
-    getChatFontScale,
-  );
   const listRef = useRef<FlashListRef<MessageGroupType>>(null);
   const isAtBottomRef = useRef(true);
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const lastAnchorRef = useRef<ScrollAnchor | null>(null);
+  const pendingRestoreRef = useRef<ScrollAnchor | null>(null);
 
   const logger = new Logger({
     tag: "MessageList",
@@ -193,6 +177,16 @@ export const MessageList = observer(({ channel }: Props) => {
   const isDM =
     channel?.type === ChannelType.DM || channel?.type === ChannelType.GroupDM;
 
+  const isScreenFocused = useIsFocused();
+  const appState = useSyncExternalStore(
+    subscribeAppState,
+    getAppState,
+    getAppState,
+  );
+  const isAppActive = appState !== "background" && appState !== "inactive";
+  const isChatPanelShown = app.chatPanels[isDM ? "@me" : "spaces"] === "chat";
+  const isChatVisible = isScreenFocused && isAppActive && isChatPanelShown;
+
   const canReadHistory = isDM
     ? true
     : (channel?.space?.members.me?.hasPermission(
@@ -200,7 +194,9 @@ export const MessageList = observer(({ channel }: Props) => {
         channel,
       ) ?? false);
 
-  const rawGroups = channel?.messages.groups;
+  const messages = channel?.messages;
+  const hasNewer = !!messages?.hasNewer;
+  const rawGroups = messages?.groups;
 
   const messageGroups = useMemo(() => {
     if (!rawGroups) return undefined;
@@ -239,7 +235,8 @@ export const MessageList = observer(({ channel }: Props) => {
 
   const ackLatest = useCallback(() => {
     if (!channel?.id) return;
-    if (!isAtBottomRef.current) return;
+    if (!isChatVisible) return;
+    if (!isAtBottomRef.current || channel.messages.hasNewer) return;
 
     const lastMessage = channel.lastMessage;
     if (!lastMessage || "status" in lastMessage) return;
@@ -248,45 +245,47 @@ export const MessageList = observer(({ channel }: Props) => {
     if (readState?.isReadUpTo(lastMessage.id)) return;
 
     void app.readStates.ack(channel.id, lastMessage.id);
-  }, [app.readStates, channel?.id, channel?.lastMessage?.id]);
+  }, [app.readStates, channel?.id, channel?.lastMessage?.id, isChatVisible]);
 
   useEffect(() => {
     if (!channel?.id) return;
     ackLatest();
   }, [channel?.id, channel?.messages.groups, ackLatest]);
 
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
-    useInfiniteQuery({
-      initialPageParam: undefined,
-      queryKey: ["messages", channel?.id],
-      queryFn: async ({ pageParam }: any) => {
-        if (!pageParam) {
-          const count = await channel?.getMessages(true);
+  const canLoadHistory = !!channel?.id && (isDM || canReadHistory);
+  const hasLoaded = !!messages?.hasLoaded;
+  const isLoading = canLoadHistory && !hasLoaded;
+  const hasOlder = !!messages?.hasOlder;
+  const isLoadingOlder = !!messages?.isLoadingOlder;
 
-          const lastGroup =
-            channel?.messages.groups[channel.messages.groups.length - 1];
-          const earliestId =
-            lastGroup?.messages?.[lastGroup.messages.length - 1]?.id ?? null;
-          return { count, earliestId };
-        }
-
-        const count = await channel?.getMessages(false, LIMIT, pageParam);
-
-        const lastGroup =
-          channel?.messages.groups[channel.messages.groups.length - 1];
-        const earliestId =
-          lastGroup?.messages?.[lastGroup.messages.length - 1]?.id ?? null;
-        return { count, earliestId, before: pageParam };
-      },
-      getNextPageParam: (lastPage) => {
-        if (lastPage?.count != null && lastPage.count < LIMIT) return undefined;
-
-        if (!lastPage?.earliestId) return undefined;
-
-        return lastPage.earliestId;
-      },
-      enabled: !!channel?.id && (isDM || canReadHistory),
+  useEffect(() => {
+    if (!canLoadHistory || !messages || messages.hasLoaded) return;
+    messages.loadInitial().catch((error) => {
+      logger.error("Error loading messages", error);
     });
+  }, [canLoadHistory, messages, messages?.generation, hasLoaded]);
+
+  useEffect(() => {
+    if (!channel) return;
+    return () => {
+      const anchor = lastAnchorRef.current;
+      lastAnchorRef.current = null;
+      savedScrollAnchors.delete(channel.id);
+
+      if (!anchor || (isAtBottomRef.current && !channel.messages.hasNewer)) {
+        channel.messages.prune(RETAINED_MESSAGE_COUNT);
+        return;
+      }
+
+      savedScrollAnchors.set(channel.id, anchor);
+      if (savedScrollAnchors.size <= MAX_SAVED_SCROLL_ANCHORS) return;
+
+      const oldestChannelId = savedScrollAnchors.keys().next().value;
+      if (!oldestChannelId) return;
+      savedScrollAnchors.delete(oldestChannelId);
+      app.channels.get(oldestChannelId)?.messages.prune(RETAINED_MESSAGE_COUNT);
+    };
+  }, [app, channel]);
 
   const scrollRafRef = useRef<number | null>(null);
 
@@ -302,7 +301,6 @@ export const MessageList = observer(({ channel }: Props) => {
   const scrollToBottom = useCallback((animated = true) => {
     listRef.current?.scrollToEnd({ animated });
     isAtBottomRef.current = true;
-    setShowScrollToBottom(false);
   }, []);
 
   const scheduleScrollToBottom = useCallback(
@@ -320,26 +318,21 @@ export const MessageList = observer(({ channel }: Props) => {
 
   const scrollToMessage = useCallback(
     async (messageId: string) => {
-      if (!channel?.id) return;
+      if (!channel?.id) return false;
 
       const findGroupIndexIn = (groups: MessageGroupType[]) =>
         groups.findIndex((group) =>
           group.messages.some((message) => message.id === messageId),
         );
 
-      let index = findGroupIndexIn(listData);
-      if (index < 0) {
-        await channel.getMessages(false, 50, undefined, undefined, messageId);
-        const refreshed = channel.messages.groups;
-        const nextList = refreshed ? [...refreshed].reverse() : [];
-        index = findGroupIndexIn(nextList);
-        if (index < 0) return;
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => resolve());
-        });
-      }
+      const found = await channel.messages.jumpTo(messageId);
+      if (!found) return false;
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      const index = findGroupIndexIn([...channel.messages.groups].reverse());
 
-      if (index < 0) return;
+      if (index < 0) return false;
 
       const scroll = () => {
         try {
@@ -361,8 +354,9 @@ export const MessageList = observer(({ channel }: Props) => {
         highlightClearRef.current = null;
         app.setHighlightedMessageId(null);
       }, 2000);
+      return true;
     },
-    [app, channel, listData],
+    [app, channel],
   );
 
   useEffect(() => {
@@ -376,55 +370,76 @@ export const MessageList = observer(({ channel }: Props) => {
     if (!request || request.channelId !== channel?.id) return;
 
     app.clearJumpToMessage();
-    void scrollToMessage(request.messageId);
-  }, [app, app.jumpToMessage, channel?.id, scrollToMessage]);
+    void scrollToMessage(request.messageId)
+      .catch(() => false)
+      .then((found) => {
+        if (!found) app.toasts.error(t("message.jumpFailed"));
+      });
+  }, [app, app.jumpToMessage, channel?.id, scrollToMessage, t]);
 
   useEffect(() => {
+    const anchor = channel ? savedScrollAnchors.get(channel.id) : undefined;
+    pendingRestoreRef.current = anchor ?? null;
+    lastAnchorRef.current = anchor ?? null;
+    if (anchor) {
+      isAtBottomRef.current = false;
+      return;
+    }
     isAtBottomRef.current = true;
-    setShowScrollToBottom(false);
     scheduleScrollToBottom(false);
   }, [channel?.id, scheduleScrollToBottom]);
 
   useEffect(() => {
-    if (!isAtBottomRef.current || !latestMessageId) return;
-    scheduleScrollToBottom(true);
-  }, [latestMessageId, scheduleScrollToBottom]);
+    const anchor = pendingRestoreRef.current;
+    if (!anchor || !hasLoaded) return;
 
-  const fetchMore = useCallback(() => {
-    if (!channel?.messages.count) {
-      logger.warn("channel has no messages, aborting fetchMore!");
+    const index = listData.findIndex(
+      (group) => getGroupKey(group) === anchor.groupKey,
+    );
+    pendingRestoreRef.current = null;
+
+    if (index < 0) {
+      isAtBottomRef.current = true;
+      scheduleScrollToBottom(false);
       return;
     }
 
-    const lastGroup = messageGroups?.[messageGroups.length - 1];
-    if (!lastGroup) {
-      logger.warn("No last group found, aborting fetchMore");
-      return;
-    }
-    if ("status" in lastGroup.messages[0]) {
-      logger.debug("Last group is queued messages; ignoring fetchMore");
-      return;
-    }
-
-    if (!hasNextPage) {
-      logger.debug("No more pages to fetch");
-      return;
-    }
-
-    if (isFetchingNextPage) return;
-
-    logger.debug("fetching next page for channel", channel.id);
-    fetchNextPage().catch((err) => {
-      logger.error("Error fetching next page", err);
+    const restore = () =>
+      listRef.current?.scrollToIndex({
+        index,
+        viewOffset: anchor.hiddenPixels,
+        animated: false,
+      });
+    requestAnimationFrame(() => {
+      restore();
+      requestAnimationFrame(restore);
     });
-  }, [
-    messageGroups,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-    channel?.messages.count,
-    channel?.id,
-  ]);
+  }, [hasLoaded, listData, scheduleScrollToBottom]);
+
+  useEffect(() => {
+    if (!isAtBottomRef.current || !latestMessageId || hasNewer) return;
+    scheduleScrollToBottom(true);
+  }, [latestMessageId, hasNewer, scheduleScrollToBottom]);
+
+  const fetchOlder = useCallback(() => {
+    if (!messages?.hasLoaded || !messages.hasOlder) return;
+    messages.loadOlder().catch((error) => {
+      logger.error("Error loading older messages", error);
+    });
+  }, [messages]);
+
+  const fetchNewer = useCallback(() => {
+    if (!messages?.hasNewer) return;
+    messages.loadNewer().catch((error) => {
+      logger.error("Error loading newer messages", error);
+    });
+  }, [messages]);
+
+  const jumpToPresent = useCallback(() => {
+    messages?.jumpToPresent();
+    isAtBottomRef.current = true;
+    scheduleScrollToBottom(false);
+  }, [messages, scheduleScrollToBottom]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -434,10 +449,23 @@ export const MessageList = observer(({ channel }: Props) => {
         contentSize.height - contentOffset.y - layoutMeasurement.height;
       const atBottom = distanceFromBottom <= SCROLL_BOTTOM_THRESHOLD;
       isAtBottomRef.current = atBottom;
-      setShowScrollToBottom(!atBottom);
       notifyGifViewportChanged();
+
+      const list = listRef.current;
+      const firstIndex = list?.getFirstVisibleIndex() ?? -1;
+      const firstGroup = firstIndex >= 0 ? listData[firstIndex] : undefined;
+      const layout = firstGroup ? list?.getLayout(firstIndex) : undefined;
+      if (!list || !firstGroup || !layout) return;
+
+      lastAnchorRef.current = {
+        groupKey: getGroupKey(firstGroup),
+        hiddenPixels:
+          list.getAbsoluteLastScrollOffset() -
+          list.getFirstItemOffset() -
+          layout.y,
+      };
     },
-    [],
+    [listData],
   );
 
   const renderGroup = useCallback(
@@ -451,11 +479,7 @@ export const MessageList = observer(({ channel }: Props) => {
     [app.highlightedMessageId],
   );
 
-  const keyExtractor = useCallback(
-    (group: MessageGroupType) =>
-      `message-group-${group.messages[0]?.id ?? group.createdAt.getTime()}`,
-    [],
-  );
+  const keyExtractor = useCallback(getGroupKey, []);
 
   const listHeader = useMemo(() => {
     if (!channel) return null;
@@ -465,7 +489,8 @@ export const MessageList = observer(({ channel }: Props) => {
 
     return (
       <Box>
-        {!hasNextPage &&
+        {hasLoaded &&
+          !hasOlder &&
           (isDM ? (
             <DMEndMessage channel={channel} />
           ) : (
@@ -475,7 +500,7 @@ export const MessageList = observer(({ channel }: Props) => {
               theme={theme}
             />
           ))}
-        {isFetchingNextPage && (
+        {isLoadingOlder && (
           <MessageListSkeleton label={t("loading")} count={3} />
         )}
       </Box>
@@ -485,8 +510,9 @@ export const MessageList = observer(({ channel }: Props) => {
     isDM,
     canReadHistory,
     theme,
-    hasNextPage,
-    isFetchingNextPage,
+    hasLoaded,
+    hasOlder,
+    isLoadingOlder,
     isLoading,
     t,
   ]);
@@ -496,14 +522,12 @@ export const MessageList = observer(({ channel }: Props) => {
       style={{
         flex: 1,
         minHeight: 0,
-        transform: [{ scale: chatFontScale }],
-        transformOrigin: "top",
       }}
     >
       <GifViewportContext.Provider value>
         <FlashList
           ref={listRef}
-          key={channel?.id}
+          key={`${channel?.id}-${messages?.viewVersion ?? 0}`}
           data={listData}
           renderItem={renderGroup}
           keyExtractor={keyExtractor}
@@ -512,10 +536,12 @@ export const MessageList = observer(({ channel }: Props) => {
           drawDistance={CHAT_DRAW_DISTANCE}
           onContentSizeChange={() => {
             notifyGifViewportChanged();
-            if (!isAtBottomRef.current) return;
+            if (!isAtBottomRef.current || hasNewer) return;
             scheduleScrollToBottom(false);
           }}
-          onStartReached={fetchMore}
+          onStartReached={fetchOlder}
+          onEndReached={fetchNewer}
+          onEndReachedThreshold={0.2}
           onStartReachedThreshold={0.2}
           onScroll={handleScroll}
           scrollEventThrottle={16}
@@ -532,10 +558,27 @@ export const MessageList = observer(({ channel }: Props) => {
         />
       </GifViewportContext.Provider>
 
-      <ScrollToBottomFab
-        visible={showScrollToBottom}
-        onPress={() => scrollToBottom(true)}
-      />
+      <ScrollToBottomFab visible={hasNewer} onPress={jumpToPresent} />
     </Box>
   );
+});
+
+const styles = StyleSheet.create({
+  endMessage: {
+    flexDirection: "column",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 16,
+    paddingBottom: 16,
+  },
+  endIcon: {
+    borderRadius: 9999,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  endTitle: {
+    marginVertical: 8,
+  },
 });

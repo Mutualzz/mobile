@@ -1,10 +1,12 @@
-import { Time } from "@components/Time/Time";
 import styled from "@emotion/native";
+import { formatColor } from "@mutualzz/ui-core";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
-import { Message, type MessageLike } from "@stores/objects/Message";
+import type { MessageLike } from "@stores/objects/Message";
 import { useScaledMessageInfoWidth } from "@utils/accessibilityLayout";
 import { getMessageLayoutStyles } from "@utils/messageLayout";
 import { useAppStore } from "@hooks/useStores";
+import { calendarStrings } from "@mutualzz/client";
+import dayjs from "dayjs";
 import { observer } from "mobx-react-lite";
 import type { PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,19 +15,24 @@ import type { ViewProps } from "react-native";
 interface Props extends PropsWithChildren, ViewProps {
   header?: boolean;
   system?: boolean;
+  highlight?: boolean | string | null;
 }
 
 export const MessageBase = observer(function MessageBase({
   header,
   system,
+  highlight,
   style,
   ...props
 }: Props) {
   const app = useAppStore();
+  const { theme } = useTheme();
   const layoutStyles = getMessageLayoutStyles(
     app.settings?.messageDisplay ?? "default",
     app.settings?.uiDensity ?? "default",
   );
+  const highlightColor =
+    typeof highlight === "string" ? highlight : theme.colors.info;
 
   return (
     <Box
@@ -35,6 +42,16 @@ export const MessageBase = observer(function MessageBase({
           paddingTop: layoutStyles.paddingYNative,
           paddingBottom: layoutStyles.paddingYNative,
           ...(header ? { marginTop: layoutStyles.headerMarginTopNative } : {}),
+          ...(highlight
+            ? {
+                borderLeftWidth: 2,
+                borderLeftColor: highlightColor,
+                experimental_backgroundImage: `linear-gradient(135deg, ${formatColor(
+                  highlightColor,
+                  { alpha: 12, format: "hexa" },
+                )} 0%, rgba(255, 255, 255, 0) 100%)`,
+              }
+            : {}),
         },
         style,
       ]}
@@ -167,13 +184,21 @@ export const DetailsBase = styled(Box)({
   alignItems: "center",
 });
 
-export const EditedIndicator = () => {
+export const EditedIndicator = ({ updatedAt }: { updatedAt?: Date | null }) => {
+  const app = useAppStore();
   const { t } = useTranslation("chat");
+  const editedTime = updatedAt
+    ? dayjs(updatedAt).format("dddd, MMMM D, YYYY h:mm A")
+    : null;
+
   return (
     <Typography
       level="body-xs"
       textColor="muted"
-      style={{ marginLeft: 4, opacity: 0.75 }}
+      accessibilityRole={editedTime ? "button" : undefined}
+      accessibilityHint={editedTime ?? undefined}
+      onPress={editedTime ? () => app.toasts.info(editedTime) : undefined}
+      style={{ marginLeft: 4 }}
     >
       {t("message.edited")}
     </Typography>
@@ -184,27 +209,19 @@ export const MessageDetails = observer(
   ({ message }: { message: MessageLike }) => {
     const app = useAppStore();
     const { t } = useTranslation("common");
-    const isEdited = message instanceof Message && message.edited;
-    const timestampFormat =
-      app.settings?.timestampFormat ?? "relative";
+    const timestampFormat = app.settings?.timestampFormat ?? "relative";
 
     return (
       <DetailsBase style={{ opacity: 0.6 }}>
-        <Time
-          value={message.createdAt}
-          defaultMode={timestampFormat === "absolute" ? "absolute" : "relative"}
-          toggleOnPress={timestampFormat === "relative"}
-          toggleToMode="calendar"
-          relativeStyle="short"
-          refreshIntervalMs={30_000}
-          typographyProps={{
-            level: "body-xs",
-            textColor: "muted",
-          }}
-          accessibilityLabelPrefix={t("a11y.sent")}
-        />
-
-        {isEdited && <EditedIndicator />}
+        <Typography
+          level="body-xs"
+          textColor="muted"
+          accessibilityLabel={`${t("a11y.sent")} ${dayjs(message.createdAt).format("dddd, MMMM D, YYYY h:mm A")}`}
+        >
+          {timestampFormat === "absolute"
+            ? dayjs(message.createdAt).format("h:mm A")
+            : dayjs(message.createdAt).calendar(undefined, calendarStrings)}
+        </Typography>
       </DetailsBase>
     );
   },
