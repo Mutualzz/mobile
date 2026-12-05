@@ -1,6 +1,11 @@
 import type { Theme as MzTheme } from "@emotion/react";
 import type { APITheme, ThemeType } from "@mutualzz/types";
-import { makeAutoObservable, observable, type ObservableMap } from "mobx";
+import {
+  makeAutoObservable,
+  observable,
+  type ObservableMap,
+  type ObservableSet,
+} from "mobx";
 import type { AppStore } from "./App.store";
 import { Theme } from "./objects/Theme";
 
@@ -9,6 +14,9 @@ import { buildBuiltInThemes } from "@mutualzz/themes";
 
 export class ThemeStore {
   readonly themes: ObservableMap<string, Theme>;
+  readonly savedIds: ObservableSet<string> = observable.set();
+
+  revision = 0;
 
   currentType: ThemeType | null = null;
 
@@ -20,6 +28,36 @@ export class ThemeStore {
       buildBuiltInThemes("mobile").map((t) => [t.id, new Theme(this.app, t)]),
     );
     makeAutoObservable(this);
+  }
+
+  get saved() {
+    return Array.from(this.savedIds)
+      .map((id) => this.themes.get(id))
+      .filter((theme): theme is Theme => !!theme && !theme.isRemoved);
+  }
+
+  isSaved(id: string) {
+    return this.savedIds.has(id);
+  }
+
+  setSaved(themes: APITheme[]) {
+    this.savedIds.clear();
+    themes.forEach((theme) => this.addSaved(theme));
+  }
+
+  addSaved(theme: APITheme) {
+    if (!this.themes.has(theme.id)) this.add(theme);
+    this.savedIds.add(theme.id);
+  }
+
+  removeSaved(id: string) {
+    this.savedIds.delete(id);
+  }
+
+  applyRemoteUpdate(theme: APITheme) {
+    if (this.themes.has(theme.id)) this.update(theme);
+    else this.add(theme);
+    this.revision += 1;
   }
 
   setCurrentTheme(themeId: string | null) {
@@ -40,8 +78,10 @@ export class ThemeStore {
 
   reset() {
     this.themes.forEach((theme) => {
-      if (theme.author || theme.spaceId) this.themes.delete(theme.id);
+      if (theme.authorId || theme.author || theme.spaceId)
+        this.themes.delete(theme.id);
     });
+    this.savedIds.clear();
   }
 
   add(theme: APITheme | MzTheme) {

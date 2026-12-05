@@ -4,9 +4,11 @@ import type {
   AvatarFormat,
   Sizes,
   Snowflake,
+  ThemeStatus,
   ThemeStyle,
   ThemeType,
-  ThemeWallpaper
+  ThemeVisibility,
+  ThemeWallpaper,
 } from "@mutualzz/types";
 import { CDNRoutes, ImageFormat } from "@mutualzz/types";
 import {
@@ -17,8 +19,9 @@ import {
   resolveFontFamilyCss,
   resolveWallpaperSettings,
   type ColorLike,
+  type ThemeCollection,
   type TypographyLevel,
-  type TypographyLevelObj
+  type TypographyLevelObj,
 } from "@mutualzz/ui-core";
 import type { AppStore } from "@stores/App.store";
 import type { User } from "@stores/objects/User";
@@ -32,6 +35,7 @@ export class Theme implements Partial<MzTheme> {
   adaptive: boolean;
   type: ThemeType;
   style: ThemeStyle;
+  collection?: ThemeCollection;
   colors: {
     common: {
       white: ColorLike;
@@ -67,6 +71,11 @@ export class Theme implements Partial<MzTheme> {
   authorId?: Snowflake | null;
   spaceId?: Snowflake | null;
 
+  visibility: ThemeVisibility = "private";
+  status: ThemeStatus = "active";
+  useCount = 0;
+  remixedFromId: Snowflake | null = null;
+
   constructor(
     private readonly app: AppStore,
     theme: APITheme | MzTheme,
@@ -77,6 +86,7 @@ export class Theme implements Partial<MzTheme> {
     this.adaptive = theme.adaptive;
     this.type = theme.type;
     this.style = theme.style;
+    this.collection = "collection" in theme ? theme.collection : undefined;
     this.colors = theme.colors;
     this.typography = {
       ...theme.typography,
@@ -84,8 +94,8 @@ export class Theme implements Partial<MzTheme> {
         ...(theme.type === "dark"
           ? baseDarkTheme.typography.levels
           : baseLightTheme.typography.levels),
-        ...theme.typography.levels
-      }
+        ...theme.typography.levels,
+      },
     };
 
     if (theme.createdAt) this.createdAt = new Date(theme.createdAt);
@@ -98,7 +108,9 @@ export class Theme implements Partial<MzTheme> {
 
     this.authorId = "authorId" in theme ? theme.authorId : undefined;
     this.spaceId = "spaceId" in theme ? (theme.spaceId ?? null) : null;
-    if ("author" in theme && theme.author) this._author = this.app.users.add(theme.author);
+    if ("visibility" in theme) this.applyLibraryFields(theme);
+    if ("author" in theme && theme.author)
+      this._author = this.app.users.add(theme.author);
 
     makeAutoObservable(this, {}, { autoBind: true });
   }
@@ -119,13 +131,13 @@ export class Theme implements Partial<MzTheme> {
     hash?: string | null,
     format: AvatarFormat = ImageFormat.WebP,
     size: Sizes = 1024,
-    animated?: boolean
+    animated?: boolean,
   ) {
     if (!hash) return null;
     if (hash.startsWith("http")) return hash;
     const isAnimated = animated ?? hash.startsWith("a_");
     return REST.makeCDNUrl(
-      CDNRoutes.themeBackground(themeId, hash, format, size, isAnimated)
+      CDNRoutes.themeBackground(themeId, hash, format, size, isAnimated),
     );
   }
 
@@ -142,9 +154,9 @@ export class Theme implements Partial<MzTheme> {
     const backgroundImageUrl =
       "id" in themeToUse && themeToUse.id
         ? Theme.resolveBackgroundImageUrl(themeToUse.id, backgroundImage)
-        : ("backgroundImageUrl" in themeToUse
-            ? (themeToUse.backgroundImageUrl ?? null)
-            : null);
+        : "backgroundImageUrl" in themeToUse
+          ? (themeToUse.backgroundImageUrl ?? null)
+          : null;
 
     return {
       ...toMergeWith,
@@ -155,12 +167,11 @@ export class Theme implements Partial<MzTheme> {
         ...toMergeWith,
         ...themeToUse,
         type: themeToUse.type ?? toMergeWith.type,
-        wallpaper:
-          "wallpaper" in themeToUse ? themeToUse.wallpaper : null,
+        wallpaper: "wallpaper" in themeToUse ? themeToUse.wallpaper : null,
       } as MzTheme),
       colors: {
         ...toMergeWith.colors,
-        ...themeToUse.colors
+        ...themeToUse.colors,
       },
       typography: {
         ...toMergeWith.typography,
@@ -173,13 +184,13 @@ export class Theme implements Partial<MzTheme> {
           : toMergeWith.typography.fontFamily,
         colors: {
           ...toMergeWith.typography.colors,
-          ...themeToUse.typography?.colors
+          ...themeToUse.typography?.colors,
         },
         levels: {
           ...toMergeWith.typography.levels,
-          ...themeToUse.typography?.levels
-        }
-      }
+          ...themeToUse.typography?.levels,
+        },
+      },
     };
   }
 
@@ -196,14 +207,14 @@ export class Theme implements Partial<MzTheme> {
         ...theme.typography,
         fontFamily:
           extractPrimaryFontFamily(theme.typography.fontFamily) ??
-          DEFAULT_FONT_FAMILY
+          DEFAULT_FONT_FAMILY,
       },
       createdAt: theme.createdAt,
       updatedAt: theme.updatedAt,
       backgroundImage: theme.backgroundImage,
       wallpaper: theme.wallpaper ?? null,
       authorId: theme.authorId,
-      spaceId: theme.spaceId
+      spaceId: theme.spaceId,
     };
   }
 
@@ -221,8 +232,8 @@ export class Theme implements Partial<MzTheme> {
         ...(theme.type === "dark"
           ? baseDarkTheme.typography.levels
           : baseLightTheme.typography.levels),
-        ...theme.typography.levels
-      }
+        ...theme.typography.levels,
+      },
     };
 
     if (theme.createdAt) this.createdAt = new Date(theme.createdAt);
@@ -238,7 +249,23 @@ export class Theme implements Partial<MzTheme> {
     this.spaceId = theme.spaceId ?? null;
 
     if (theme.author) this._author = this.app.users.add(theme.author);
+    this.applyLibraryFields(theme);
 
     this.raw = theme;
+  }
+
+  get isRemoved() {
+    return this.status === "removed";
+  }
+
+  get isPublic() {
+    return this.visibility === "public";
+  }
+
+  private applyLibraryFields(theme: APITheme) {
+    this.visibility = theme.visibility ?? "private";
+    this.status = theme.status ?? "active";
+    this.useCount = theme.useCount ?? 0;
+    this.remixedFromId = theme.remixedFromId ?? null;
   }
 }

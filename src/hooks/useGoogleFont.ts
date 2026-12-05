@@ -1,38 +1,17 @@
-import {
-  isCustomFontRef,
-  parseCustomFontHash,
-  resolveFontFamilyCss,
-} from "@mutualzz/ui-core";
-import { ensureAppFont } from "@utils/fonts/appFontLoader";
-import { useEffect, useState } from "react";
+import { useNativeFont } from "@hooks/useNativeFont";
+import { isCustomFontRef, parseCustomFontHash } from "@mutualzz/ui-core";
 
 export function useGoogleFont(
   family: string | null | undefined,
   ownerUserId?: string | null,
 ) {
-  const [ready, setReady] = useState(!family);
-
-  useEffect(() => {
-    if (!family) {
-      setReady(true);
-      return;
-    }
-
-    let cancelled = false;
-    setReady(false);
-
-    void ensureAppFont(family, ownerUserId).then(() => {
-      if (!cancelled) setReady(true);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [family, ownerUserId]);
+  const resolver = useNativeFont(family, ownerUserId);
+  const fontStyle = resolver?.(400) ?? null;
 
   return {
-    ready,
-    fontFamily: family ? resolveFontFamilyCss(family) : undefined,
+    ready: !family || !!resolver,
+    fontFamily: fontStyle?.fontFamily,
+    fontStyle,
     isCustom: isCustomFontRef(family ?? ""),
     customHash: parseCustomFontHash(family),
   };
