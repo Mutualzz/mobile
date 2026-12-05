@@ -1,8 +1,5 @@
-import {
-  WhatsNewSheet,
-  WHATS_NEW_SHEET_ID,
-} from "@components/Sheets/WhatsNewSheet";
-import { useSheet } from "@hooks/useSheet";
+import { useWhatsNewSheet } from "@components/Changelog/WhatsNewPage";
+import { isProfileNudgePending } from "@components/Onboarding/profileNudgeState";
 import { useAppStore } from "@hooks/useStores";
 import type { APIChangelog } from "@mutualzz/types";
 import { MOBILE_APP_VERSION } from "@utils/appVersion";
@@ -11,12 +8,15 @@ import { useEffect, useRef } from "react";
 
 export const ChangelogPrompt = observer(() => {
   const app = useAppStore();
-  const { openSheet, isSheetOpen } = useSheet();
+  const { prompt } = useWhatsNewSheet();
   const shownIdsRef = useRef(new Set<string>());
   const inFlightRef = useRef(false);
+  const needsOnboarding = app.needsOnboarding;
+  const profileNudgePending = isProfileNudgePending();
 
   useEffect(() => {
-    if (!app.isGatewayReady || !app.token) return;
+    if (!app.isGatewayReady || !app.token || needsOnboarding) return;
+    if (profileNudgePending) return;
     if (inFlightRef.current) return;
 
     inFlightRef.current = true;
@@ -33,26 +33,20 @@ export const ChangelogPrompt = observer(() => {
 
         if (!changelog) return;
         if (shownIdsRef.current.has(changelog.id)) return;
-        if (isSheetOpen(WHATS_NEW_SHEET_ID)) return;
 
         shownIdsRef.current.add(changelog.id);
 
-        openSheet(
-          WHATS_NEW_SHEET_ID,
-          <WhatsNewSheet
-            changelog={changelog}
-            onAck={async () => {
-              await app.rest.post(`/changelogs/${changelog.id}/ack`);
-            }}
-          />,
-        );
+        prompt(changelog, async () => {
+          await app.rest.post(`/changelogs/${changelog.id}/ack`);
+          app.settings?.markChangelogSeen(changelog.id);
+        });
       } catch {
         return;
       } finally {
         inFlightRef.current = false;
       }
     })();
-  }, [app.isGatewayReady, app.token]);
+  }, [app.isGatewayReady, app.token, needsOnboarding, profileNudgePending]);
 
   return null;
 });
