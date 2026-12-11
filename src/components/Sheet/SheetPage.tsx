@@ -65,7 +65,9 @@ export function SheetPage({
         <SheetHeader
           variant={header}
           title={options?.title}
+          titleNode={options?.titleNode}
           subtitle={options?.subtitle}
+          subtitleNode={options?.subtitleNode}
           entity={options?.entity}
           headerLeft={options?.headerLeft}
           headerRight={options?.headerRight}

@@ -33,7 +33,7 @@ export const PostCard = observer(({ post, defaultCommentsOpen }: Props) => {
       <PostFeedHeader post={post} />
 
       {post.content && !isOnlyGifUrl && (
-        <MarkdownRenderer value={post.content} />
+        <MarkdownRenderer role="profile" value={post.content} />
       )}
 
       {stickerExpressions.length > 0 && (

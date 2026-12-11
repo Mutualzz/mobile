@@ -30,12 +30,14 @@ const DRAG_ACTIVATION = 10;
 interface StackedSheetPanelProps {
   visible: boolean;
   dismissible: boolean;
+  transparent?: boolean;
   onClose: () => void;
 }
 
 export const StackedSheetPanel = observer(function StackedSheetPanel({
   visible,
   dismissible,
+  transparent = false,
   onClose,
   children,
 }: PropsWithChildren<StackedSheetPanelProps>) {
@@ -92,9 +94,15 @@ export const StackedSheetPanel = observer(function StackedSheetPanel({
           entering={reducedMotion ? FadeIn.duration(120) : SlideInDown}
           exiting={reducedMotion ? FadeOut.duration(120) : SlideOutDown}
           accessibilityViewIsModal
-          style={[styles.panel, { backgroundColor: surfaceColor }, dragStyle]}
+          style={[
+            styles.panel,
+            { backgroundColor: transparent ? "transparent" : surfaceColor },
+            dragStyle,
+          ]}
         >
-          {gradient ? <SheetSurfaceFill withBase={false} /> : null}
+          {gradient && !transparent ? (
+            <SheetSurfaceFill withBase={false} />
+          ) : null}
           <View style={styles.handleArea}>
             <View
               style={[

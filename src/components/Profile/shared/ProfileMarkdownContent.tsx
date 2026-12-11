@@ -37,6 +37,7 @@ export const ProfileMarkdownContent = ({
       }
     >
       <MarkdownRenderer
+        role="profile"
         value={value}
         textColor={textColor}
         enlargeEmojiOnly={false}

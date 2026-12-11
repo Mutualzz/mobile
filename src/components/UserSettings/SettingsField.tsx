@@ -321,12 +321,14 @@ export function SettingsSelectRow({
   title,
   description,
   value,
+  valueNode,
   disabled = false,
   onPress,
 }: {
   title: string;
   description?: string;
   value: string;
+  valueNode?: ReactNode;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -353,9 +355,13 @@ export function SettingsSelectRow({
           backgroundColor: "rgba(127,127,127,0.12)",
         }}
       >
-        <Typography level="body-sm" style={{ flex: 1 }} truncate="single">
-          {value}
-        </Typography>
+        {valueNode ? (
+          <Box style={{ flex: 1, minWidth: 0 }}>{valueNode}</Box>
+        ) : (
+          <Typography level="body-sm" style={{ flex: 1 }} truncate="single">
+            {value}
+          </Typography>
+        )}
         <CaretRightIcon
           size={16}
           color={theme.typography.colors.muted}

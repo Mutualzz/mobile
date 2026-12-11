@@ -71,7 +71,7 @@ const CommentBody = observer(function CommentBody({
   return (
     <Box style={{ gap: 8 }}>
       {comment.content && !isOnlyGifUrl && (
-        <MarkdownRenderer value={comment.content} />
+        <MarkdownRenderer role="profile" value={comment.content} />
       )}
       {stickerExpressions.length > 0 && (
         <Box style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>

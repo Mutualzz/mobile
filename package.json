@@ -116,7 +116,7 @@
     "build:dev:android": "EAS_NO_VCS=1 EAS_PROJECT_ROOT=\"$(realpath ../..)\" eas build --profile development --platform android",
     "ios": "expo run:ios",
     "lint": "eslint src",
-    "dev": "expo start -c",
+    "dev": "expo start --clear",
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "web": "expo start --web"

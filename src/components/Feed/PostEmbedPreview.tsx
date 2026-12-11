@@ -275,7 +275,7 @@ export const PostEmbedPreview = observer(({ post: postData }: Props) => {
         </Box>
 
         {post.content ? (
-          <MarkdownRenderer value={post.content} />
+          <MarkdownRenderer role="profile" value={post.content} />
         ) : post.attachments.length === 1 &&
           isMediaAttachment(post.attachments[0]) ? (
           <SingleMediaPreview attachment={post.attachments[0]} />

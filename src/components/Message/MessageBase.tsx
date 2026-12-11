@@ -157,6 +157,7 @@ export const ReplyAuthorName = styled(Box)(() => ({
   flexShrink: 0,
   flexDirection: "row",
   alignItems: "center",
+  gap: 4,
 }));
 
 export const ReplyContentText = styled(Box)(() => ({

@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import {
   channelLinkRegex,
   parseTimestamp,
@@ -21,7 +22,7 @@ export const plainMessagePreview = (
     const channel = app.channels.get(channelId);
     const canView = channel?.space?.members.me?.canViewChannel(channel);
     return channel?.name && canView
-      ? `#${channel.name}`
+      ? `#${markdownToPlainText(channel.name)}`
       : `#${t("chat:mentions.channelNoAccess")}`;
   };
 

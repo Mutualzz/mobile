@@ -64,7 +64,9 @@ export function SheetHeroButton({
 interface SheetHeaderProps {
   variant?: Exclude<SheetPageHeader, "none">;
   title?: string;
+  titleNode?: ReactNode;
   subtitle?: string;
+  subtitleNode?: ReactNode;
   entity?: SheetPageEntity;
   headerLeft?: ReactNode;
   headerRight?: ReactNode;
@@ -79,7 +81,9 @@ interface SheetHeaderProps {
 export function SheetHeader({
   variant = "default",
   title,
+  titleNode,
   subtitle,
+  subtitleNode,
   entity,
   headerLeft,
   headerRight,
@@ -115,7 +119,10 @@ export function SheetHeader({
   }
 
   const headerTitle = variant === "entity" ? entity?.name : title;
+  const headerTitleNode = variant === "entity" ? entity?.nameNode : titleNode;
   const headerSubtitle = variant === "entity" ? entity?.detail : subtitle;
+  const headerSubtitleNode =
+    variant === "entity" ? entity?.detailNode : subtitleNode;
 
   return (
     <View>
@@ -140,7 +147,18 @@ export function SheetHeader({
             <View style={styles.entityAvatar}>{entity.avatar}</View>
           ) : null}
           <View style={variant === "entity" ? styles.entityText : styles.text}>
-            {headerTitle ? (
+            {headerTitleNode ? (
+              <View
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={headerTitle}
+                style={
+                  variant === "entity" ? undefined : styles.centeredSubtitle
+                }
+              >
+                {headerTitleNode}
+              </View>
+            ) : headerTitle ? (
               <Typography
                 ref={titleRef ?? undefined}
                 level="body-lg"
@@ -152,7 +170,15 @@ export function SheetHeader({
                 {headerTitle}
               </Typography>
             ) : null}
-            {headerSubtitle ? (
+            {headerSubtitleNode ? (
+              <View
+                style={
+                  variant === "entity" ? undefined : styles.centeredSubtitle
+                }
+              >
+                {headerSubtitleNode}
+              </View>
+            ) : headerSubtitle ? (
               <Typography
                 level="body-xs"
                 textColor="muted"
@@ -217,6 +243,9 @@ const styles = StyleSheet.create({
   },
   centeredText: {
     textAlign: "center",
+  },
+  centeredSubtitle: {
+    alignItems: "center",
   },
   entityAvatar: {
     width: ENTITY_AVATAR_SIZE,

@@ -8,6 +8,7 @@ import {
 import { CaretDownIcon, TranslateIcon } from "phosphor-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { getPreferredLocale, setPreferredLocale } from "../../i18n";
 
 export const LanguageSelect = () => {
@@ -32,31 +33,33 @@ export const LanguageSelect = () => {
       : localeNativeNames[locale];
 
   return (
-    <Button
-      size="sm"
-      variant="outlined"
-      color="neutral"
-      accessibilityLabel={`${t("language.title")}, ${selectedLabel}`}
-      startDecorator={<TranslateIcon />}
-      endDecorator={<CaretDownIcon />}
-      onPress={() =>
-        openPicker({
-          key: "language-picker",
-          title: t("language.title"),
-          options: [
-            { value: "system", label: t("language.systemDefault") },
-            ...supportedLocales.map((supportedLocale) => ({
-              value: supportedLocale,
-              label: localeNativeNames[supportedLocale],
-            })),
-          ],
-          selected: locale,
-          onSelect: (value) => selectLocale(value as AppLocale | "system"),
-          size: "tall",
-        })
-      }
-    >
-      {selectedLabel}
-    </Button>
+    <View style={{ alignSelf: "center" }}>
+      <Button
+        size="sm"
+        variant="outlined"
+        color="neutral"
+        accessibilityLabel={`${t("language.title")}, ${selectedLabel}`}
+        startDecorator={<TranslateIcon />}
+        endDecorator={<CaretDownIcon />}
+        onPress={() =>
+          openPicker({
+            key: "language-picker",
+            title: t("language.title"),
+            options: [
+              { value: "system", label: t("language.systemDefault") },
+              ...supportedLocales.map((supportedLocale) => ({
+                value: supportedLocale,
+                label: localeNativeNames[supportedLocale],
+              })),
+            ],
+            selected: locale,
+            onSelect: (value) => selectLocale(value as AppLocale | "system"),
+            size: "tall",
+          })
+        }
+      >
+        {selectedLabel}
+      </Button>
+    </View>
   );
 };

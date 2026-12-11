@@ -80,7 +80,7 @@ export const MessageToastCard = observer(
                 </Typography>
               ) : (
                 <Box style={styles.preview}>
-                  <MarkdownRenderer value={preview} />
+                  <MarkdownRenderer role="preview" multiline value={preview} />
                 </Box>
               )}
               <Typography level="body-sm" textColor="accent">

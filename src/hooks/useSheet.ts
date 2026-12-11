@@ -28,6 +28,7 @@ export function useSheetPage(): SheetPageApi {
         setTitle: scope.setTitle,
         setDismissible: scope.setDismissible,
         setUnsaved: scope.setUnsaved,
+        setTransparent: scope.setTransparent,
       };
     }
 
@@ -47,6 +48,9 @@ export function useSheetPage(): SheetPageApi {
         return;
       },
       setUnsaved: () => {
+        return;
+      },
+      setTransparent: () => {
         return;
       },
     };

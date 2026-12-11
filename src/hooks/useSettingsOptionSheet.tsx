@@ -4,12 +4,13 @@ import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection } from "@components/Sheet/SheetSection";
 import { useSheet, useSheetPage } from "@hooks/useSheet";
 import { Typography } from "@mutualzz/ui-native";
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 export interface SettingsOption {
   value: string;
   label: string;
+  labelNode?: ReactNode;
 }
 
 interface SettingsOptionSheetConfig {
@@ -43,6 +44,7 @@ const SettingsOptionPage = ({
             <SheetRow
               key={option.value}
               label={option.label}
+              labelNode={option.labelNode}
               selectionRole="radio"
               checked={option.value === selected}
               onPress={() => {

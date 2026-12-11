@@ -8,18 +8,23 @@ export type SheetPageHeader = "default" | "entity" | "hero" | "none";
 export interface SheetPageEntity {
   avatar?: ReactNode;
   name: string;
+  nameNode?: ReactNode;
   detail?: string;
+  detailNode?: ReactNode;
 }
 
 export interface SheetPageOptions {
   key: string;
   title?: string;
+  titleNode?: ReactNode;
   subtitle?: string;
+  subtitleNode?: ReactNode;
   header?: SheetPageHeader;
   entity?: SheetPageEntity;
   size?: SheetPageSize;
   dismissible?: boolean;
   unsaved?: boolean;
+  transparent?: boolean;
   headerLeft?: ReactNode;
   headerRight?: ReactNode;
 }
@@ -48,6 +53,7 @@ export interface SheetPageApi {
   setTitle: (title: string) => void;
   setDismissible: (dismissible: boolean) => void;
   setUnsaved: (unsaved: boolean) => void;
+  setTransparent: (transparent: boolean) => void;
 }
 
 export interface SheetPageScope extends Omit<SheetPageApi, "closeAll"> {

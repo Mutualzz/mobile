@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { Logger } from "@mutualzz/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { makeAutoObservable, observable, reaction, runInAction } from "mobx";
@@ -2023,7 +2024,8 @@ export class VoiceStore {
     const space = channel.space ?? null;
     const spaceName = space?.name?.trim() || "";
     const channelName =
-      channel.name?.trim() || i18n.t("voice.title", { ns: "chat" });
+      markdownToPlainText(channel.name) ||
+      i18n.t("voice.title", { ns: "chat" });
     const iconUrl =
       space?.icon != null
         ? Space.constructIconUrl(

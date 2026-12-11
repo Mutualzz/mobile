@@ -7,6 +7,7 @@ import { StyleSheet, View } from "react-native";
 
 interface SheetConfirmPageProps {
   description?: string;
+  descriptionNode?: ReactNode;
   children?: ReactNode;
   confirmLabel: string;
   pendingLabel?: string;
@@ -20,6 +21,7 @@ interface SheetConfirmPageProps {
 
 export function SheetConfirmPage({
   description,
+  descriptionNode,
   children,
   confirmLabel,
   pendingLabel,
@@ -51,7 +53,9 @@ export function SheetConfirmPage({
       }
     >
       <View style={styles.body}>
-        {description ? (
+        {descriptionNode ? (
+          descriptionNode
+        ) : description ? (
           <Typography level="body-sm" textColor="muted">
             {description}
           </Typography>

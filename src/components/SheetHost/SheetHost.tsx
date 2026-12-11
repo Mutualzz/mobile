@@ -55,6 +55,7 @@ const SheetPageScopeProvider = memo(function SheetPageScopeProvider({
     replacePage,
     setPageTitle,
     setPageDismissible,
+    setPageTransparent,
     setPageUnsaved,
     pushOnFlow,
     stackOnFlow,
@@ -82,6 +83,8 @@ const SheetPageScopeProvider = memo(function SheetPageScopeProvider({
         setPageDismissible(flowId, instanceId, dismissible),
       setUnsaved: (unsaved: boolean) =>
         setPageUnsaved(flowId, instanceId, unsaved),
+      setTransparent: (transparent: boolean) =>
+        setPageTransparent(flowId, instanceId, transparent),
     }),
     [
       closeFlow,
@@ -95,6 +98,7 @@ const SheetPageScopeProvider = memo(function SheetPageScopeProvider({
       replacePage,
       setPageDismissible,
       setPageTitle,
+      setPageTransparent,
       setPageUnsaved,
       stackOnFlow,
       titleRef,
@@ -132,6 +136,7 @@ function SheetHostFlow({
   const topPage = flow.pages[flow.pages.length - 1];
   const dismissible = topPage?.options.dismissible !== false;
   const unsaved = topPage?.options.unsaved === true;
+  const transparent = topPage?.options.transparent === true;
   const flowUnsaved = flow.pages.some((page) => page.options.unsaved === true);
   const gestureDismissible = dismissible && !flowUnsaved;
   const childFlows = flows.filter(
@@ -278,6 +283,7 @@ function SheetHostFlow({
       <StackedSheetPanel
         visible={nativeVisible}
         dismissible={gestureDismissible}
+        transparent={transparent}
         onClose={handleClose}
       >
         {content}
@@ -292,6 +298,7 @@ function SheetHostFlow({
       onExited={handleExited}
       enableDynamicSizing
       extendUnderHomeIndicator
+      transparent={transparent}
       showHandle={flow.showHandle}
       disableBackdropClick={!gestureDismissible || hasPanelChild}
     >

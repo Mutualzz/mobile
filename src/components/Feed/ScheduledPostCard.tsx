@@ -110,7 +110,7 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
         </Box>
       )}
 
-      {post.content && <MarkdownRenderer value={post.content} />}
+      {post.content && <MarkdownRenderer role="profile" value={post.content} />}
 
       {post.embeds.length > 0 && (
         <Box style={{ gap: 8 }}>

@@ -64,6 +64,11 @@ export interface SheetHostContextProps {
     instanceId: number,
     dismissible: boolean,
   ) => void;
+  setPageTransparent: (
+    flowId: number,
+    instanceId: number,
+    transparent: boolean,
+  ) => void;
   pushOnFlow: (
     flowId: number,
     node: ReactNode,
@@ -106,6 +111,7 @@ export const SheetHostContext = createContext<SheetHostContextProps>({
   replacePage: noop,
   setPageTitle: noop,
   setPageDismissible: noop,
+  setPageTransparent: noop,
   setPageUnsaved: noop,
   pushOnFlow: noop,
   stackOnFlow: noop,
@@ -712,6 +718,12 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
     [updatePageOptions],
   );
 
+  const setPageTransparent = useCallback(
+    (flowId: number, instanceId: number, transparent: boolean) =>
+      updatePageOptions(flowId, instanceId, { transparent }),
+    [updatePageOptions],
+  );
+
   const pushOnFlow = useCallback(
     (flowId: number, node: ReactNode, options: SheetPageOptions) => {
       if (getLiveFlow()?.id !== flowId) return;
@@ -785,6 +797,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
       replacePage,
       setPageTitle,
       setPageDismissible,
+      setPageTransparent,
       setPageUnsaved,
       pushOnFlow,
       stackOnFlow,
@@ -803,6 +816,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
       replacePage,
       setPageTitle,
       setPageDismissible,
+      setPageTransparent,
       setPageUnsaved,
       pushOnFlow,
       stackOnFlow,

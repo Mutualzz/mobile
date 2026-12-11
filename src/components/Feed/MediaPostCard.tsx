@@ -63,7 +63,9 @@ export const MediaPostCard = observer(
       <PostCardShell post={post}>
         <PostFeedHeader post={post} />
 
-        {post.content && <MarkdownRenderer value={post.content} />}
+        {post.content && (
+          <MarkdownRenderer role="profile" value={post.content} />
+        )}
 
         {stickerExpressions.length > 0 && (
           <Box style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

@@ -26,6 +26,7 @@ export interface ExpressionPickerHandlers {
   onSelectCustomEmoji: (expression: Expression) => void;
   onSelectGif: (gif: GifResult) => void;
   onSelectSticker: (sticker: Expression) => void;
+  customEmojiFilter?: (expression: Expression) => boolean;
 }
 
 interface Props extends ExpressionPickerHandlers {
@@ -62,6 +63,7 @@ export const ExpressionPickerPanel = observer(
     onSelectCustomEmoji,
     onSelectGif,
     onSelectSticker,
+    customEmojiFilter,
     embedded = false,
   }: Props) => {
     const { t } = useTranslation("chat");
@@ -171,6 +173,7 @@ export const ExpressionPickerPanel = observer(
           {tab === "emoji" && (
             <EmojiPickerContent
               channel={channel}
+              customEmojiFilter={customEmojiFilter}
               onSelectEmoji={(emoji, skinTone) => {
                 onSelectEmoji(emoji, skinTone);
                 onClose();
@@ -275,11 +278,13 @@ export function useExpressionPickerPage() {
       key: string,
       handlers: ExpressionPickerHandlers,
       initialTab?: ExpressionPickerTab,
+      options?: { emojiOnly?: boolean },
     ) =>
       push(
         <ExpressionPickerPage
           handlers={handlers}
           initialTab={initialTab}
+          emojiOnly={options?.emojiOnly}
           returnOnPick
         />,
         { key: `expression-picker-${key}`, header: "none", size: "tall" },

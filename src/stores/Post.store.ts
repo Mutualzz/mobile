@@ -7,6 +7,7 @@ export interface PickedPostAsset {
   uri: string;
   type: string;
   name: string;
+  size?: number;
 }
 
 export class PostStore {
