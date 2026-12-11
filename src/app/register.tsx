@@ -1,6 +1,7 @@
 import { Button } from "@components/Button";
 import { DOBInput } from "@components/DOBInput";
 import { LanguageSelect } from "@components/Onboarding/LanguageSelect";
+import { LegalConsent } from "@components/Onboarding/LegalConsent";
 import { OnboardingFrame } from "@components/Onboarding/OnboardingFrame";
 import { OnboardingHeading } from "@components/Onboarding/OnboardingHeading";
 import { OnboardingProgress } from "@components/Onboarding/OnboardingProgress";
@@ -288,6 +289,7 @@ const Register = () => {
             >
               {ts("discord.continueWithDiscord")}
             </Button>
+            <LegalConsent />
           </Box>
           <Pressable onPress={() => router.replace("/login")}>
             <Typography>
