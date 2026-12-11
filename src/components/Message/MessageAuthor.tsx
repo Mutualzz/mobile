@@ -1,3 +1,4 @@
+import { RoleIcon } from "@components/Role/RoleIcon";
 import { UserProfileTrigger } from "@components/Profile/UserProfileTrigger";
 import { useAppStore } from "@hooks/useStores";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
@@ -12,6 +13,7 @@ import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import {
   resolveNameStyle,
+  withRoleNameStyle,
   UserDisplayName,
 } from "@components/User/UserDisplayName";
 
@@ -57,9 +59,12 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
       >
         <UserDisplayName
           userId={author.id}
-          nameStyle={resolveNameStyle(
-            member,
-            app.users.get(author.id) ?? author,
+          nameStyle={withRoleNameStyle(
+            app.settings?.showRoleColorsInMessages
+              ? member?.highestRole?.nameStyle
+              : null,
+            resolveNameStyle(member, app.users.get(author.id) ?? author),
+            !!member?.highestRole?.overridesMemberStyle,
           )}
           fallbackColor={String(nameColor)}
           truncate="single"
@@ -67,6 +72,7 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
         >
           {displayName}
         </UserDisplayName>
+        <RoleIcon role={member?.iconRole} />
         {pronouns ? (
           <>
             <Typography level="body-sm" textColor="muted">

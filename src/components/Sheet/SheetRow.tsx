@@ -24,9 +24,11 @@ const DISABLED_OPACITY = 0.45;
 
 interface SheetRowProps {
   label: string;
+  labelNode?: ReactNode;
   labelNameStyle?: APIDisplayNameStyle | null;
   labelUserId?: string | null;
   description?: string;
+  descriptionNode?: ReactNode;
   start?: ReactNode;
   icon?: ComponentType<IconProps>;
   iconWeight?: IconWeight;
@@ -44,9 +46,11 @@ interface SheetRowProps {
 
 export function SheetRow({
   label,
+  labelNode,
   labelNameStyle,
   labelUserId,
   description,
+  descriptionNode,
   start,
   icon: Icon,
   iconWeight = "fill",
@@ -137,21 +141,24 @@ export function SheetRow({
     >
       {start ? <View style={styles.startSlot}>{start}</View> : null}
       <View style={styles.textBlock}>
-        <UserDisplayName
-          userId={labelUserId}
-          nameStyle={labelNameStyle}
-          fallbackColor={labelColor}
-          level="body-md"
-          weight={checked ? 600 : undefined}
-          style={{ color: labelColor }}
-        >
-          {label}
-        </UserDisplayName>
-        {description ? (
-          <Typography level="body-xs" textColor="muted">
-            {description}
-          </Typography>
-        ) : null}
+        {labelNode ?? (
+          <UserDisplayName
+            userId={labelUserId}
+            nameStyle={labelNameStyle}
+            fallbackColor={labelColor}
+            level="body-md"
+            weight={checked ? 600 : undefined}
+            style={{ color: labelColor }}
+          >
+            {label}
+          </UserDisplayName>
+        )}
+        {descriptionNode ??
+          (description ? (
+            <Typography level="body-xs" textColor="muted">
+              {description}
+            </Typography>
+          ) : null)}
       </View>
       {renderEnd()}
     </Pressable>

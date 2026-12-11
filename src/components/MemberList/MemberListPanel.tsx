@@ -1,3 +1,4 @@
+import { RoleName } from "@components/Role/RoleName";
 import { MemberListItem } from "@components/MemberList/MemberListItem";
 import { MembersPanelBackButton } from "@components/Navigation/MembersPanelBackButton";
 import { Screen, ScreenHeader } from "@components/Screen/Screen";
@@ -115,12 +116,18 @@ function chunksForViewable(
 
 interface ListSectionHeaderProps {
   name: string;
+  roleName?: string | null;
+  spaceId?: string | null;
+  count: number;
   open: boolean;
   onToggle: () => void;
 }
 
 const ListSectionHeader = ({
   name,
+  roleName,
+  spaceId,
+  count,
   open,
   onToggle,
 }: ListSectionHeaderProps) => {
@@ -141,7 +148,16 @@ const ListSectionHeader = ({
         paddingBottom: ROW_GAP,
       }}
     >
-      <Typography level="label-xs">{name}</Typography>
+      <Box
+        style={{ flexDirection: "row", alignItems: "center", flexShrink: 1 }}
+      >
+        {roleName ? (
+          <RoleName name={roleName} spaceId={spaceId} level="label-xs" />
+        ) : (
+          <Typography level="label-xs">{name}</Typography>
+        )}
+        <Typography level="label-xs">{` - ${count}`}</Typography>
+      </Box>
       {open ? (
         <CaretDownIcon
           weight="bold"
@@ -312,7 +328,14 @@ export const MemberListPanel = observer(({ channel }: Props) => {
         const name = store?.groupName(item.group) ?? item.group.name;
         return (
           <ListSectionHeader
-            name={`${name} - ${item.group.count}`}
+            name={name}
+            roleName={
+              item.group.id === "online" || item.group.id === "offline"
+                ? null
+                : item.group.name
+            }
+            spaceId={space?.id}
+            count={item.group.count}
             open={item.open}
             onToggle={() => toggleGroup(item.group.id)}
           />

@@ -1,32 +1,56 @@
+import { RoleIconImage } from "@components/Role/RoleIcon";
+import { RoleName } from "@components/Role/RoleName";
 import type { RoleEditable } from "@components/SpaceSettings/roleEditable";
+import {
+  resolveRoleIconPreview,
+  type RoleIconChange,
+} from "@components/SpaceSettings/RoleIconPicker";
 import { SettingsCard } from "@components/UserSettings/SettingsField";
 import { UserAvatar } from "@components/User/UserAvatar";
+import { UserDisplayName } from "@components/User/UserDisplayName";
 import { useAppStore } from "@hooks/useStores";
 import { Box, Typography } from "@mutualzz/ui-native";
+import type { Role } from "@stores/objects/Role";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 
 interface Props {
+  role: Role;
   changes: RoleEditable;
+  iconChange: RoleIconChange | null;
 }
 
-export const RolePreview = observer(({ changes }: Props) => {
+export const RolePreview = observer(({ role, changes, iconChange }: Props) => {
   const { t } = useTranslation("space");
   const app = useAppStore();
   const account = app.account;
 
   if (!account) return null;
 
-  const groupName = changes.hoist ? changes.name : t("roles.preview.online");
+  const iconPreview = resolveRoleIconPreview(role, iconChange);
   const name = (
-    <Typography
-      level="label-sm"
-      truncate="single"
-      style={{ color: changes.color ?? undefined }}
-    >
-      {account.displayName}
-    </Typography>
+    <Box style={styles.nameRow}>
+      <UserDisplayName
+        userId={account.id}
+        nameStyle={{
+          color: changes.gradient ?? changes.color,
+          effect: changes.effect,
+          effectColor: changes.effectColor,
+        }}
+        fallbackColor={changes.color}
+        level="label-sm"
+        truncate="single"
+        style={{ flexShrink: 1 }}
+      >
+        {account.displayName}
+      </UserDisplayName>
+      <RoleIconImage
+        imageUrl={iconPreview.imageUrl}
+        unicodeEmoji={iconPreview.unicodeEmoji}
+        size={16}
+      />
+    </Box>
   );
 
   return (
@@ -50,9 +74,20 @@ export const RolePreview = observer(({ changes }: Props) => {
           <Typography level="body-xs" textColor="muted">
             {t("roles.preview.memberList")}
           </Typography>
-          <Typography level="label-xs" truncate="single">
-            {`${groupName} - 1`}
-          </Typography>
+          <Box style={styles.nameRow}>
+            {changes.hoist ? (
+              <RoleName
+                name={changes.name}
+                spaceId={role.spaceId}
+                level="label-xs"
+              />
+            ) : (
+              <Typography level="label-xs" truncate="single">
+                {t("roles.preview.online")}
+              </Typography>
+            )}
+            <Typography level="label-xs">{" - 1"}</Typography>
+          </Box>
           <Box style={styles.member}>
             <UserAvatar user={account} size={32} badge />
             <Box style={styles.messageText}>{name}</Box>
@@ -82,6 +117,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 2,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minWidth: 0,
   },
   member: {
     flexDirection: "row",

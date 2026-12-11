@@ -54,6 +54,27 @@ interface NameStyleSource {
   displayNameStyle?: APIDisplayNameStyle | null;
 }
 
+export const withRoleNameStyle = (
+  roleStyle: APIDisplayNameStyle | null | undefined,
+  userStyle: APIDisplayNameStyle | null | undefined,
+  overrideMemberStyle = false,
+): APIDisplayNameStyle | null => {
+  if (!roleStyle) return userStyle ?? null;
+  if (!userStyle) return roleStyle;
+
+  if (overrideMemberStyle)
+    return { ...roleStyle, font: userStyle.font ?? roleStyle.font };
+
+  return {
+    color: userStyle.color ?? roleStyle.color,
+    font: userStyle.font ?? roleStyle.font,
+    effect: userStyle.effect ?? roleStyle.effect,
+    effectColor: userStyle.effect
+      ? userStyle.effectColor
+      : roleStyle.effectColor,
+  };
+};
+
 export const resolveNameStyle = (
   member: NameStyleSource | null | undefined,
   user: NameStyleSource | null | undefined,
@@ -241,6 +262,33 @@ export const NameFillCanvas = ({
   );
 };
 
+export const resolveNameAppearance = (
+  nameStyle: APIDisplayNameStyle,
+  primaryColor: string,
+  textColor: string,
+) => {
+  const color = nameStyle.color ?? null;
+  const gradient =
+    color && isValidGradient(color) ? toGradientFill(color) : null;
+  const solidColor = color && !gradient ? color : null;
+  const effectColor = nameStyle.effectColor ?? solidColor ?? primaryColor;
+
+  const fill: NameFill | null =
+    nameStyle.effect === "rainbow"
+      ? { kind: "rainbow" }
+      : nameStyle.effect === "shimmer"
+        ? shimmerFill(gradient ?? solidColor ?? textColor, effectColor)
+        : gradient
+          ? { kind: "gradient", gradient }
+          : null;
+
+  return {
+    fill,
+    solidColor,
+    shadowStyle: resolveShadowStyle(nameStyle.effect, effectColor),
+  };
+};
+
 interface Props extends Omit<TypographyProps, "children"> {
   userId?: string | null;
   nameStyle?: APIDisplayNameStyle | null;
@@ -280,28 +328,17 @@ export const UserDisplayName = observer(
           levelWeight,
       ) ?? null;
 
-    const color = nameStyle.color ?? null;
-    const gradient =
-      color && isValidGradient(color) ? toGradientFill(color) : null;
-    const solidColor = color && !gradient ? color : null;
-    const effectColor =
-      nameStyle.effectColor ?? solidColor ?? String(theme.colors.primary);
-    const textColor = fallbackColor ?? String(theme.typography.colors.primary);
-
-    const fill: NameFill | null =
-      nameStyle.effect === "rainbow"
-        ? { kind: "rainbow" }
-        : nameStyle.effect === "shimmer"
-          ? shimmerFill(gradient ?? solidColor ?? textColor, effectColor)
-          : gradient
-            ? { kind: "gradient", gradient }
-            : null;
+    const { fill, solidColor, shadowStyle } = resolveNameAppearance(
+      nameStyle,
+      String(theme.colors.primary),
+      fallbackColor ?? String(theme.typography.colors.primary),
+    );
 
     const textStyle = [
       style,
       fontStyle,
       solidColor ? { color: solidColor } : null,
-      resolveShadowStyle(nameStyle.effect, effectColor),
+      shadowStyle,
     ];
 
     if (!fill)

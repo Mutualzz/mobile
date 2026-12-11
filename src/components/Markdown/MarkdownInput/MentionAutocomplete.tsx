@@ -1,3 +1,8 @@
+import type { ColorLike } from "@mutualzz/ui-core";
+import type { Role } from "@stores/objects/Role";
+import { RoleName } from "@components/Role/RoleName";
+import { RoleIcon } from "@components/Role/RoleIcon";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import {
   AutocompletePanel,
   AutocompleteRow,
@@ -18,6 +23,8 @@ interface Candidate {
   mentionLabel: string;
   type: MentionType;
   userId?: Snowflake;
+  role?: Role;
+  iconRole?: Role | null;
 }
 
 interface Props {
@@ -55,6 +62,7 @@ export const MentionAutocomplete = observer(
               mentionLabel: label,
               type: "user" as const,
               userId: member.userId,
+              iconRole: member.iconRole,
             };
           })
         : channel.dmRecipientsList.map((user) => {
@@ -75,9 +83,10 @@ export const MentionAutocomplete = observer(
               .filter((role) => role.id !== space.id)
               .map((role) => ({
                 id: role.id,
-                displayName: `@${role.name}`,
-                mentionLabel: role.name,
+                displayName: `@${markdownToPlainText(role.name)}`,
+                mentionLabel: markdownToPlainText(role.name),
                 type: "role" as const,
+                role,
               }))
           : [];
 
@@ -150,14 +159,30 @@ export const MentionAutocomplete = observer(
                     size={avatarSize}
                   />
                 ) : null}
-                <Typography
-                  level="body-sm"
-                  weight={600}
-                  truncate="single"
-                  style={{ flexShrink: 1 }}
-                >
-                  {candidate.displayName}
-                </Typography>
+                {candidate.role ? (
+                  <RoleName
+                    name={candidate.role.name}
+                    textColor={candidate.role.color as ColorLike}
+                    spaceId={candidate.role.spaceId}
+                    prefix="@"
+                    level="body-sm"
+                    textStyle={{ fontWeight: "600" }}
+                  />
+                ) : (
+                  <Typography
+                    level="body-sm"
+                    weight={600}
+                    truncate="single"
+                    style={{ flexShrink: 1 }}
+                  >
+                    {candidate.displayName}
+                  </Typography>
+                )}
+                {candidate.role ? (
+                  <RoleIcon role={candidate.role} respectSetting={false} />
+                ) : (
+                  <RoleIcon role={candidate.iconRole} />
+                )}
               </>
             }
             end={

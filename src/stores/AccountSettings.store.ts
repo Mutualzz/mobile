@@ -61,11 +61,13 @@ export class AccountSettingsStore {
   showStickerPicker = DEFAULT_CLIENT_PREFERENCES.showStickerPicker;
   showMarkdownToolbar = DEFAULT_CLIENT_PREFERENCES.showMarkdownToolbar;
   reducedMotion = DEFAULT_CLIENT_PREFERENCES.reducedMotion;
+  cosmeticAnimation = DEFAULT_CLIENT_PREFERENCES.cosmeticAnimation;
   highContrast = DEFAULT_CLIENT_PREFERENCES.highContrast;
   defaultMemberListVisible =
     DEFAULT_CLIENT_PREFERENCES.defaultMemberListVisible;
   showRoleColorsInMessages =
     DEFAULT_CLIENT_PREFERENCES.showRoleColorsInMessages;
+  showRoleIcons = DEFAULT_CLIENT_PREFERENCES.showRoleIcons;
   lastSeenChangelogId: Snowflake | null = null;
   onboardingStep: OnboardingStep | null = null;
   updatedAt: Date;
@@ -141,9 +143,11 @@ export class AccountSettingsStore {
     this.showStickerPicker = settings.showStickerPicker;
     this.showMarkdownToolbar = settings.showMarkdownToolbar;
     this.reducedMotion = settings.reducedMotion;
+    this.cosmeticAnimation = settings.cosmeticAnimation;
     this.highContrast = settings.highContrast;
     this.defaultMemberListVisible = settings.defaultMemberListVisible;
     this.showRoleColorsInMessages = settings.showRoleColorsInMessages;
+    this.showRoleIcons = settings.showRoleIcons;
     this.lastSeenChangelogId = settings.lastSeenChangelogId ?? null;
   }
 

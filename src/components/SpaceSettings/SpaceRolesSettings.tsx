@@ -1,3 +1,6 @@
+import { RoleIcon } from "@components/Role/RoleIcon";
+import { RoleName } from "@components/Role/RoleName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { Button } from "@components/Button";
 import { ReorderableVerticalList } from "@components/Reorder/ReorderableVerticalList";
 import { RoleHierarchyLock } from "@components/SpaceSettings/RoleHierarchyLock";
@@ -69,7 +72,9 @@ export const RoleRow = observer(
     const confirmDelete = async () => {
       const confirmed = await app.dialogs.confirm({
         title: t("roles.delete.title"),
-        description: t("roles.delete.confirm", { name: role.name }),
+        description: t("roles.delete.confirm", {
+          name: markdownToPlainText(role.name),
+        }),
         confirmLabel: t("actions.deleteRole"),
         danger: true,
       });
@@ -88,7 +93,9 @@ export const RoleRow = observer(
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            isEveryone ? t("roles.defaultPermissions") : role.name
+            isEveryone
+              ? t("roles.defaultPermissions")
+              : markdownToPlainText(role.name)
           }
           onPress={openRole}
           onLongPress={canDelete ? () => void confirmDelete() : undefined}
@@ -119,9 +126,22 @@ export const RoleRow = observer(
             <ShieldIcon weight="fill" size={18} color={role.color} />
           )}
           <Box style={styles.rowText}>
-            <Typography level="body-md" weight={700} truncate="single">
-              {isEveryone ? t("roles.defaultPermissions") : role.name}
-            </Typography>
+            {isEveryone ? (
+              <Typography level="body-md" weight={700} truncate="single">
+                {t("roles.defaultPermissions")}
+              </Typography>
+            ) : (
+              <Box style={styles.roleNameRow}>
+                <RoleIcon role={role} respectSetting={false} />
+                <RoleName
+                  name={role.name}
+                  spaceId={role.spaceId}
+                  nameStyle={role.nameStyle}
+                  level="body-md"
+                  textStyle={{ fontWeight: "700" }}
+                />
+              </Box>
+            )}
             {isEveryone ? (
               <Typography level="body-xs" textColor="muted">
                 {t("roles.everyoneSubtitle")}
@@ -346,6 +366,12 @@ const styles = StyleSheet.create({
   },
   rowText: {
     flex: 1,
+    minWidth: 0,
+  },
+  roleNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     minWidth: 0,
   },
   count: {

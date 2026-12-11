@@ -1,3 +1,5 @@
+import type { ColorLike } from "@mutualzz/ui-core";
+import { RoleName } from "@components/Role/RoleName";
 import { LinkPill } from "@components/Markdown/components/mention/LinkPill";
 import { useAppStore } from "@hooks/useStores";
 import type { Snowflake } from "@mutualzz/types";
@@ -31,9 +33,13 @@ export const RoleMention = observer(({ roleId, spaceId }: Props) => {
 
   return (
     <Box style={[styles.pill, { backgroundColor: `${role.color}22` }]}>
-      <Typography level="body-sm" style={{ color: role.color }}>
-        @{role.name}
-      </Typography>
+      <RoleName
+        name={role.name}
+        spaceId={role.spaceId}
+        prefix="@"
+        level="body-sm"
+        textColor={role.color as ColorLike}
+      />
     </Box>
   );
 });

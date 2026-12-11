@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -70,7 +71,7 @@ const RoleAddMembersPage = observer(({ role }: { role: Role }) => {
       app.toasts.success(
         t("roles.members.addSuccess", {
           count: userIds.length,
-          roleName: role.name,
+          roleName: markdownToPlainText(role.name),
         }),
       );
       void page.close();
@@ -167,7 +168,7 @@ export function useRoleAddMembersSheet() {
         title: t("actions.addMembers"),
         subtitle: t("roles.members.addDescription", {
           max: MAX_BULK_MEMBERS,
-          roleName: role.name,
+          roleName: markdownToPlainText(role.name),
         }),
         size: "tall",
       }),

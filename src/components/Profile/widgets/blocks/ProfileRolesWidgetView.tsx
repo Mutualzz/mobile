@@ -1,3 +1,7 @@
+import type { ColorLike } from "@mutualzz/ui-core";
+import type { Role } from "@stores/objects/Role";
+import { RoleName } from "@components/Role/RoleName";
+import { RoleIcon } from "@components/Role/RoleIcon";
 import { resolveWidgetPadding } from "@components/Profile/widgets/widgetAppearance";
 import {
   findMemberForUser,
@@ -17,24 +21,28 @@ import { View } from "react-native";
 
 const VISIBLE_COUNT: Record<ProfileBlockSize, number> = { s: 3, m: 6, l: 10 };
 
-const RoleChip = ({ name, color }: { name: string; color?: string | null }) => (
+const RoleChip = ({ role }: { role: Role }) => (
   <View
     style={{
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: 999,
       backgroundColor: "rgba(255,255,255,0.08)",
       borderWidth: 1,
-      borderColor: color || "rgba(255,255,255,0.14)",
+      borderColor: role.color || "rgba(255,255,255,0.14)",
     }}
   >
-    <Typography
+    <RoleIcon role={role} respectSetting={false} size={14} />
+    <RoleName
+      name={role.name}
+      spaceId={role.spaceId}
       level="body-xs"
-      weight="bold"
-      style={{ color: color || undefined }}
-    >
-      {name}
-    </Typography>
+      textColor={(role.color || "primary") as ColorLike}
+      textStyle={{ fontWeight: "700" }}
+    />
   </View>
 );
 
@@ -79,7 +87,7 @@ export const ProfileRolesWidgetView = observer(
           <>
             <Stack direction="row" style={{ gap: 6, flexWrap: "wrap" }}>
               {visible.map((role) => (
-                <RoleChip key={role.id} name={role.name} color={role.color} />
+                <RoleChip key={role.id} role={role} />
               ))}
             </Stack>
             {roles.length > visible.length && (
@@ -122,7 +130,7 @@ export const ProfileRolesWidgetExpandedContent = observer(
     return (
       <Stack direction="row" style={{ gap: 6, flexWrap: "wrap" }}>
         {roles.map((role) => (
-          <RoleChip key={role.id} name={role.name} color={role.color} />
+          <RoleChip key={role.id} role={role} />
         ))}
       </Stack>
     );

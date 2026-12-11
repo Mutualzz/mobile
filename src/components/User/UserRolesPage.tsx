@@ -1,3 +1,6 @@
+import type { ColorLike } from "@mutualzz/ui-core";
+import { RoleName } from "@components/Role/RoleName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { Button } from "@components/Button";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -96,7 +99,14 @@ export const UserRolesPage = observer(
     const renderRoleRow = (role: Role, locked: boolean) => (
       <SheetRow
         key={role.id}
-        label={role.name}
+        label={markdownToPlainText(role.name)}
+        labelNode={
+          <RoleName
+            name={role.name}
+            spaceId={role.spaceId}
+            textColor={role.color as ColorLike}
+          />
+        }
         start={renderRoleDot(role)}
         selectionRole={canManageRoles && !locked ? "checkbox" : undefined}
         checked={

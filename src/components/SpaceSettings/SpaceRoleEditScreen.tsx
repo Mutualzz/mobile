@@ -1,3 +1,6 @@
+import type { RoleIconChange } from "@components/SpaceSettings/RoleIconPicker";
+import { RoleName } from "@components/Role/RoleName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -6,6 +9,7 @@ import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
 import {
   pickEditable,
   type RoleEditable,
+  toRoleUpdateBody,
 } from "@components/SpaceSettings/roleEditable";
 import {
   canAssignRole,
@@ -27,7 +31,7 @@ import { useAppStore } from "@hooks/useStores";
 import { formatRestError, normalizeJSON } from "@mutualzz/client";
 import { spacePageTitleKeys } from "@mutualzz/i18n";
 import type { APIRole } from "@mutualzz/types";
-import { formatColor } from "@mutualzz/ui-core";
+import { formatColor, type ColorLike } from "@mutualzz/ui-core";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Role } from "@stores/objects/Role";
 import type { Space } from "@stores/objects/Space";
@@ -52,7 +56,7 @@ interface Props {
   role: Role;
 }
 
-const RoleIcon = observer(({ space, role }: Props) => {
+const RoleSwitcherIcon = observer(({ space, role }: Props) => {
   const { theme } = useTheme();
 
   return role.id === space.id ? (
@@ -93,9 +97,18 @@ const RoleSwitcherPage = observer(({ space, role }: Props) => {
               label={
                 option.id === space.id
                   ? t("roles.defaultPermissions")
-                  : option.name
+                  : markdownToPlainText(option.name)
               }
-              start={<RoleIcon space={space} role={option} />}
+              labelNode={
+                option.id === space.id ? undefined : (
+                  <RoleName
+                    name={option.name}
+                    spaceId={space.id}
+                    textColor={option.color as ColorLike}
+                  />
+                )
+              }
+              start={<RoleSwitcherIcon space={space} role={option} />}
               selectionRole="radio"
               checked={option.id === role.id}
               onPress={() => void switchRole(option.id)}
@@ -136,18 +149,50 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
   const hierarchyContext = getHierarchyContext(space, space.members.me);
   const canEdit =
     hierarchyContext.canManageRoles && canAssignRole(hierarchyContext, role);
-  const dirty = draftChanged(base, draft);
+  const [iconChange, setIconChange] = useState<RoleIconChange | null>(null);
+  const dirty = draftChanged(base, draft) || iconChange !== null;
   const memberCount = memberCounts ? (memberCounts[role.id] ?? 0) : undefined;
+
+  const saveIcon = (nextIcon: RoleIconChange) => {
+    const iconPath = `/spaces/${space.id}/roles/${role.id}/icon`;
+
+    if (nextIcon.type === "remove") return app.rest.delete<APIRole>(iconPath);
+
+    if (nextIcon.type === "upload") {
+      const formData = new FormData();
+      formData.append("icon", {
+        uri: nextIcon.uri,
+        type: nextIcon.mime,
+        name: `role-icon.${nextIcon.mime.split("/")[1] ?? "png"}`,
+      } as unknown as Blob);
+      return app.rest.putFormData<APIRole>(iconPath, formData);
+    }
+
+    if (nextIcon.type === "unicode")
+      return app.rest.put<APIRole>(iconPath, { unicodeEmoji: nextIcon.emoji });
+
+    return app.rest.put<APIRole>(iconPath, { emojiId: nextIcon.emojiId });
+  };
 
   const { mutate: updateRole, isPending: updatingRole } = useMutation({
     mutationKey: ["update-role", role.id],
-    mutationFn: async () =>
-      app.rest.patch<APIRole>(
-        `/spaces/${space.id}/roles/${role.id}`,
-        normalizeJSON(draftDiff(base, draft)),
-      ),
+    mutationFn: async () => {
+      const changes = draftDiff(base, draft);
+      let latest: APIRole | null = null;
+
+      if (Object.keys(changes).length > 0)
+        latest = await app.rest.patch<APIRole>(
+          `/spaces/${space.id}/roles/${role.id}`,
+          normalizeJSON(toRoleUpdateBody(changes, draft)),
+        );
+
+      if (iconChange) latest = await saveIcon(iconChange);
+
+      return latest;
+    },
     onSuccess: (data) => {
-      space.roles.update(data);
+      if (data) space.roles.update(data);
+      setIconChange(null);
       const next = pickEditable(space.roles.get(role.id) ?? role);
       setBase(next);
       setDraft(next);
@@ -161,7 +206,9 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
   const confirmDelete = async () => {
     const confirmed = await app.dialogs.confirm({
       title: t("roles.delete.title"),
-      description: t("roles.delete.confirm", { name: role.name }),
+      description: t("roles.delete.confirm", {
+        name: markdownToPlainText(role.name),
+      }),
       confirmLabel: t("actions.deleteRole"),
       danger: true,
     });
@@ -218,7 +265,10 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
         saving={updatingRole}
         canSave={draft.name.trim() !== ""}
         onSave={() => updateRole()}
-        onReset={() => setDraft(base)}
+        onReset={() => {
+          setDraft(base);
+          setIconChange(null);
+        }}
       />
 
       <Box style={styles.top}>
@@ -226,20 +276,28 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
           accessibilityRole="button"
           accessibilityLabel={t(spacePageTitleKeys.roles)}
           accessibilityValue={{
-            text: isEveryone ? t("roles.defaultPermissions") : role.name,
+            text: isEveryone
+              ? t("roles.defaultPermissions")
+              : markdownToPlainText(role.name),
           }}
           onPress={openSwitcher}
         >
           <Paper variant="soft" style={styles.switcher}>
-            <RoleIcon space={space} role={role} />
-            <Typography
-              level="body-md"
-              weight={700}
-              truncate="single"
-              style={styles.switcherLabel}
-            >
-              {isEveryone ? t("roles.defaultPermissions") : role.name}
-            </Typography>
+            <RoleSwitcherIcon space={space} role={role} />
+            <Box style={styles.switcherLabel}>
+              {isEveryone ? (
+                <Typography level="body-md" weight={700} truncate="single">
+                  {t("roles.defaultPermissions")}
+                </Typography>
+              ) : (
+                <RoleName
+                  name={role.name}
+                  spaceId={space.id}
+                  level="body-md"
+                  textStyle={{ fontWeight: "700" }}
+                />
+              )}
+            </Box>
             <CaretDownIcon
               size={14}
               weight="bold"
@@ -277,9 +335,12 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
           keyboardShouldPersistTaps="handled"
         >
           <SpaceRoleEditDisplay
+            role={role}
             changes={draft}
+            iconChange={iconChange}
             disabled={!canEdit}
             onChange={change}
+            onIconChange={setIconChange}
           />
         </ScrollView>
       ) : null}

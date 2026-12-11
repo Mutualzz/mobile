@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import type { Role } from "@stores/objects/Role";
 import type { Space } from "@stores/objects/Space";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
@@ -74,7 +75,7 @@ export function filterRoles(roles: Role[], search: string) {
 
   return roles.filter(
     (role) =>
-      role.name.toLowerCase().includes(query) ||
+      markdownToPlainText(role.name).toLowerCase().includes(query) ||
       role.id.toLowerCase().includes(query),
   );
 }

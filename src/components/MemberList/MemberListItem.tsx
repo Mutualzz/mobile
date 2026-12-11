@@ -1,3 +1,8 @@
+import { RoleIcon } from "@components/Role/RoleIcon";
+import {
+  CosmeticNameplate,
+  useNameplateSpec,
+} from "@components/Cosmetics/CosmeticNameplate";
 import { SmallActivityStatus } from "@components/SmallActivityStatus";
 import { Paper } from "@components/Paper";
 import { UserTypingTrio } from "@components/UserTypingTrio";
@@ -13,6 +18,7 @@ import { useState } from "react";
 import { Pressable } from "react-native";
 import {
   resolveNameStyle,
+  withRoleNameStyle,
   UserDisplayName,
 } from "@components/User/UserDisplayName";
 
@@ -39,6 +45,7 @@ export const MemberListItem = observer(
     const rowStyle = useUserRowStyle();
     const user = member.user;
     const [pressed, setPressed] = useState(false);
+    const nameplateSpec = useNameplateSpec(member.userId, member);
     const presence = app.presence.get(member.userId);
     const activeChannelId = channelId ?? app.channels.activeId;
     const isTyping =
@@ -63,9 +70,15 @@ export const MemberListItem = observer(
         }
       >
         <Paper
-          variant={pressed ? "soft" : "plain"}
+          variant={pressed && !nameplateSpec ? "soft" : "plain"}
           style={[rowStyle, isOffline && !pressed ? { opacity: 0.5 } : null]}
         >
+          <CosmeticNameplate
+            userId={member.userId}
+            member={member}
+            pressed={pressed}
+            radius={Number(rowStyle.borderRadius ?? 0)}
+          />
           <UserAvatar user={user} member={member} size="md" badge />
           <Box style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Box
@@ -87,7 +100,11 @@ export const MemberListItem = observer(
               >
                 <UserDisplayName
                   userId={member.userId}
-                  nameStyle={resolveNameStyle(member, member.user)}
+                  nameStyle={withRoleNameStyle(
+                    member.highestRole?.nameStyle,
+                    resolveNameStyle(member, member.user),
+                    !!member.highestRole?.overridesMemberStyle,
+                  )}
                   fallbackColor={String(nameColor)}
                   containerStyle={{ flexShrink: 1, minWidth: 0 }}
                   level="label-sm"
@@ -96,6 +113,7 @@ export const MemberListItem = observer(
                 >
                   {member.displayName}
                 </UserDisplayName>
+                <RoleIcon role={member.iconRole} size={16} />
                 {isTyping && <UserTypingTrio user={user} member={member} />}
               </Box>
               {isOwner && (

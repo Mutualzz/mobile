@@ -80,142 +80,149 @@ const EffectTile = ({
 interface Props {
   value: APIDisplayNameStyle | null;
   onChange: (style: APIDisplayNameStyle | null) => void;
+  showFont?: boolean;
 }
 
-export const ProfileNameStylePage = observer(({ value, onChange }: Props) => {
-  const { t } = useTranslation("settings");
-  const app = useAppStore();
-  const page = useSheetPage();
-  const [style, setStyle] = useState<APIDisplayNameStyle | null>(value);
-  const userId = app.account?.id;
-  const fontLabel = useProfileFontLabel(style?.font);
+export const ProfileNameStylePage = observer(
+  ({ value, onChange, showFont = true }: Props) => {
+    const { t } = useTranslation("settings");
+    const app = useAppStore();
+    const page = useSheetPage();
+    const [style, setStyle] = useState<APIDisplayNameStyle | null>(value);
+    const userId = app.account?.id;
+    const fontLabel = useProfileFontLabel(style?.font);
 
-  const update = (patch: Partial<APIDisplayNameStyle>) => {
-    const next = { ...style, ...patch };
-    const cleaned = Object.values(next).some(Boolean) ? next : null;
-    setStyle(cleaned);
-    onChange(cleaned);
-  };
+    const update = (patch: Partial<APIDisplayNameStyle>) => {
+      const next = { ...style, ...patch };
+      const cleaned = Object.values(next).some(Boolean) ? next : null;
+      setStyle(cleaned);
+      onChange(cleaned);
+    };
 
-  const effect = style?.effect ?? null;
-  const showEffectColor = !!effect && EFFECTS_WITH_COLOR.includes(effect);
+    const effect = style?.effect ?? null;
+    const showEffectColor = !!effect && EFFECTS_WITH_COLOR.includes(effect);
 
-  const openFontPicker = () =>
-    page.push(
-      <ProfileFontPickerPage
-        value={style?.font ?? null}
-        description={t("profile.inspector.appearance.nameFontDescription")}
-        onChange={(font) => update({ font })}
-      />,
-      {
-        key: "profile-name-font",
-        title: t("profile.inspector.appearance.nameFont"),
-        size: "tall",
-      },
-    );
+    const openFontPicker = () =>
+      page.push(
+        <ProfileFontPickerPage
+          value={style?.font ?? null}
+          description={t("profile.inspector.appearance.nameFontDescription")}
+          onChange={(font) => update({ font })}
+        />,
+        {
+          key: "profile-name-font",
+          title: t("profile.inspector.appearance.nameFont"),
+          size: "tall",
+        },
+      );
 
-  return (
-    <SheetPage>
-      <View style={styles.body}>
-        <Paper variant="soft" style={styles.preview}>
-          <UserDisplayName userId={userId} nameStyle={style} level="title-md">
-            {app.account?.displayName ?? ""}
-          </UserDisplayName>
-        </Paper>
+    return (
+      <SheetPage>
+        <View style={styles.body}>
+          <Paper variant="soft" style={styles.preview}>
+            <UserDisplayName userId={userId} nameStyle={style} level="title-md">
+              {app.account?.displayName ?? ""}
+            </UserDisplayName>
+          </Paper>
 
-        <SettingsSection title={t("profile.inspector.appearance.nameFont")}>
-          <SheetRow
-            label={fontLabel}
-            description={t("profile.inspector.appearance.nameFontDescription")}
-            caret
-            onPress={openFontPicker}
-          />
-        </SettingsSection>
-
-        <SettingsSection title={t("profile.inspector.appearance.nameColor")}>
-          <Typography level="body-xs" textColor="muted">
-            {t("profile.inspector.appearance.nameColorDescription")}
-          </Typography>
-          <Input
-            type="color"
-            value={(style?.color ?? "#ffffff") as ColorLike}
-            onChange={(color: ColorLike) => {
-              if (typeof color !== "string" || !color) return;
-              update({ color });
-            }}
-            allowGradient
-            fullWidth
-          />
-          {style?.color ? (
-            <Button
-              size="sm"
-              color="neutral"
-              variant="plain"
-              onPress={() => update({ color: null })}
-              style={styles.reset}
-            >
-              {t("profile.inspector.appearance.resetNameColor")}
-            </Button>
-          ) : null}
-        </SettingsSection>
-
-        <SettingsSection title={t("profile.inspector.appearance.nameEffect")}>
-          <View accessibilityRole="radiogroup" style={styles.grid}>
-            <EffectTile
-              label={t("profile.inspector.appearance.effects.none")}
-              selected={!effect}
-              previewStyle={{ ...style, effect: null }}
-              userId={userId}
-              onPress={() => update({ effect: null })}
-            />
-            {DISPLAY_NAME_EFFECTS.map((effectOption) => (
-              <EffectTile
-                key={effectOption}
-                label={t(
-                  `profile.inspector.appearance.effects.${effectOption}`,
+          {showFont ? (
+            <SettingsSection title={t("profile.inspector.appearance.nameFont")}>
+              <SheetRow
+                label={fontLabel}
+                description={t(
+                  "profile.inspector.appearance.nameFontDescription",
                 )}
-                selected={effect === effectOption}
-                previewStyle={{ ...style, effect: effectOption }}
-                userId={userId}
-                onPress={() => update({ effect: effectOption })}
+                caret
+                onPress={openFontPicker}
               />
-            ))}
-          </View>
-        </SettingsSection>
+            </SettingsSection>
+          ) : null}
 
-        {showEffectColor ? (
-          <SettingsSection
-            title={t("profile.inspector.appearance.effectColor")}
-          >
+          <SettingsSection title={t("profile.inspector.appearance.nameColor")}>
             <Typography level="body-xs" textColor="muted">
-              {t("profile.inspector.appearance.effectColorDescription")}
+              {t("profile.inspector.appearance.nameColorDescription")}
             </Typography>
             <Input
               type="color"
-              value={(style?.effectColor ?? "#ffffff") as ColorLike}
-              onChange={(effectColor: ColorLike) => {
-                if (typeof effectColor !== "string" || !effectColor) return;
-                update({ effectColor });
+              value={(style?.color ?? "#ffffff") as ColorLike}
+              onChange={(color: ColorLike) => {
+                if (typeof color !== "string" || !color) return;
+                update({ color });
               }}
+              allowGradient
               fullWidth
             />
-            {style?.effectColor ? (
+            {style?.color ? (
               <Button
                 size="sm"
                 color="neutral"
                 variant="plain"
-                onPress={() => update({ effectColor: null })}
+                onPress={() => update({ color: null })}
                 style={styles.reset}
               >
-                {t("profile.inspector.appearance.resetEffectColor")}
+                {t("profile.inspector.appearance.resetNameColor")}
               </Button>
             ) : null}
           </SettingsSection>
-        ) : null}
-      </View>
-    </SheetPage>
-  );
-});
+
+          <SettingsSection title={t("profile.inspector.appearance.nameEffect")}>
+            <View accessibilityRole="radiogroup" style={styles.grid}>
+              <EffectTile
+                label={t("profile.inspector.appearance.effects.none")}
+                selected={!effect}
+                previewStyle={{ ...style, effect: null }}
+                userId={userId}
+                onPress={() => update({ effect: null })}
+              />
+              {DISPLAY_NAME_EFFECTS.map((effectOption) => (
+                <EffectTile
+                  key={effectOption}
+                  label={t(
+                    `profile.inspector.appearance.effects.${effectOption}`,
+                  )}
+                  selected={effect === effectOption}
+                  previewStyle={{ ...style, effect: effectOption }}
+                  userId={userId}
+                  onPress={() => update({ effect: effectOption })}
+                />
+              ))}
+            </View>
+          </SettingsSection>
+
+          {showEffectColor ? (
+            <SettingsSection
+              title={t("profile.inspector.appearance.effectColor")}
+            >
+              <Typography level="body-xs" textColor="muted">
+                {t("profile.inspector.appearance.effectColorDescription")}
+              </Typography>
+              <Input
+                type="color"
+                value={(style?.effectColor ?? "#ffffff") as ColorLike}
+                onChange={(effectColor: ColorLike) => {
+                  if (typeof effectColor !== "string" || !effectColor) return;
+                  update({ effectColor });
+                }}
+                fullWidth
+              />
+              {style?.effectColor ? (
+                <Button
+                  size="sm"
+                  color="neutral"
+                  variant="plain"
+                  onPress={() => update({ effectColor: null })}
+                  style={styles.reset}
+                >
+                  {t("profile.inspector.appearance.resetEffectColor")}
+                </Button>
+              ) : null}
+            </SettingsSection>
+          ) : null}
+        </View>
+      </SheetPage>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   body: {

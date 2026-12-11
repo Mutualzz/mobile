@@ -1,3 +1,9 @@
+import { ChannelNameField } from "@components/Channel/ChannelNameField";
+import {
+  RoleIconPicker,
+  type RoleIconChange,
+} from "@components/SpaceSettings/RoleIconPicker";
+import { RoleNameStyleRow } from "@components/SpaceSettings/RoleNameStyleRow";
 import { RolePreview } from "@components/SpaceSettings/RolePreview";
 import type {
   ChangeRoleEditable,
@@ -7,59 +13,56 @@ import {
   SettingsSection,
   SettingsToggleRow,
 } from "@components/UserSettings/SettingsField";
-import type { ColorLike } from "@mutualzz/ui-core";
-import { Box, Input, Typography } from "@mutualzz/ui-native";
+import { Box } from "@mutualzz/ui-native";
+import type { Role } from "@stores/objects/Role";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 
 interface Props {
+  role: Role;
   changes: RoleEditable;
+  iconChange: RoleIconChange | null;
   disabled: boolean;
   onChange: ChangeRoleEditable;
+  onIconChange: (change: RoleIconChange | null) => void;
 }
 
 export const SpaceRoleEditDisplay = ({
+  role,
   changes,
+  iconChange,
   disabled,
   onChange,
+  onIconChange,
 }: Props) => {
   const { t } = useTranslation("space");
 
   return (
     <Box style={styles.container}>
-      <RolePreview changes={changes} />
+      <RolePreview role={role} changes={changes} iconChange={iconChange} />
       <SettingsSection>
-        <Box style={styles.field}>
-          <Typography level="body-sm" weight={700}>
-            {t("roles.display.roleName")}
-            <Typography level="body-sm" color="danger" variant="plain">
-              {" *"}
-            </Typography>
-          </Typography>
-          <Input
-            fullWidth
+        <Box style={styles.field} pointerEvents={disabled ? "none" : "auto"}>
+          <ChannelNameField
+            label={t("roles.display.roleName")}
+            required
             value={changes.name}
-            editable={!disabled}
-            disabled={disabled}
-            maxLength={64}
-            accessibilityLabel={t("roles.display.roleName")}
-            onChangeText={(name) => onChange({ name })}
+            onChange={(name) => onChange({ name })}
+            spaceId={role.spaceId}
+            enableTagSuggestions={false}
           />
         </Box>
-        <Box style={styles.field}>
-          <Typography level="body-sm" weight={700}>
-            {t("roles.display.roleColor")}
-          </Typography>
-          <Input
-            type="color"
-            fullWidth
-            disabled={disabled}
-            value={(changes.color ?? "#ffffff") as ColorLike}
-            onChangeResult={({ hex }) =>
-              onChange({ color: hex?.startsWith("#") ? hex : `#${hex}` })
-            }
-          />
-        </Box>
+        <RoleNameStyleRow
+          changes={changes}
+          disabled={disabled}
+          onChange={onChange}
+        />
+        <SettingsToggleRow
+          title={t("roles.display.overrideMemberStyle")}
+          description={t("roles.display.overrideMemberStyleHint")}
+          checked={changes.overrideMemberStyle}
+          disabled={disabled}
+          onChange={(overrideMemberStyle) => onChange({ overrideMemberStyle })}
+        />
         <SettingsToggleRow
           title={t("roles.display.hoist")}
           checked={changes.hoist}
@@ -74,6 +77,12 @@ export const SpaceRoleEditDisplay = ({
           onChange={(mentionable) => onChange({ mentionable })}
         />
       </SettingsSection>
+      <RoleIconPicker
+        role={role}
+        change={iconChange}
+        disabled={disabled}
+        onChange={onIconChange}
+      />
     </Box>
   );
 };

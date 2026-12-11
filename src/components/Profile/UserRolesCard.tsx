@@ -1,3 +1,6 @@
+import { RoleName } from "@components/Role/RoleName";
+import { RoleIcon } from "@components/Role/RoleIcon";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { getMemberRoles } from "@components/Profile/canvas/profileBlockData.utils";
 import { ProfileScrim } from "@components/Profile/shared/ProfileScrim";
 import {
@@ -7,7 +10,7 @@ import {
 import { UserRolesPage } from "@components/User/UserRolesPage";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
-import { formatColor } from "@mutualzz/ui-core";
+import { formatColor, type ColorLike } from "@mutualzz/ui-core";
 import { Typography, useTheme } from "@mutualzz/ui-native";
 import type { Role } from "@stores/objects/Role";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
@@ -104,7 +107,7 @@ export const UserRolesCard = observer(({ member, max = 6 }: Props) => {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t("profilePopout.removeRole", {
-                    role: role.name,
+                    role: markdownToPlainText(role.name),
                   })}
                   disabled={removing}
                   hitSlop={8}
@@ -126,9 +129,14 @@ export const UserRolesCard = observer(({ member, max = 6 }: Props) => {
                   style={[styles.dot, { backgroundColor: roleColor(role) }]}
                 />
               )}
-              <Typography level="body-xs" weight={600}>
-                {role.name}
-              </Typography>
+              <RoleIcon role={role} respectSetting={false} size={16} />
+              <RoleName
+                name={role.name}
+                spaceId={role.spaceId}
+                textColor={role.color as ColorLike}
+                level="body-xs"
+                textStyle={{ fontWeight: "600" }}
+              />
             </View>
           );
         })}
