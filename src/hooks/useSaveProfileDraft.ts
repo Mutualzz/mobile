@@ -57,6 +57,7 @@ export const useSaveProfileDraft = () => {
         displayNameStyle: form.displayNameStyle,
         typingEmojis: form.typingEmojis,
         typingEmojiAnimation: form.typingEmojiAnimation,
+        typingText: form.typingText,
         badgeSettings: form.badgeSettings,
         ...(musicChanged ? buildProfileMusicSaveFields(form.music) : {}),
         blocks: form.blocks,

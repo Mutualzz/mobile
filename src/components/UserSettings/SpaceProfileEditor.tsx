@@ -91,6 +91,7 @@ interface SpaceProfileForm {
   displayNameStyle: APIDisplayNameStyle | null;
   typingEmojis: APITypingEmojis | null;
   typingEmojiAnimation: TypingEmojiAnimation | null;
+  typingText: string | null;
   badgeSettings: APIBadgeSettings | null;
   music: ProfileMusicDraft;
   mobileBlocks: APIMobileProfileBlock[];
@@ -138,6 +139,7 @@ const formFromProfile = (
     displayNameStyle?: APIDisplayNameStyle | null;
     typingEmojis?: APITypingEmojis | null;
     typingEmojiAnimation?: TypingEmojiAnimation | null;
+    typingText?: string | null;
     badgeSettings?: APIBadgeSettings | null;
     profileMusic?: APIProfileMusic | null;
     mobileBlocks?: APIMobileProfileBlock[] | null;
@@ -157,6 +159,7 @@ const formFromProfile = (
   displayNameStyle: profile.displayNameStyle ?? null,
   typingEmojis: profile.typingEmojis ?? null,
   typingEmojiAnimation: profile.typingEmojiAnimation ?? null,
+  typingText: profile.typingText ?? null,
   badgeSettings: profile.badgeSettings ?? null,
   music: createProfileMusicDraft(profile.profileMusic),
   mobileBlocks: toEditableMobileBlocks(profile.mobileBlocks),
@@ -330,7 +333,8 @@ export const SpaceProfileEditor = observer(
         case "typingEmojis":
           return (
             !sameValue(form.typingEmojis, mainForm.typingEmojis) ||
-            form.typingEmojiAnimation !== mainForm.typingEmojiAnimation
+            form.typingEmojiAnimation !== mainForm.typingEmojiAnimation ||
+            form.typingText !== mainForm.typingText
           );
         case "badges":
           return !sameValue(form.badgeSettings, mainForm.badgeSettings);
@@ -368,6 +372,7 @@ export const SpaceProfileEditor = observer(
           return patchForm({
             typingEmojis: mainForm.typingEmojis,
             typingEmojiAnimation: mainForm.typingEmojiAnimation,
+            typingText: mainForm.typingText,
           });
         case "badges":
           return patchForm({ badgeSettings: mainForm.badgeSettings });
@@ -525,6 +530,7 @@ export const SpaceProfileEditor = observer(
         typingEmojiAnimation: isOverridden("typingEmojis")
           ? form.typingEmojiAnimation
           : null,
+        typingText: isOverridden("typingEmojis") ? form.typingText : null,
         badgeSettings: isOverridden("badges") ? form.badgeSettings : null,
         ...(!sameProfileMusicDraft(form.music, initialForm.music)
           ? musicOverridden
@@ -783,6 +789,7 @@ export const SpaceProfileEditor = observer(
           }
           typingEmojis={form.typingEmojis}
           typingEmojiAnimation={form.typingEmojiAnimation}
+          typingText={form.typingText}
           typingEmojiSpaceId={space.id}
           onTypingEmojisChange={patchForm}
           pageFont={form.pageFontFamily || null}

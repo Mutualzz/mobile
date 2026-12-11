@@ -30,6 +30,7 @@ export interface MainProfileForm {
   displayNameStyle: APIDisplayNameStyle | null;
   typingEmojis: APITypingEmojis | null;
   typingEmojiAnimation: TypingEmojiAnimation | null;
+  typingText: string | null;
   badgeSettings: APIBadgeSettings | null;
   music: ProfileMusicDraft;
   blocks: APIProfileBlock[];
@@ -61,6 +62,7 @@ export const formFromProfile = (
   displayNameStyle: source.displayNameStyle ?? null,
   typingEmojis: source.typingEmojis ?? null,
   typingEmojiAnimation: source.typingEmojiAnimation ?? null,
+  typingText: source.typingText ?? null,
   badgeSettings: source.badgeSettings ?? null,
   music: createProfileMusicDraft(source.profileMusic),
   blocks: JSON.parse(JSON.stringify(source.blocks ?? [])) as APIProfileBlock[],

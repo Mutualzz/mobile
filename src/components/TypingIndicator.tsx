@@ -1,6 +1,7 @@
 import { useAppStore } from "@hooks/useStores";
 import { Box, Typography } from "@mutualzz/ui-native";
 import { UserTypingTrio } from "@components/UserTypingTrio";
+import { resolveTypingText } from "@utils/typingEmojis";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import { interpolateNodes, nameToken } from "@utils/interpolateNodes";
@@ -27,7 +28,26 @@ export const TypingIndicator = observer(({ channelId }: Props) => {
   const typingSpaceId = app.channels.get(channelId)?.spaceId;
   const typingSpace = typingSpaceId ? app.spaces.get(typingSpaceId) : undefined;
 
-  const styledNames = users.slice(0, 2).map((user) => {
+  const showCustom = app.settings?.showCustomTypingEmojis ?? true;
+  const namedUsers = users.slice(0, 2);
+  const customTexts = namedUsers.map((user) =>
+    resolveTypingText(user, typingSpace?.members.get(user.id), showCustom),
+  );
+  const textToken = (index: number) => nameToken(namedUsers.length + index);
+  const segment = (index: number) =>
+    customTexts[index]
+      ? t("typing.segmentCustom", {
+          name: nameToken(index),
+          text: textToken(index),
+        })
+      : t("typing.segment", { name: nameToken(index) });
+  const customTextNodes = customTexts.map((customText, index) => (
+    <Typography key={`text-${index}`} level="body-xs" textColor="muted">
+      {customText}
+    </Typography>
+  ));
+
+  const styledNames = namedUsers.map((user) => {
     const member = typingSpace?.members.get(user.id);
     return (
       <Box
@@ -54,15 +74,20 @@ export const TypingIndicator = observer(({ channelId }: Props) => {
 
   const template =
     users.length === 1
-      ? t("typing.one", { name: nameToken(0) })
+      ? customTexts[0]
+        ? t("typing.oneCustom", { name: nameToken(0), text: textToken(0) })
+        : t("typing.one", { name: nameToken(0) })
       : users.length === 2
-        ? t("typing.two", { name1: nameToken(0), name2: nameToken(1) })
+        ? customTexts.some(Boolean)
+          ? t("typing.twoCustom", { first: segment(0), second: segment(1) })
+          : t("typing.two", { name1: nameToken(0), name2: nameToken(1) })
         : t("typing.many", {
             name1: nameToken(0),
             name2: nameToken(1),
           });
 
-  const text = interpolateNodes(template, styledNames, (part) => (
+  const nodes = [...styledNames, ...customTextNodes];
+  const text = interpolateNodes(template, nodes, (part) => (
     <Typography level="body-xs" textColor="muted">
       {part}
     </Typography>

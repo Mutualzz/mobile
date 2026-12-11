@@ -1,3 +1,4 @@
+import { CosmeticsField } from "@components/CosmeticCreator/CosmeticsField";
 import { ProfileBadgesPage } from "@components/Profile/editor/ProfileBadgesPage";
 import {
   useProfileFontLabel,
@@ -41,10 +42,12 @@ interface Props {
   onNameStyleChange: (style: APIDisplayNameStyle | null) => void;
   typingEmojis: APITypingEmojis | null;
   typingEmojiAnimation: TypingEmojiAnimation | null;
+  typingText: string | null;
   typingEmojiSpaceId: string | null;
   onTypingEmojisChange: (patch: {
     typingEmojis?: APITypingEmojis | null;
     typingEmojiAnimation?: TypingEmojiAnimation | null;
+    typingText?: string | null;
   }) => void;
   pageFont: string | null;
   onPageFontChange: (font: string | null) => void;
@@ -62,6 +65,7 @@ export const ProfileStyleRows = observer(
     onNameStyleChange,
     typingEmojis,
     typingEmojiAnimation,
+    typingText,
     typingEmojiSpaceId,
     onTypingEmojisChange,
     pageFont,
@@ -100,6 +104,7 @@ export const ProfileStyleRows = observer(
         <ProfileTypingEmojisPage
           value={typingEmojis}
           animation={typingEmojiAnimation}
+          text={typingText}
           spaceId={typingEmojiSpaceId}
           onChange={onTypingEmojisChange}
         />,
@@ -176,6 +181,13 @@ export const ProfileStyleRows = observer(
             caret
             onPress={openPageFont}
           />
+        </SettingsSection>
+
+        <SettingsSection
+          title={t("profile.inspector.appearance.cosmetics")}
+          description={t("profile.inspector.appearance.cosmeticsHint")}
+        >
+          <CosmeticsField spaceId={typingEmojiSpaceId} />
         </SettingsSection>
 
         {hasBadges ? (

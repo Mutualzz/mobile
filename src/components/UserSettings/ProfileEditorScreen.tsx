@@ -241,6 +241,7 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
         displayNameStyle: null,
         typingEmojis: null,
         typingEmojiAnimation: null,
+        typingText: null,
         profileMusicUrl: null,
         profileMusicTrackId: null,
         profileMusicTrackSource: null,
@@ -484,6 +485,7 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
             }
             typingEmojis={form.typingEmojis}
             typingEmojiAnimation={form.typingEmojiAnimation}
+            typingText={form.typingText}
             typingEmojiSpaceId={null}
             onTypingEmojisChange={patchForm}
             pageFont={form.pageFontFamily || null}

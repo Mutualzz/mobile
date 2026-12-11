@@ -67,6 +67,19 @@ export function resolveTypingEmojis(
   return null;
 }
 
+interface TypingTextSource {
+  typingText?: string | null;
+}
+
+export function resolveTypingText(
+  user: TypingTextSource | null | undefined,
+  member: TypingTextSource | null | undefined,
+  showCustomTypingIndicators: boolean,
+) {
+  if (!showCustomTypingIndicators) return null;
+  return member?.typingText || user?.typingText || null;
+}
+
 export function typingExpressionUrl(slot: APITypingEmoji) {
   if (slot.type !== "expression") return null;
   return Expression.constructUrl(slot.id, slot.animated, slot.assetHash, 64);

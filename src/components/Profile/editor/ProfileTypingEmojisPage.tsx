@@ -6,13 +6,14 @@ import { TypingTrio } from "@components/TypingTrio";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import {
+  MAX_TYPING_TEXT_LENGTH,
   TYPING_EMOJI_ANIMATIONS,
   type APITypingEmoji,
   type APITypingEmojis,
   type TypingEmojiAnimation,
 } from "@mutualzz/types";
 import { formatColor } from "@mutualzz/ui-core";
-import { Typography, useTheme } from "@mutualzz/ui-native";
+import { Input, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Expression } from "@stores/objects/Expression";
 import {
   buildUnifiedWithSkinTone,
@@ -38,6 +39,7 @@ const toExpressionSlot = (expression: Expression): APITypingEmoji => ({
 interface TypingEmojisDraft {
   typingEmojis: APITypingEmojis | null;
   typingEmojiAnimation: TypingEmojiAnimation | null;
+  typingText: string | null;
 }
 
 interface SlotButtonProps {
@@ -90,13 +92,15 @@ const SlotButton = ({ slot, label, onPress }: SlotButtonProps) => {
 interface Props {
   value: APITypingEmojis | null;
   animation: TypingEmojiAnimation | null;
+  text: string | null;
   spaceId: string | null;
   onChange: (patch: Partial<TypingEmojisDraft>) => void;
 }
 
 export const ProfileTypingEmojisPage = observer(
-  ({ value, animation, spaceId, onChange }: Props) => {
+  ({ value, animation, text, spaceId, onChange }: Props) => {
     const { t } = useTranslation("settings");
+    const { t: tChat } = useTranslation("chat");
     const app = useAppStore();
     const { theme } = useTheme();
     const page = useSheetPage();
@@ -104,6 +108,7 @@ export const ProfileTypingEmojisPage = observer(
     const [draft, setDraft] = useState<TypingEmojisDraft>({
       typingEmojis: value,
       typingEmojiAnimation: animation,
+      typingText: text,
     });
 
     const contextMember = spaceId ? app.spaces.get(spaceId)?.members.me : null;
@@ -228,6 +233,33 @@ export const ProfileTypingEmojisPage = observer(
               })}
             </View>
           ) : null}
+
+          <Typography level="body-sm" weight={600}>
+            {t("profile.inspector.appearance.typingText")}
+          </Typography>
+          <Typography level="body-xs" textColor="muted">
+            {t("profile.inspector.appearance.typingTextHint")}
+          </Typography>
+          <Input
+            value={draft.typingText ?? ""}
+            maxLength={MAX_TYPING_TEXT_LENGTH}
+            onChangeText={(next) =>
+              update({
+                typingText: next.slice(0, MAX_TYPING_TEXT_LENGTH) || null,
+              })
+            }
+            placeholder={t(
+              "profile.inspector.appearance.typingTextPlaceholder",
+            )}
+          />
+          <Typography level="body-sm" textColor="muted">
+            {draft.typingText?.trim()
+              ? tChat("typing.oneCustom", {
+                  name: app.account?.displayName ?? "",
+                  text: draft.typingText.trim(),
+                })
+              : tChat("typing.one", { name: app.account?.displayName ?? "" })}
+          </Typography>
         </View>
       </SheetPage>
     );
