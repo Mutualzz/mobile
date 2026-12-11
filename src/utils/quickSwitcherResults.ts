@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelType, type Snowflake } from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
 import type { Channel } from "@stores/objects/Channel";
@@ -280,7 +281,7 @@ export function getQuickSwitcherSections(
 
   if (showChannels) {
     for (const channel of getSpaceChannels(app)) {
-      const best = scoreName(channel.name, query);
+      const best = scoreName(markdownToPlainText(channel.name), query);
       if (best === 0) continue;
 
       matches.push({

@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelNameInText } from "@components/Channel/ChannelNameInText";
 import { Button } from "@components/Button";
 import { SheetConfirmPage } from "@components/Sheet/SheetConfirmPage";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -28,7 +30,18 @@ const ChannelDeletePage = ({ channel }: { channel: Channel }) => {
 
   return (
     <SheetConfirmPage
-      description={t("channels.delete.body", { name: channel.name })}
+      description={t("channels.delete.body", {
+        name: markdownToPlainText(channel.name),
+      })}
+      descriptionNode={
+        <ChannelNameInText
+          name={channel.name}
+          spaceId={channel.spaceId}
+          level="body-sm"
+          textColor="muted"
+          format={(name) => t("channels.delete.body", { name })}
+        />
+      }
       confirmLabel={t("channels.delete.confirm")}
       pending={isPending}
       onConfirm={() => deleteChannel()}
@@ -97,7 +110,19 @@ export function useChannelDeletePage() {
       if (channel.isCategory && channel.hasChildren) {
         push(<CategoryDeletePage channel={channel} />, {
           key: `category-delete-${channel.id}`,
-          title: t("channels.deleteCategory.title", { name: channel.name }),
+          title: t("channels.deleteCategory.title", {
+            name: markdownToPlainText(channel.name),
+          }),
+          titleNode: (
+            <ChannelNameInText
+              name={channel.name}
+              spaceId={channel.spaceId}
+              level="body-lg"
+              multiline={false}
+              textStyle={{ fontWeight: "700" }}
+              format={(name) => t("channels.deleteCategory.title", { name })}
+            />
+          ),
         });
         return;
       }

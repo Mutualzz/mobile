@@ -1,3 +1,4 @@
+import { ChannelName } from "@components/Channel/ChannelName";
 import type { BridgeDetail } from "@app-types/bridge";
 import { Button } from "@components/Button";
 import { useAppStore } from "@hooks/useStores";
@@ -304,13 +305,38 @@ export const ServerCard = observer(
                   key={binding.id}
                   style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
                 >
-                  <Typography level="body-sm" style={{ flex: 1, minWidth: 0 }}>
-                    {binding.name !== "default" && `${binding.name} → `}#
-                    {voiceChannel?.name ?? binding.channelId}
-                    <Typography level="body-sm" textColor="muted">
+                  <Box
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <Typography level="body-sm">
+                      {binding.name !== "default" && `${binding.name} → `}#
+                    </Typography>
+                    {voiceChannel?.name ? (
+                      <ChannelName
+                        name={voiceChannel.name}
+                        spaceId={voiceChannel.spaceId}
+                        level="body-sm"
+                      />
+                    ) : (
+                      <Typography level="body-sm">
+                        {binding.channelId}
+                      </Typography>
+                    )}
+                    <Typography
+                      level="body-sm"
+                      textColor="muted"
+                      truncate="single"
+                      style={{ flexShrink: 1 }}
+                    >
                       {` · ${voiceSpace?.name ?? binding.spaceId}`}
                     </Typography>
-                  </Typography>
+                  </Box>
                   <Button
                     size="sm"
                     variant="plain"

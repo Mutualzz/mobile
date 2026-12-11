@@ -1,8 +1,14 @@
+import { resolveRawPillLabel } from "@utils/markdown/appLinkLabels";
+import { formatTimestampLabel } from "@utils/formatTimestamp";
+import { rawMarkdownToFriendly } from "@utils/markdown/mentionEntities";
+import { ChannelTopicField } from "@components/Channel/ChannelTopicField";
+import { channelFieldToRawMarkdown } from "@utils/markdown/channelFieldMarkdown";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
+import { ChannelNameField } from "@components/Channel/ChannelNameField";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { useChannelOverwriteDrafts } from "@components/ChannelSettings/channelOverwriteDrafts";
 import { useChannelPermissionsPage } from "@components/ChannelSettings/ChannelPermissionsPages";
-import { MarkdownInput } from "@components/Markdown/MarkdownInput/MarkdownInput";
-import { SheetField } from "@components/Sheet/SheetField";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -30,18 +36,37 @@ import { StyleSheet, View } from "react-native";
 const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
   const app = useAppStore();
   const page = useSheetPage();
-  const { t } = useTranslation("space");
+  const { t, i18n } = useTranslation("space");
   const { t: tCommon } = useTranslation("common");
   const feedSizes = useScaledFeedPreviewSizes();
   const [name, setName] = useState(channel.name ?? "");
-  const [topic, setTopic] = useState(channel.topic ?? "");
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [topicDraft, setTopicDraft] = useState(() =>
+    rawMarkdownToFriendly(
+      channel.topic ?? "",
+      (id) => {
+        const member = channel.space?.members.get(id);
+        const user = app.users.get(id);
+        return member?.displayName || user?.displayName || user?.username;
+      },
+      (id) => channel.space?.roles.get(id)?.name,
+      (id) => markdownToPlainText(app.channels.get(id)?.name) || undefined,
+      (raw) => formatTimestampLabel(raw, i18n.language),
+      (url) => resolveRawPillLabel(app, url),
+    ),
+  );
+  const rawName = channelFieldToRawMarkdown(app, name, [], channel.spaceId);
+  const rawTopic = channelFieldToRawMarkdown(
+    app,
+    topicDraft.text,
+    topicDraft.entities,
+    channel.spaceId,
+  );
   const [error, setError] = useState<string | null>(null);
   const isCategory = channel.isCategory;
   const { setUnsaved } = page;
   const dirty =
-    name.trim() !== (channel.name ?? "") ||
-    (!isCategory && topic !== (channel.topic ?? ""));
+    rawName.trim() !== (channel.name ?? "") ||
+    (!isCategory && rawTopic !== (channel.topic ?? ""));
 
   useEffect(() => {
     setUnsaved(dirty);
@@ -51,9 +76,10 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
     mutationKey: ["channel-settings", channel.id],
     mutationFn: () => {
       const changes: { name?: string; topic?: string } = {};
-      const trimmedName = name.trim();
+      const trimmedName = rawName.trim();
       if (trimmedName !== channel.name) changes.name = trimmedName;
-      if (!isCategory && topic !== (channel.topic ?? "")) changes.topic = topic;
+      if (!isCategory && rawTopic !== (channel.topic ?? ""))
+        changes.topic = rawTopic;
       return app.rest.patch<APIChannel>(`/channels/${channel.id}`, changes);
     },
     onMutate: () => setError(null),
@@ -78,7 +104,7 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
       }
     >
       <View style={styles.form}>
-        <SheetField
+        <ChannelNameField
           label={
             isCategory
               ? t("channels.createCategory.name")
@@ -86,24 +112,27 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
           }
           required
           value={name}
-          onChangeText={setName}
+          onChange={setName}
+          channelId={channel.id}
+          spaceId={channel.spaceId}
         />
         {isCategory ? null : (
           <View style={styles.field}>
             <Typography weight={500} level="body-sm">
               {t("channels.topic")}
             </Typography>
-            <MarkdownInput
-              paddingLeft={14}
-              paddingRight={14}
-              paddingTop={12}
-              paddingBottom={12}
-              value={topic}
-              onChange={setTopic}
-              selection={selection}
-              onChangeSelection={setSelection}
+            <ChannelTopicField
+              value={topicDraft.text}
+              onChange={(text) =>
+                setTopicDraft((previous) => ({ ...previous, text }))
+              }
+              entities={topicDraft.entities}
+              onChangeEntities={(entities) =>
+                setTopicDraft((previous) => ({ ...previous, entities }))
+              }
               channelId={channel.id}
-              style={{ minHeight: feedSizes.composerMinHeight }}
+              spaceId={channel.spaceId}
+              minHeight={feedSizes.composerMinHeight}
             />
             <Typography level="body-xs" textColor="muted">
               {t("channels.topicHint")}
@@ -188,8 +217,17 @@ const ChannelSettingsPage = observer(({ channel }: { channel: Channel }) => {
     !channel.isCategory && me?.hasPermission("CreateInvites", channel);
 
   const subtitle = channel.isCategory
-    ? (channel.name ?? "")
-    : `#${channel.name}`;
+    ? markdownToPlainText(channel.name)
+    : `#${markdownToPlainText(channel.name)}`;
+  const subtitleNode = (
+    <ChannelName
+      hash={!channel.isCategory}
+      name={channel.name}
+      spaceId={channel.spaceId}
+      level="body-xs"
+      textColor="muted"
+    />
+  );
 
   return (
     <SheetPage>
@@ -205,6 +243,7 @@ const ChannelSettingsPage = observer(({ channel }: { channel: Channel }) => {
                   key: `channel-overview-${channel.id}`,
                   title: t("channels.pages.overview"),
                   subtitle,
+                  subtitleNode,
                 })
               }
             />
@@ -227,6 +266,7 @@ const ChannelSettingsPage = observer(({ channel }: { channel: Channel }) => {
                   key: `channel-invites-${channel.id}`,
                   title: t("channels.pages.invites"),
                   subtitle,
+                  subtitleNode,
                 })
               }
             />
@@ -248,7 +288,15 @@ export function useChannelSettings() {
         header: "entity",
         entity: {
           avatar: <ChannelEntityIcon channel={channel} />,
-          name: channel.name ?? "",
+          name: markdownToPlainText(channel.name),
+          nameNode: (
+            <ChannelName
+              name={channel.name}
+              spaceId={channel.spaceId}
+              level="body-lg"
+              textStyle={{ fontWeight: "700" }}
+            />
+          ),
           detail: t("channels.settingsTitle"),
         },
       }),

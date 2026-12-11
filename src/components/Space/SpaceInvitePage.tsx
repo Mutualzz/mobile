@@ -1,4 +1,6 @@
 import { Button } from "@components/Button";
+import { ChannelNameInText } from "@components/Channel/ChannelNameInText";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { monospaceFontFamily } from "@components/Markdown/components/CodeBlock";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -488,8 +490,20 @@ export function useSpaceInvitePage() {
         key: `space-invite-${space.id}`,
         title: t("invites.modal.title", { spaceName: space.name }),
         subtitle: t("invites.modal.landingChannel", {
-          channelName: landingChannel?.name ?? "general",
+          channelName: markdownToPlainText(landingChannel?.name) || "general",
         }),
+        subtitleNode: landingChannel?.name ? (
+          <ChannelNameInText
+            name={landingChannel.name}
+            spaceId={landingChannel.spaceId}
+            level="body-xs"
+            textColor="muted"
+            multiline={false}
+            format={(name) =>
+              t("invites.modal.landingChannel", { channelName: name })
+            }
+          />
+        ) : undefined,
         size: "tall",
       });
     },

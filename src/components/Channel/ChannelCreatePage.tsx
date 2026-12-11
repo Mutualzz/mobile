@@ -1,5 +1,6 @@
+import { channelFieldToRawMarkdown } from "@utils/markdown/channelFieldMarkdown";
+import { ChannelNameField } from "@components/Channel/ChannelNameField";
 import { ChannelIcon } from "@components/Channel/ChannelIcon";
-import { SheetField } from "@components/Sheet/SheetField";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -51,7 +52,10 @@ const ChannelCreatePage = ({ space, parent }: ChannelCreatePageProps) => {
     mutationKey: ["create-channel", space.id],
     mutationFn: async () => {
       const formData = new FormData();
-      formData.append("name", name.trim());
+      formData.append(
+        "name",
+        channelFieldToRawMarkdown(app, name, [], space.id).trim(),
+      );
       formData.append("type", String(type));
       formData.append("spaceId", space.id);
       if (parent) formData.append("parentId", parent.id);
@@ -157,13 +161,14 @@ const ChannelCreatePage = ({ space, parent }: ChannelCreatePageProps) => {
             />
           </SheetSection>
         ) : null}
-        <SheetField
+        <ChannelNameField
           label={t("channels.create.name")}
           autoFocus
           placeholder={t("channels.create.namePlaceholder")}
           value={name}
-          onChangeText={setName}
-          startDecorator={<ChannelIcon type={type} />}
+          onChange={setName}
+          spaceId={space.id}
+          icon={<ChannelIcon type={type} />}
         />
         <SheetSection label={t("channels.create.type")}>
           {CHANNEL_TYPES.map((channelType) => (

@@ -1,4 +1,6 @@
 import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
+import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { IconButton } from "@components/IconButton";
 import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import { Paper } from "@components/Paper";
@@ -98,10 +100,11 @@ export const ChannelListItem = observer(
       }
     };
 
+    const plainName = markdownToPlainText(channel.name);
     const accessibilityLabel = isCategory
-      ? (channel.name ?? undefined)
+      ? plainName || undefined
       : [
-          channel.name,
+          plainName,
           channelElapsed
             ? tChat("voice.channelOccupied", { time: channelElapsed })
             : null,
@@ -205,22 +208,21 @@ export const ChannelListItem = observer(
               }}
             >
               {!isCategory && renderLeadingIcon()}
-              <Typography
+              <MarkdownRenderer
+                role="label"
                 level={isCategory ? "label-xs" : "label-sm"}
                 textColor="secondary"
-                truncate="single"
-                style={{
+                textStyle={{
                   fontWeight: isCategory
                     ? "400"
                     : isUnread || active
                       ? "700"
                       : "600",
                   letterSpacing: isCategory ? 0.5 : 0,
-                  flexShrink: 1,
                 }}
-              >
-                {channel.name}
-              </Typography>
+                value={channel.name ?? ""}
+                spaceId={space.id}
+              />
               {isCategory && (
                 <CaretRightIcon
                   size={12}

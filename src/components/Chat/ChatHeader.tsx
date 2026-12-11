@@ -169,8 +169,8 @@ export const ChatHeaderChannelIcon = observer(
 );
 
 interface ChatHeaderProps {
-  title: string;
-  subtitle?: string | null;
+  title: ReactNode;
+  subtitle?: ReactNode;
   subtitleAccessibilityLabel?: string;
   icon?: ReactNode;
   leading?: ReactNode;
@@ -227,15 +227,21 @@ export const ChatHeader = observer(
             accessible
             accessibilityRole="header"
           >
-            <Typography
-              level="label-sm"
-              weight="bold"
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {title}
-            </Typography>
-            {subtitle ? (
+            {typeof title === "string" ? (
+              <Typography
+                level="label-sm"
+                weight="bold"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {title}
+              </Typography>
+            ) : (
+              title
+            )}
+            {subtitle && typeof subtitle !== "string" ? (
+              subtitle
+            ) : subtitle ? (
               <Typography
                 level="body-xs"
                 textColor="muted"

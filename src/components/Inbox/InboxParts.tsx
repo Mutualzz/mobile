@@ -1,4 +1,6 @@
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
+import { ChannelName } from "@components/Channel/ChannelName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
@@ -45,11 +47,12 @@ export const channelLocationLabel = (
   translate: TFunction,
 ) => {
   if (!channel) return translate("chat:unknown");
-  if (channel.space) return `${channel.space.name} · #${channel.name}`;
+  if (channel.space)
+    return `${channel.space.name} · #${markdownToPlainText(channel.name ?? "")}`;
   if (channel.type === ChannelType.DM)
     return channel.dmRecipient?.displayName ?? translate("chat:deletedUser");
   return (
-    channel.name ||
+    markdownToPlainText(channel.name ?? "") ||
     channel.dmRecipientsList.map((user) => user.displayName).join(", ")
   );
 };
@@ -57,10 +60,18 @@ export const channelLocationLabel = (
 export const channelCardTitle = (
   channel: Channel | undefined,
   translate: TFunction,
-) =>
-  channel?.space
-    ? `#${channel.name}`
-    : channelLocationLabel(channel, translate);
+): ReactNode =>
+  channel?.space ? (
+    <ChannelName
+      hash
+      name={channel.name}
+      spaceId={channel.spaceId}
+      level="body-sm"
+      textStyle={{ fontWeight: "700" }}
+    />
+  ) : (
+    channelLocationLabel(channel, translate)
+  );
 
 export const getUnreadDirectChannels = (app: AppStore) =>
   app.channels.dms.filter(
@@ -154,7 +165,7 @@ export const InboxCard = ({
   children,
 }: {
   icon: ReactNode;
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   actions?: ReactNode;
   onPress?: () => void;
@@ -184,9 +195,13 @@ export const InboxCard = ({
       >
         {icon}
         <Box style={{ flex: 1, minWidth: 0 }}>
-          <Typography level="body-sm" weight="bold" truncate="single">
-            {title}
-          </Typography>
+          {typeof title === "string" ? (
+            <Typography level="body-sm" weight="bold" truncate="single">
+              {title}
+            </Typography>
+          ) : (
+            title
+          )}
           {subtitle ? (
             <Typography level="body-xs" textColor="muted" truncate="single">
               {subtitle}

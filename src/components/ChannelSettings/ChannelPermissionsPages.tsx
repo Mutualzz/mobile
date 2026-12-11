@@ -1,3 +1,6 @@
+import { RoleName } from "@components/Role/RoleName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { Button } from "@components/Button";
 import type {
   ChannelOverwriteDrafts,
@@ -385,7 +388,8 @@ const AddTargetPage = observer(
       space?.roles.assignable.filter(
         (role) =>
           !drafts.drafts.has(`r:${role.id}`) &&
-          (!query || role.name.toLowerCase().includes(query)),
+          (!query ||
+            markdownToPlainText(role.name).toLowerCase().includes(query)),
       ) ?? [];
     const members =
       space?.members.all.filter(
@@ -420,7 +424,10 @@ const AddTargetPage = observer(
                   {roles.map((role) => (
                     <SheetRow
                       key={role.id}
-                      label={role.name}
+                      label={markdownToPlainText(role.name)}
+                      labelNode={
+                        <RoleName name={role.name} spaceId={role.spaceId} />
+                      }
                       start={
                         <ShieldIcon
                           size={20}
@@ -493,6 +500,14 @@ const ChannelPermissionsPage = observer(
               <SheetRow
                 key={target.key}
                 label={target.label}
+                labelNode={
+                  target.roleName ? (
+                    <RoleName
+                      name={target.roleName}
+                      spaceId={drafts.channel.spaceId}
+                    />
+                  ) : undefined
+                }
                 start={<TargetStart drafts={drafts} target={target} />}
                 end={drafts.dirtyKeys.has(target.key) ? <DirtyDot /> : null}
                 caret
@@ -554,8 +569,17 @@ export function useChannelPermissionsPage() {
         key: `channel-permissions-${drafts.channel.id}`,
         title: t("channels.pages.permissions"),
         subtitle: drafts.channel.isCategory
-          ? (drafts.channel.name ?? "")
-          : `#${drafts.channel.name}`,
+          ? markdownToPlainText(drafts.channel.name)
+          : `#${markdownToPlainText(drafts.channel.name)}`,
+        subtitleNode: (
+          <ChannelName
+            hash={!drafts.channel.isCategory}
+            name={drafts.channel.name}
+            spaceId={drafts.channel.spaceId}
+            level="body-xs"
+            textColor="muted"
+          />
+        ),
         size: "tall",
       }),
     [push, t],

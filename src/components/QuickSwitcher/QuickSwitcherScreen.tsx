@@ -1,3 +1,5 @@
+import { ChannelName } from "@components/Channel/ChannelName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import { ChatHeaderBackButton } from "@components/Chat/ChatHeader";
 import { KeyboardAwareView } from "@components/Keyboard/KeyboardAwareView";
@@ -111,7 +113,17 @@ const QuickSwitcherRow = observer(
     const label =
       result.kind === "user"
         ? result.user.displayName
-        : (result.channel.searchableName ?? t("quickSwitcher.unknown"));
+        : markdownToPlainText(result.channel.searchableName) ||
+          t("quickSwitcher.unknown");
+
+    const labelNode =
+      result.kind === "channel" && result.channel.space ? (
+        <ChannelName
+          name={result.channel.name}
+          spaceId={result.channel.spaceId}
+          level="body-md"
+        />
+      ) : undefined;
 
     const subtitle =
       result.kind === "user"
@@ -127,6 +139,7 @@ const QuickSwitcherRow = observer(
     return (
       <SheetRow
         label={label}
+        labelNode={labelNode}
         labelNameStyle={
           result.kind === "user" ? result.user.displayNameStyle : null
         }

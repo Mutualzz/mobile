@@ -1,3 +1,5 @@
+import { ChannelName } from "@components/Channel/ChannelName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { MessageSearchFilterChips } from "@components/Channel/MessageSearchFilterChips";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -44,6 +46,7 @@ type SearchListItem =
       key: string;
       channelName: string;
       categoryName: string | null;
+      spaceId: string | null;
     }
   | { kind: "message"; key: string; message: APIMessage };
 
@@ -192,6 +195,7 @@ const ChannelSearchPage = observer(({ channel }: { channel: Channel }) => {
         key: `group-${channelId}`,
         channelName: first.channel?.name ?? channelId,
         categoryName: first.channel?.parent?.name ?? null,
+        spaceId: first.channel?.spaceId ?? null,
       });
       for (const message of messages) {
         flattened.push({ kind: "message", key: message.id, message });
@@ -246,7 +250,7 @@ const ChannelSearchPage = observer(({ channel }: { channel: Channel }) => {
           returnKeyType="search"
           autoCapitalize="none"
           placeholder={t("search.placeholder", {
-            space: space?.name ?? channel.name ?? "",
+            space: space?.name ?? markdownToPlainText(channel.name),
           })}
           startDecorator={<MagnifyingGlassIcon size={16} color={mutedColor} />}
           endDecorator={
@@ -321,19 +325,27 @@ const ChannelSearchPage = observer(({ channel }: { channel: Channel }) => {
                   <View style={styles.groupHeader}>
                     <View style={styles.groupName}>
                       <HashIcon size={14} weight="bold" color={mutedColor} />
-                      <Typography
+                      <ChannelName
+                        name={item.channelName}
+                        spaceId={item.spaceId}
                         level="body-xs"
-                        weight="bold"
-                        truncate="single"
-                      >
-                        {item.channelName}
-                      </Typography>
+                        textStyle={{ fontWeight: "700" }}
+                      />
                     </View>
                     <View style={styles.groupName}>
                       <FolderIcon size={13} weight="fill" color={mutedColor} />
-                      <Typography level="body-xs" textColor="muted">
-                        {item.categoryName ?? t("search.textChannels")}
-                      </Typography>
+                      {item.categoryName ? (
+                        <ChannelName
+                          name={item.categoryName}
+                          spaceId={item.spaceId}
+                          level="body-xs"
+                          textColor="muted"
+                        />
+                      ) : (
+                        <Typography level="body-xs" textColor="muted">
+                          {t("search.textChannels")}
+                        </Typography>
+                      )}
                     </View>
                   </View>
                 ) : (
@@ -361,7 +373,9 @@ export function useChannelSearchSheet() {
       show(<ChannelSearchPage channel={channel} />, {
         key: `channel-search-${channel.id}`,
         title: t("header.search"),
-        subtitle: channel.space?.name ?? channel.name ?? undefined,
+        subtitle:
+          channel.space?.name ??
+          (markdownToPlainText(channel.name) || undefined),
         size: "tall",
       }),
     [show, t],

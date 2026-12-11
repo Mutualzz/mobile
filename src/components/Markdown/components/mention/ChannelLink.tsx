@@ -1,3 +1,5 @@
+import { ChannelName } from "@components/Channel/ChannelName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import { useChannelActions } from "@components/Channel/ChannelActionsPage";
 import { LinkPill } from "@components/Markdown/components/mention/LinkPill";
@@ -38,7 +40,9 @@ export const ChannelLink = observer(
     const iconColor = String(theme.typography.colors.primary);
 
     const label =
-      visibleChannel?.searchableName ??
+      (visibleChannel?.searchableName
+        ? markdownToPlainText(visibleChannel.searchableName)
+        : null) ??
       (isDM
         ? tCommon("notifications.directMessage")
         : t("mentions.channelNoAccess"));
@@ -60,12 +64,21 @@ export const ChannelLink = observer(
         {visibleChannel ? (
           <ChannelIcon type={visibleChannel.type} size={14} />
         ) : null}
-        <Typography
-          level="body-sm"
-          textColor={isAvailable ? "primary" : "secondary"}
-        >
-          {label}
-        </Typography>
+        {visibleChannel?.space && visibleChannel.name ? (
+          <ChannelName
+            name={visibleChannel.name}
+            spaceId={visibleChannel.spaceId}
+            level="body-sm"
+            textColor="primary"
+          />
+        ) : (
+          <Typography
+            level="body-sm"
+            textColor={isAvailable ? "primary" : "secondary"}
+          >
+            {label}
+          </Typography>
+        )}
         {isAvailable && messageId ? (
           <>
             <CaretRightIcon size={10} color={iconColor} />

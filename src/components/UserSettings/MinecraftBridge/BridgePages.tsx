@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import {
   isDiscordSnowflake,
   sanitizeServerId,
@@ -721,7 +723,16 @@ const VoiceChannelPickerPage = observer(
             {voiceChannels.map((channel) => (
               <SheetRow
                 key={channel.id}
-                label={channel.name ?? channel.id}
+                label={markdownToPlainText(channel.name) || channel.id}
+                labelNode={
+                  channel.name ? (
+                    <ChannelName
+                      name={channel.name}
+                      spaceId={channel.spaceId}
+                      level="body-md"
+                    />
+                  ) : undefined
+                }
                 icon={SpeakerHighIcon}
                 selectionRole="radio"
                 checked={channel.id === selectedId}
@@ -853,8 +864,18 @@ const VoiceBindingPage = observer(
               label={t("minecraftBridge.voiceChannel")}
               description={
                 selectedSpace
-                  ? (selectedChannel?.name ?? undefined)
+                  ? markdownToPlainText(selectedChannel?.name) || undefined
                   : t("minecraftBridge.voicePickSpaceFirst")
+              }
+              descriptionNode={
+                selectedSpace && selectedChannel?.name ? (
+                  <ChannelName
+                    name={selectedChannel.name}
+                    spaceId={selectedChannel.spaceId}
+                    level="body-xs"
+                    textColor="muted"
+                  />
+                ) : undefined
               }
               caret
               disabled={!selectedSpace}

@@ -251,8 +251,24 @@ export const MockChat = ({
       style={styles.panel}
     >
       <ChatHeader
-        title={channelName}
-        subtitle={topic}
+        title={
+          <MarkdownRenderer
+            role="label"
+            level="label-sm"
+            textStyle={{ fontWeight: "700" }}
+            value={channelName}
+          />
+        }
+        subtitle={
+          topic ? (
+            <MarkdownRenderer
+              role="channel"
+              level="body-xs"
+              textColor="muted"
+              value={topic}
+            />
+          ) : null
+        }
         leading={
           <IconButton padding={6} accessibilityElementsHidden>
             <ListIcon weight="bold" />

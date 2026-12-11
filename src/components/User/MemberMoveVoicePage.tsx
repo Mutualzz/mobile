@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -46,7 +48,19 @@ export const MemberMoveVoicePage = observer(
             {voiceChannels.map((channel) => (
               <SheetRow
                 key={channel.id}
-                label={channel.name ?? ""}
+                label={markdownToPlainText(channel.name)}
+                labelNode={
+                  <ChannelName
+                    name={channel.name}
+                    spaceId={channel.spaceId}
+                    level="body-md"
+                    textStyle={
+                      channel.id === currentChannelId
+                        ? { fontWeight: "600" }
+                        : undefined
+                    }
+                  />
+                }
                 start={<ChannelEntityIcon channel={channel} />}
                 selectionRole="radio"
                 checked={channel.id === currentChannelId}

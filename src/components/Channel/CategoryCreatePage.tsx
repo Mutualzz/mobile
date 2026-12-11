@@ -1,9 +1,11 @@
+import { channelFieldToRawMarkdown } from "@utils/markdown/channelFieldMarkdown";
+import { ChannelNameField } from "@components/Channel/ChannelNameField";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType, type HttpException } from "@mutualzz/types";
-import { InputDefault, Typography } from "@mutualzz/ui-native";
+import { Typography } from "@mutualzz/ui-native";
 import type { Space } from "@stores/objects/Space";
 import { useMutation } from "@tanstack/react-query";
 import { FolderSimpleIcon } from "phosphor-react-native";
@@ -23,7 +25,10 @@ const CategoryCreatePage = ({ space }: { space: Space }) => {
     mutationKey: ["create-category", space.id],
     mutationFn: async () => {
       const formData = new FormData();
-      formData.append("name", name.trim());
+      formData.append(
+        "name",
+        channelFieldToRawMarkdown(app, name, [], space.id).trim(),
+      );
       formData.append("type", ChannelType.Category.toString());
       formData.append("spaceId", space.id);
       return app.rest.postFormData("channels", formData);
@@ -46,13 +51,16 @@ const CategoryCreatePage = ({ space }: { space: Space }) => {
       }
     >
       <View style={styles.body}>
-        <InputDefault
-          fullWidth
+        <ChannelNameField
           autoFocus
           placeholder={t("channels.createCategory.namePlaceholder")}
           value={name}
-          onChangeText={setName}
-          startDecorator={<FolderSimpleIcon size={18} weight="fill" />}
+          onChange={setName}
+          spaceId={space.id}
+          icon={<FolderSimpleIcon size={18} weight="fill" />}
+          onSubmit={() => {
+            if (name.trim()) createCategory();
+          }}
         />
         {error ? (
           <Typography color="danger" level="body-sm">

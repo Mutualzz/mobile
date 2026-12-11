@@ -1,3 +1,5 @@
+import { ChannelName } from "@components/Channel/ChannelName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { SettingsDraft } from "@contexts/SettingsDrafts.context";
 import { Button } from "@components/Button";
 import {
@@ -114,7 +116,15 @@ export const SpaceVanitySection = observer(({ space }: Props) => {
         { value: AUTOMATIC, label: t("vanity.landingAutomatic") },
         ...textChannels.map((channel) => ({
           value: channel.id,
-          label: `#${channel.name}`,
+          label: `#${markdownToPlainText(channel.name)}`,
+          labelNode: (
+            <ChannelName
+              hash
+              name={channel.name}
+              spaceId={channel.spaceId}
+              level="body-md"
+            />
+          ),
         })),
       ],
       selected: space.vanityChannelId ?? AUTOMATIC,
@@ -199,8 +209,18 @@ export const SpaceVanitySection = observer(({ space }: Props) => {
               description={t("vanity.landingHint")}
               value={
                 landingChannel
-                  ? `#${landingChannel.name}`
+                  ? `#${markdownToPlainText(landingChannel.name)}`
                   : t("vanity.landingAutomatic")
+              }
+              valueNode={
+                landingChannel ? (
+                  <ChannelName
+                    hash
+                    name={landingChannel.name}
+                    spaceId={landingChannel.spaceId}
+                    level="body-sm"
+                  />
+                ) : undefined
               }
               onPress={openLandingPicker}
             />

@@ -1,3 +1,4 @@
+import { ChannelName } from "@components/Channel/ChannelName";
 import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
 import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
@@ -85,9 +86,13 @@ export const InviteRow = observer(
               {invite.inviter?.displayName ?? t("unknown", { ns: "chat" })}
             </Typography>
             {invite.channel && (
-              <Typography level="body-xs" textColor="muted" truncate="single">
-                #{invite.channel.name}
-              </Typography>
+              <ChannelName
+                hash
+                name={invite.channel.name}
+                spaceId={invite.channel.spaceId}
+                level="body-xs"
+                textColor="muted"
+              />
             )}
           </Box>
         </Box>

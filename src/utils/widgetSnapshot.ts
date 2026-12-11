@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelType } from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
 import { getVoiceLiveActivityThemeColors } from "@utils/voiceLiveActivityTheme";
@@ -75,7 +76,7 @@ function channelTitle(app: AppStore, channelId: string): string {
   }
 
   const spaceName = channel.space?.name?.trim();
-  const channelName = channel.name?.trim() || "channel";
+  const channelName = markdownToPlainText(channel.name) || "channel";
   return spaceName ? `${spaceName} #${channelName}` : `#${channelName}`;
 }
 
@@ -231,7 +232,7 @@ export function buildWidgetSnapshot(app: AppStore): WidgetSnapshotPayload {
       muted: app.voice.effectiveSelfMute,
       deafened: app.voice.effectiveSelfDeaf,
       channelId: voiceChannelId ?? "",
-      channelName: voiceChannel?.name?.trim() || "Voice",
+      channelName: markdownToPlainText(voiceChannel?.name) || "Voice",
       spaceName: voiceChannel?.space?.name?.trim() || "",
       deepLink: !voiceChannelId
         ? "com.mutualzz.app://"

@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { IconButton } from "@components/IconButton";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppStore } from "@hooks/useStores";
@@ -140,7 +142,7 @@ export const UnreadDMChannelItem = observer(
       if (channel.type === ChannelType.DM)
         return channel.dmRecipient?.displayName ?? tChat("deletedUser");
 
-      if (channel.name) return channel.name;
+      if (channel.name) return markdownToPlainText(channel.name);
 
       const names = channel.dmRecipientsList
         .map((user) => user.displayName)
@@ -191,7 +193,15 @@ export const MentionedChannelItem = observer(
     return (
       <InboxCard
         icon={<ChannelAvatar channel={channel} />}
-        title={`#${channel.name}`}
+        title={
+          <ChannelName
+            hash
+            name={channel.name}
+            spaceId={channel.spaceId}
+            level="body-sm"
+            textStyle={{ fontWeight: "700" }}
+          />
+        }
         subtitle={space.name}
         onPress={() => openChannel(channel.id, message?.id)}
         actions={

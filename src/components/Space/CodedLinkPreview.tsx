@@ -1,3 +1,4 @@
+import { ChannelName } from "@components/Channel/ChannelName";
 import { Button } from "@components/Button";
 import { Paper } from "@components/Paper";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
@@ -107,29 +108,39 @@ export const CodedLinkPreview = observer(({ link }: Props) => {
             </Typography>
             {(memberCount != null && memberCount > 0) ||
             (onlineCount != null && onlineCount > 0) ? (
-                <Typography level="body-xs" textColor="secondary">
-                  {onlineCount != null && onlineCount > 0
-                    ? `${onlineCount.toLocaleString()} ${tChat("online")}`
-                    : ""}
-                  {onlineCount != null &&
-                  onlineCount > 0 &&
-                  memberCount != null &&
-                  memberCount > 0
-                    ? " • "
-                    : ""}
-                  {memberCount != null && memberCount > 0
-                    ? tSpace("roles.memberCount", { count: memberCount })
-                    : ""}
-                </Typography>
-              ) : null}
+              <Typography level="body-xs" textColor="secondary">
+                {onlineCount != null && onlineCount > 0
+                  ? `${onlineCount.toLocaleString()} ${tChat("online")}`
+                  : ""}
+                {onlineCount != null &&
+                onlineCount > 0 &&
+                memberCount != null &&
+                memberCount > 0
+                  ? " • "
+                  : ""}
+                {memberCount != null && memberCount > 0
+                  ? tSpace("roles.memberCount", { count: memberCount })
+                  : ""}
+              </Typography>
+            ) : null}
           </View>
         </View>
-        <Typography level="body-xs" textColor="secondary">
-          {inviterName
-            ? t("invite.invitedYouToJoin", { name: inviterName })
-            : t("invite.spaceInvite")}
-          {link.channel?.name ? ` #${link.channel.name}` : ""}
-        </Typography>
+        <View style={styles.inviteLine}>
+          <Typography level="body-xs" textColor="secondary">
+            {inviterName
+              ? t("invite.invitedYouToJoin", { name: inviterName })
+              : t("invite.spaceInvite")}
+            {link.channel?.name ? " " : ""}
+          </Typography>
+          {link.channel?.name ? (
+            <ChannelName
+              hash
+              name={link.channel.name}
+              level="body-xs"
+              textColor="secondary"
+            />
+          ) : null}
+        </View>
       </Paper>
     </Pressable>
   );
@@ -138,6 +149,12 @@ export const CodedLinkPreview = observer(({ link }: Props) => {
 const styles = StyleSheet.create({
   pressable: {
     maxWidth: 320,
+  },
+  inviteLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    minWidth: 0,
   },
 
   card: {

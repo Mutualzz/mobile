@@ -1,3 +1,5 @@
+import { ChannelName } from "@components/Channel/ChannelName";
+import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { Button } from "@components/Button";
 import { ChatHeaderChannelIcon } from "@components/Chat/ChatHeader";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -202,9 +204,12 @@ export const VoiceSheetPage = observer(
           ) : null}
           {isEmpty ? (
             <View style={styles.emptyState}>
-              <Typography level="title-lg" weight={700} style={styles.center}>
-                {channel.name}
-              </Typography>
+              <ChannelName
+                name={channel.name}
+                spaceId={channel.spaceId}
+                level="title-lg"
+                textStyle={{ fontWeight: "700" }}
+              />
               <Typography
                 level="body-md"
                 textColor="muted"
@@ -318,6 +323,16 @@ export function useVoiceSheet() {
         entity: {
           avatar: <ChatHeaderChannelIcon channel={channel} />,
           name: channel.name ?? "",
+          nameNode: (
+            <MarkdownRenderer
+              role="label"
+              level="body-lg"
+              textColor="primary"
+              textStyle={{ fontWeight: "700" }}
+              value={channel.name ?? ""}
+              spaceId={channel.spaceId}
+            />
+          ),
           detail: channel.space?.name,
         },
         headerLeft: <VoiceHeaderClose />,

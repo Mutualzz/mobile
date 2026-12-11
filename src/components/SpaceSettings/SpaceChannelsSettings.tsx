@@ -1,3 +1,4 @@
+import { ChannelName } from "@components/Channel/ChannelName";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { Paper } from "@components/Paper";
 import { ReorderableVerticalList } from "@components/Reorder/ReorderableVerticalList";
@@ -46,15 +47,14 @@ const CategoryRow = observer(({ channel, first, dragging }: RowProps) => {
         ]}
       >
         <FolderIcon size={14} weight="fill" color={mutedColor} />
-        <Typography
+        <ChannelName
+          uppercase
+          name={channel.name}
+          spaceId={channel.spaceId}
           level="label-xs"
-          weight={700}
           textColor="muted"
-          truncate="single"
-          style={styles.categoryLabel}
-        >
-          {channel.name?.toUpperCase()}
-        </Typography>
+          textStyle={{ letterSpacing: 0.6, fontWeight: "700" }}
+        />
       </Paper>
     </View>
   );
@@ -79,14 +79,12 @@ const ChannelRow = observer(({ channel, dragging }: RowProps) => {
       ]}
     >
       <ChannelEntityIcon channel={channel} />
-      <Typography
+      <ChannelName
+        name={channel.name}
+        spaceId={channel.spaceId}
         level="body-md"
-        weight={600}
-        truncate="single"
-        style={styles.channelName}
-      >
-        {channel.name}
-      </Typography>
+        textStyle={{ fontWeight: "600" }}
+      />
     </Paper>
   );
 });
@@ -193,11 +191,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
   },
-  categoryLabel: {
-    flex: 1,
-    minWidth: 0,
-    letterSpacing: 0.6,
-  },
   channelRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -205,10 +198,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 12,
-    minWidth: 0,
-  },
-  channelName: {
-    flex: 1,
     minWidth: 0,
   },
 });

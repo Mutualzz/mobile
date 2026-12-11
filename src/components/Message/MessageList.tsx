@@ -1,3 +1,4 @@
+import { ChannelNameInText } from "@components/Channel/ChannelNameInText";
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
 import type { Theme } from "@emotion/react";
 import { useAppStore } from "@hooks/useStores";
@@ -23,9 +24,11 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   StyleSheet,
+  View,
 } from "react-native";
 import { useIsFocused } from "expo-router";
 import { MessageGroup } from "./MessageGroup";
+import { isSendFlightActive, setChatAtBottom } from "@utils/sendFlight";
 import { Logger } from "@mutualzz/logger";
 import { ChatListScrollView } from "@components/Keyboard/ChatListScrollView";
 import {
@@ -89,13 +92,22 @@ const SpaceEndMessage = ({
       >
         <HashIcon size={48} color={theme.typography.colors.primary} />
       </Paper>
-      <Typography level="h1" weight={700} style={styles.endTitle}>
-        {t("empty.channel.welcome", { channel: channel?.name })}
-      </Typography>
+      <View style={styles.endTitle}>
+        <ChannelNameInText
+          name={channel?.name}
+          spaceId={channel?.spaceId}
+          level="h1"
+          textStyle={styles.endTitleText}
+          format={(name) => t("empty.channel.welcome", { channel: name })}
+        />
+      </View>
       {canReadHistory ? (
-        <Typography textColor="secondary">
-          {t("empty.channel.start", { channel: channel?.name })}
-        </Typography>
+        <ChannelNameInText
+          name={channel?.name}
+          spaceId={channel?.spaceId}
+          textColor="secondary"
+          format={(name) => t("empty.channel.start", { channel: name })}
+        />
       ) : (
         <Typography textColor="secondary">
           {t("empty.channel.noHistory")}
@@ -228,6 +240,11 @@ export const MessageList = observer(({ channel }: Props) => {
     return newestGroup.messages[0]?.id;
   }, [messageGroups]);
 
+  const latestIsSending = useMemo(() => {
+    const newestMessage = messageGroups?.[0]?.messages[0];
+    return !!newestMessage && "status" in newestMessage;
+  }, [messageGroups]);
+
   const listData = useMemo(
     () => (messageGroups ? [...messageGroups].reverse() : []),
     [messageGroups],
@@ -301,6 +318,7 @@ export const MessageList = observer(({ channel }: Props) => {
   const scrollToBottom = useCallback((animated = true) => {
     listRef.current?.scrollToEnd({ animated });
     isAtBottomRef.current = true;
+    setChatAtBottom(true);
   }, []);
 
   const scheduleScrollToBottom = useCallback(
@@ -417,9 +435,10 @@ export const MessageList = observer(({ channel }: Props) => {
   }, [hasLoaded, listData, scheduleScrollToBottom]);
 
   useEffect(() => {
-    if (!isAtBottomRef.current || !latestMessageId || hasNewer) return;
+    if (!latestMessageId || hasNewer) return;
+    if (!isAtBottomRef.current && !latestIsSending) return;
     scheduleScrollToBottom(true);
-  }, [latestMessageId, hasNewer, scheduleScrollToBottom]);
+  }, [latestMessageId, latestIsSending, hasNewer, scheduleScrollToBottom]);
 
   const fetchOlder = useCallback(() => {
     if (!messages?.hasLoaded || !messages.hasOlder) return;
@@ -449,6 +468,7 @@ export const MessageList = observer(({ channel }: Props) => {
         contentSize.height - contentOffset.y - layoutMeasurement.height;
       const atBottom = distanceFromBottom <= SCROLL_BOTTOM_THRESHOLD;
       isAtBottomRef.current = atBottom;
+      setChatAtBottom(atBottom);
       notifyGifViewportChanged();
 
       const list = listRef.current;
@@ -537,7 +557,7 @@ export const MessageList = observer(({ channel }: Props) => {
           onContentSizeChange={() => {
             notifyGifViewportChanged();
             if (!isAtBottomRef.current || hasNewer) return;
-            scheduleScrollToBottom(false);
+            scheduleScrollToBottom(isSendFlightActive());
           }}
           onStartReached={fetchOlder}
           onEndReached={fetchNewer}
@@ -580,5 +600,8 @@ const styles = StyleSheet.create({
   },
   endTitle: {
     marginVertical: 8,
+  },
+  endTitleText: {
+    fontWeight: "700",
   },
 });

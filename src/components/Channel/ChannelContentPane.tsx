@@ -1,4 +1,5 @@
 import { ChatComposerPane } from "@components/Message/ChatComposerPane";
+import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
 import {
   ChatHeader,
@@ -92,8 +93,26 @@ export const ChannelContentPane = observer(() => {
     >
       <ChatHeader
         icon={<ChatHeaderChannelIcon channel={channel} />}
-        title={channel.name ?? ""}
-        subtitle={channel.topic}
+        title={
+          <MarkdownRenderer
+            role="label"
+            level="label-sm"
+            textStyle={{ fontWeight: "700" }}
+            value={channel.name ?? ""}
+            spaceId={channel.spaceId}
+          />
+        }
+        subtitle={
+          channel.topic ? (
+            <MarkdownRenderer
+              role="channel"
+              level="body-xs"
+              textColor="muted"
+              value={channel.topic}
+              spaceId={channel.spaceId}
+            />
+          ) : null
+        }
         actions={
           isVoice ? (
             <ChatHeaderAction

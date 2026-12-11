@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { PinnedMessageCard } from "@components/Channel/PinnedMessageCard";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { MessageListSkeleton } from "@components/Skeletons";
@@ -80,7 +82,18 @@ export function useChannelPinsSheet() {
       show(<ChannelPinsPage channel={channel} />, {
         key: `channel-pins-${channel.id}`,
         title: t("header.pins"),
-        subtitle: channel.name ? `#${channel.name}` : undefined,
+        subtitle: channel.name
+          ? `#${markdownToPlainText(channel.name)}`
+          : undefined,
+        subtitleNode: (
+          <ChannelName
+            hash
+            name={channel.name}
+            spaceId={channel.spaceId}
+            level="body-xs"
+            textColor="muted"
+          />
+        ),
       }),
     [show, t],
   );

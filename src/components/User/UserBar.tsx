@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { CustomStatusDisplay } from "@components/CustomStatus/CustomStatusDisplay";
 import { HubModeSwitcher } from "@components/Navigation/HubModeSwitcher";
 import { IconButton } from "@components/IconButton";
@@ -12,7 +14,7 @@ import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { shouldShowVoiceUserBarPill } from "@utils/layout";
 import { hasCustomStatusContent } from "@mutualzz/client";
 import { observer } from "mobx-react-lite";
-import { Pressable } from "react-native";
+import { Pressable, View } from "react-native";
 import { HeadphonesOffIcon } from "@components/icons/HeadphonesOffIcon";
 import {
   BellIcon,
@@ -91,7 +93,7 @@ export const UserBar = observer(() => {
   if (voiceChannel) {
     if (voiceChannel.spaceId) {
       voiceSubtitle =
-        `${voiceChannel.name ?? t("voice.title")} / ${voiceChannel.space?.name ?? ""}`.trim();
+        `${markdownToPlainText(voiceChannel.name) || t("voice.title")} / ${voiceChannel.space?.name ?? ""}`.trim();
     } else {
       voiceSubtitle =
         voiceChannel.name ||
@@ -163,7 +165,27 @@ export const UserBar = observer(() => {
                 >
                   {voiceTitle}
                 </Typography>
-                {voiceSubtitle && (
+                {voiceSubtitle && voiceChannel?.spaceId && voiceChannel.name ? (
+                  <View style={{ flexDirection: "row", minWidth: 0 }}>
+                    <ChannelName
+                      name={voiceChannel.name}
+                      spaceId={voiceChannel.spaceId}
+                      level="body-xs"
+                      textColor="secondary"
+                      textStyle={{ fontFamily: "monospace" }}
+                    />
+                    <Typography
+                      level="body-xs"
+                      textColor="secondary"
+                      truncate="single"
+                      style={{ fontFamily: "monospace", flexShrink: 1 }}
+                    >
+                      {voiceChannel.space?.name
+                        ? ` / ${voiceChannel.space.name}`
+                        : ""}
+                    </Typography>
+                  </View>
+                ) : voiceSubtitle ? (
                   <Typography
                     level="body-xs"
                     textColor="secondary"
@@ -172,7 +194,7 @@ export const UserBar = observer(() => {
                   >
                     {voiceSubtitle}
                   </Typography>
-                )}
+                ) : null}
                 {selfElapsed && (
                   <Typography
                     level="body-xs"

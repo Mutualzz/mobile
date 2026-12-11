@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { useChannelDeletePage } from "@components/Channel/ChannelDeletePage";
 import { useChannelNotificationPage } from "@components/Channel/ChannelNotificationPage";
@@ -78,7 +80,10 @@ const ChannelActionsPage = observer(
                 icon={BellIcon}
                 caret
                 onPress={() =>
-                  openNotifications(channel.id, `#${channel.name}`)
+                  openNotifications(
+                    channel.id,
+                    `#${markdownToPlainText(channel.name)}`,
+                  )
                 }
               />
             </SheetSection>
@@ -143,8 +148,24 @@ export function useChannelActions() {
         header: "entity",
         entity: {
           avatar: <ChannelEntityIcon channel={channel} />,
-          name: channel.name ?? "",
+          name: markdownToPlainText(channel.name),
+          nameNode: (
+            <ChannelName
+              name={channel.name}
+              spaceId={channel.spaceId}
+              level="body-lg"
+              textStyle={{ fontWeight: "700" }}
+            />
+          ),
           detail: channel.parent?.name ?? undefined,
+          detailNode: channel.parent?.name ? (
+            <ChannelName
+              name={channel.parent.name}
+              spaceId={channel.spaceId}
+              level="body-xs"
+              textColor="muted"
+            />
+          ) : undefined,
         },
       }),
     [push],

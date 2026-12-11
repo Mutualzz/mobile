@@ -1,3 +1,5 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import {
   AutocompletePanel,
@@ -11,7 +13,7 @@ import { useTranslation } from "react-i18next";
 const MAX_CHANNELS = 8;
 
 const getMatchRank = (channel: Channel, search: string) => {
-  const name = channel.name?.toLowerCase() ?? "";
+  const name = markdownToPlainText(channel.name).toLowerCase();
   if (name.startsWith(search)) return 0;
   return name.includes(search) ? 1 : 2;
 };
@@ -59,30 +61,27 @@ export const ChannelAutocomplete = observer(
         {channels.map((candidate) => (
           <AutocompleteRow
             key={candidate.id}
-            accessibilityLabel={candidate.name ?? undefined}
+            accessibilityLabel={markdownToPlainText(candidate.name)}
             onPress={() => onSelect(candidate)}
             start={
               <>
                 <ChannelIcon type={candidate.type} size={18} />
-                <Typography
+                <ChannelName
+                  name={candidate.name}
+                  spaceId={candidate.spaceId}
                   level="body-sm"
-                  weight={600}
-                  truncate="single"
-                  style={{ flexShrink: 1 }}
-                >
-                  {candidate.name}
-                </Typography>
+                  textStyle={{ fontWeight: "600" }}
+                />
               </>
             }
             end={
               candidate.parent?.name ? (
-                <Typography
+                <ChannelName
+                  name={candidate.parent.name}
+                  spaceId={candidate.spaceId}
                   level="body-xs"
                   textColor="secondary"
-                  truncate="single"
-                >
-                  {candidate.parent.name}
-                </Typography>
+                />
               ) : undefined
             }
           />

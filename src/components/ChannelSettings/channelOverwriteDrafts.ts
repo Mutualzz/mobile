@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { useAppStore } from "@hooks/useStores";
 import {
   buildOverwriteDraftMap,
@@ -20,6 +21,7 @@ export interface OverwriteTarget {
   key: string;
   id: string;
   kind: "role" | "member";
+  roleName?: string;
   label: string;
   color?: string;
 }
@@ -70,7 +72,14 @@ export class ChannelOverwriteDrafts {
       const { id, kind } = parseOverwriteKey(key);
       if (kind === "role") {
         const role = space?.roles.get(id);
-        return { key, id, kind, label: role?.name ?? id, color: role?.color };
+        return {
+          key,
+          id,
+          kind,
+          label: role ? markdownToPlainText(role.name) : id,
+          roleName: role?.name,
+          color: role?.color,
+        };
       }
       const member = space?.members.get(id);
       return { key, id, kind, label: member?.displayName ?? id };

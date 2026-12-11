@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import type { AppStore } from "@stores/App.store";
 import { parseAppUrl, type ParsedAppUrl } from "@utils/appUrl";
 import i18n from "../../i18n";
@@ -17,7 +18,7 @@ const resolveChannelName = (
       (channel.space?.members.me?.canViewChannel(channel) ?? false));
 
   if (canView && channel) {
-    const name = channel.searchableName ?? channel.name ?? "";
+    const name = markdownToPlainText(channel.searchableName ?? channel.name);
     return channel.space ? `#${name}` : name;
   }
 
