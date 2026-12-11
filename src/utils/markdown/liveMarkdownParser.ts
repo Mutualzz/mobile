@@ -282,6 +282,7 @@ export function liveMarkdownParser(
 
   scanTags(value, "color", 0, value.length, ranges);
   scanTags(value, "effect", 0, value.length, ranges);
+  scanTags(value, "anim", 0, value.length, ranges);
 
   return ranges;
 }

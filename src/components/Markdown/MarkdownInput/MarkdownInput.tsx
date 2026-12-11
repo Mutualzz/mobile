@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { Paper } from "@components/Paper";
 import { ChannelAutocomplete } from "@components/Markdown/MarkdownInput/ChannelAutocomplete";
 import { EmojiAutocomplete } from "@components/Markdown/MarkdownInput/EmojiAutocomplete";
@@ -30,6 +31,7 @@ import {
 } from "@utils/markdown/composerQueries";
 import { applyEmojiTransforms } from "@utils/markdown/emojiTransforms";
 import {
+  getActiveTagValue,
   getActiveWrappers,
   isQuoteActive,
   toggleQuote,
@@ -101,7 +103,11 @@ interface Props extends Omit<PaperProps, "onChange"> {
   placeholder?: string;
   editable?: boolean;
   endAdornment?: ReactNode;
+  startAdornment?: ReactNode;
+  autoFocus?: boolean;
   nativeID?: string;
+  singleLine?: boolean;
+  onSubmit?: () => void;
 }
 
 export const MarkdownInput = observer(
@@ -121,7 +127,11 @@ export const MarkdownInput = observer(
     placeholder,
     editable = true,
     endAdornment,
+    startAdornment,
+    autoFocus = false,
     nativeID,
+    singleLine = false,
+    onSubmit,
 
     paddingLeft,
     paddingRight,
@@ -319,7 +329,7 @@ export const MarkdownInput = observer(
         applyReplacement(
           channelQuery.start,
           channelQuery.end,
-          `#${selectedChannel.name ?? selectedChannel.id}`,
+          `#${markdownToPlainText(selectedChannel.name) || selectedChannel.id}`,
           true,
           { type: "channel", id: selectedChannel.id },
         );
@@ -378,7 +388,10 @@ export const MarkdownInput = observer(
       applyFormatting(toggleQuote(value, entities, selection));
     };
 
-    const handleApplyTag = (tagName: "color" | "effect", tagValue: string) => {
+    const handleApplyTag = (
+      tagName: "color" | "effect" | "anim",
+      tagValue: string,
+    ) => {
       applyFormatting(
         wrapWithTag(value, entities, selection, tagName, tagValue.trim()),
       );
@@ -424,6 +437,9 @@ export const MarkdownInput = observer(
             onToggleWrapper={handleToggleWrapper}
             onToggleQuote={handleToggleQuote}
             onApplyTag={handleApplyTag}
+            activeColorValue={getActiveTagValue(value, selection, "color")}
+            activeEffectValue={getActiveTagValue(value, selection, "effect")}
+            activeAnimationValue={getActiveTagValue(value, selection, "anim")}
           />
         )}
 
@@ -455,15 +471,19 @@ export const MarkdownInput = observer(
         <MarkdownTextInput
           ref={inputRef}
           nativeID={nativeID}
-          multiline
-          blurOnSubmit={false}
+          autoFocus={autoFocus}
+          multiline={!singleLine}
+          blurOnSubmit={singleLine}
+          returnKeyType={singleLine ? "done" : undefined}
+          onSubmitEditing={singleLine ? onSubmit : undefined}
           allowFontScaling
           maxFontSizeMultiplier={MAX_FONT_SCALE_MULTIPLIER}
           value={value}
           parser={parser}
           markdownStyle={markdownStyle}
-          onChangeText={(next) => {
+          onChangeText={(rawNext) => {
             const prevValue = value;
+            const next = singleLine ? rawNext.replace(/\n/g, " ") : rawNext;
 
             let nextText = next;
             let nextSel = selectionRef.current;
@@ -556,6 +576,21 @@ export const MarkdownInput = observer(
           autoCorrect
           editable={editable}
         />
+
+        {startAdornment && (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: "absolute",
+              left: 12,
+              top: 0,
+              bottom: 0,
+              justifyContent: "center",
+            }}
+          >
+            {startAdornment}
+          </View>
+        )}
 
         {endAdornment && (
           <View

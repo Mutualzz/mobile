@@ -1,4 +1,5 @@
 import { IconButton } from "@components/IconButton";
+import { TextAnimation } from "@components/Markdown/components/TextAnimation";
 import { TextEffect } from "@components/Markdown/components/TextEffect";
 import { Paper } from "@components/Paper";
 import {
@@ -6,7 +7,16 @@ import {
   shimmerFill,
 } from "@components/User/UserDisplayName";
 import { useAppStore } from "@hooks/useStores";
-import { DISPLAY_NAME_EFFECTS, type DisplayNameEffect } from "@mutualzz/types";
+import {
+  resolveMarkdownTextAnimation,
+  resolveMarkdownTextEffect,
+} from "@mutualzz/client";
+import {
+  DISPLAY_NAME_EFFECTS,
+  type DisplayNameEffect,
+  MARKDOWN_TEXT_ANIMATIONS,
+  type MarkdownTextAnimation,
+} from "@mutualzz/types";
 import type { ColorLike } from "@mutualzz/ui-core";
 import { Box, InputColor, Typography, useTheme } from "@mutualzz/ui-native";
 import {
@@ -26,6 +36,7 @@ import {
   TextItalicIcon,
   TextStrikethroughIcon,
   TextUnderlineIcon,
+  WaveSineIcon,
   type IconProps,
 } from "phosphor-react-native";
 import { useState, type ComponentType } from "react";
@@ -34,14 +45,17 @@ import { Pressable, ScrollView, StyleSheet } from "react-native";
 
 const PRESET_ENTRIES = Object.entries(MARKDOWN_COLOR_PRESETS);
 
-type ToolbarPicker = "color" | "effect";
+type ToolbarPicker = "color" | "effect" | "anim";
 
 interface Props {
   activeWrappers: FormatWrapper[];
   quoteActive: boolean;
   onToggleWrapper: (wrapper: FormatWrapper) => void;
   onToggleQuote: () => void;
-  onApplyTag: (tagName: "color" | "effect", value: string) => void;
+  onApplyTag: (tagName: "color" | "effect" | "anim", value: string) => void;
+  activeColorValue?: string | null;
+  activeEffectValue?: string | null;
+  activeAnimationValue?: string | null;
 }
 
 export const FormattingToolbar = observer(
@@ -51,12 +65,24 @@ export const FormattingToolbar = observer(
     onToggleWrapper,
     onToggleQuote,
     onApplyTag,
+    activeColorValue,
+    activeEffectValue,
+    activeAnimationValue,
   }: Props) => {
     const { t } = useTranslation("common");
     const { theme } = useTheme();
     const app = useAppStore();
     const [openPicker, setOpenPicker] = useState<ToolbarPicker | null>(null);
     const [customColor, setCustomColor] = useState("#ed4245");
+    const selectedColor = activeColorValue
+      ? resolveMarkdownTextColor(activeColorValue)
+      : null;
+    const selectedEffect = activeEffectValue
+      ? resolveMarkdownTextEffect(activeEffectValue)
+      : null;
+    const selectedAnimation = activeAnimationValue
+      ? resolveMarkdownTextAnimation(activeAnimationValue)
+      : null;
 
     const activeColor = String(theme.colors.success);
     const idleColor = String(theme.typography.colors.primary);
@@ -100,6 +126,11 @@ export const FormattingToolbar = observer(
       setOpenPicker(null);
     };
 
+    const applyAnimation = (animation: MarkdownTextAnimation) => {
+      onApplyTag("anim", animation);
+      setOpenPicker(null);
+    };
+
     const spoilerActive = activeWrappers.includes("||");
 
     return (
@@ -127,12 +158,17 @@ export const FormattingToolbar = observer(
                       backgroundColor: hex,
                       borderColor: `${theme.typography.colors.muted}44`,
                     },
+                    selectedColor &&
+                      resolveMarkdownTextColor(name) === selectedColor && {
+                        borderWidth: 2,
+                        borderColor: theme.typography.colors.primary,
+                      },
                   ]}
                 />
               ))}
             </Box>
             <InputColor
-              value={customColor as ColorLike}
+              value={(selectedColor ?? customColor) as ColorLike}
               allowGradient={false}
               allowAlpha={false}
               fullWidth
@@ -151,7 +187,14 @@ export const FormattingToolbar = observer(
                 key={effect}
                 accessibilityRole="button"
                 onPress={() => applyEffect(effect)}
-                style={styles.effectButton}
+                accessibilityState={{ selected: selectedEffect === effect }}
+                style={[
+                  styles.effectButton,
+                  selectedEffect === effect && {
+                    borderRadius: 6,
+                    backgroundColor: `${theme.colors.success}33`,
+                  },
+                ]}
               >
                 {effect === "rainbow" || effect === "shimmer" ? (
                   <TextEffect
@@ -180,6 +223,36 @@ export const FormattingToolbar = observer(
                     {t(`markdown.effects.${effect}`)}
                   </Typography>
                 )}
+              </Pressable>
+            ))}
+          </Box>
+        ) : null}
+        {openPicker === "anim" ? (
+          <Box style={[styles.picker, styles.effects]}>
+            {MARKDOWN_TEXT_ANIMATIONS.map((animation) => (
+              <Pressable
+                key={animation}
+                accessibilityRole="button"
+                onPress={() => applyAnimation(animation)}
+                accessibilityState={{
+                  selected: selectedAnimation === animation,
+                }}
+                style={[
+                  styles.effectButton,
+                  selectedAnimation === animation && {
+                    borderRadius: 6,
+                    backgroundColor: `${theme.colors.success}33`,
+                  },
+                ]}
+              >
+                <TextAnimation
+                  animation={animation}
+                  level="body-sm"
+                  textColor="primary"
+                  weight={700}
+                >
+                  {t(`markdown.animations.${animation}`)}
+                </TextAnimation>
               </Pressable>
             ))}
           </Box>
@@ -220,14 +293,20 @@ export const FormattingToolbar = observer(
           {toolButton(
             t("markdown.color"),
             PaletteIcon,
-            openPicker === "color",
+            openPicker === "color" || !!selectedColor,
             () => togglePicker("color"),
           )}
           {toolButton(
             t("markdown.effect"),
             SparkleIcon,
-            openPicker === "effect",
+            openPicker === "effect" || !!selectedEffect,
             () => togglePicker("effect"),
+          )}
+          {toolButton(
+            t("markdown.animation"),
+            WaveSineIcon,
+            openPicker === "anim" || !!selectedAnimation,
+            () => togglePicker("anim"),
           )}
         </ScrollView>
       </Paper>

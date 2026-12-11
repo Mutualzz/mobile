@@ -15,18 +15,19 @@ interface Props {
   raw: string;
   isEmojiOnly?: boolean;
   inline?: boolean;
+  size?: number;
 }
 
 type FetchState = "idle" | "loading" | "failed";
 
 export const CustomEmoji = observer(
-  ({ raw, isEmojiOnly = false, inline = false }: Props) => {
+  ({ raw, isEmojiOnly = false, inline = false, size: sizeOverride }: Props) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { openCustomEmojiPreview } = useEmojiPreview();
     const [fetched, setFetched] = useState<Expression | null>(null);
     const [fetchState, setFetchState] = useState<FetchState>("idle");
-    const size = isEmojiOnly ? 36 : 22;
+    const size = sizeOverride ?? (isEmojiOnly ? 36 : 22);
 
     const known = findCustomEmoji(app, raw);
     const expression = known ?? fetched;

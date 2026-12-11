@@ -197,3 +197,29 @@ export const wrapWithTag = (
     selection: { start: nextStart, end: nextStart + selectedLength },
   };
 };
+
+export const getActiveTagValue = (
+  text: string,
+  selection: Selection,
+  tagName: string,
+) => {
+  const closeTag = `[/${tagName}]`;
+  const tagPattern = new RegExp(
+    `\\[${tagName}=([^\\]]+)\\]([\\s\\S]*?)\\[\\/${tagName}\\]`,
+    "gi",
+  );
+
+  let activeValue: string | null = null;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagPattern.exec(text))) {
+    const contentStart =
+      match.index + match[0].length - match[2].length - closeTag.length;
+    const contentEnd = contentStart + match[2].length;
+
+    if (selection.start >= contentStart && selection.end <= contentEnd)
+      activeValue = match[1];
+  }
+
+  return activeValue;
+};

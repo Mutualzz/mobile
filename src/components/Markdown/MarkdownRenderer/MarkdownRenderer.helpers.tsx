@@ -7,6 +7,7 @@ import { DefaultMention } from "@components/Markdown/components/mention/DefaultM
 import { RoleMention } from "@components/Markdown/components/mention/RoleMention";
 import { UserMention } from "@components/Markdown/components/mention/UserMention";
 import { Spoiler } from "@components/Markdown/components/Spoiler";
+import { TextAnimation } from "@components/Markdown/components/TextAnimation";
 import { TextEffect } from "@components/Markdown/components/TextEffect";
 import { Timestamp } from "@components/Markdown/components/Timestamp";
 import {
@@ -14,7 +15,7 @@ import {
   shimmerFill,
   type NameFill,
 } from "@components/User/UserDisplayName";
-import type { DisplayNameEffect } from "@mutualzz/types";
+import type { DisplayNameEffect, MarkdownTextAnimation } from "@mutualzz/types";
 import type { Theme } from "@emotion/react";
 import type { TypographyColor, TypographyLevel } from "@mutualzz/ui-core";
 import type { ColorLike } from "@mutualzz/ui-core";
@@ -29,6 +30,10 @@ import { ESCAPED_LINK_ATTRIBUTE } from "@mutualzz/client";
 import { openExternalLink } from "@utils/openExternalLink";
 import { appStore } from "@hooks/useStores";
 import type { ReactElement, ReactNode } from "react";
+import {
+  isInlineRole,
+  type RendererRole,
+} from "@components/Markdown/MarkdownRenderer/MarkdownRenderer.types";
 import { isValidElement } from "react";
 import { Text, type StyleProp, type TextStyle } from "react-native";
 
@@ -36,6 +41,14 @@ const inlineRowStyle = {
   flexDirection: "row" as const,
   flexWrap: "wrap" as const,
   alignItems: "center" as const,
+};
+
+const singleLineRowStyle = {
+  flexDirection: "row" as const,
+  flexWrap: "nowrap" as const,
+  alignItems: "center" as const,
+  overflow: "hidden" as const,
+  minWidth: 0,
 };
 
 interface BlockStackFrame {
@@ -84,6 +97,7 @@ interface FormatFrame {
     style?: TextStyle;
   };
   fill?: NameFill;
+  animation?: MarkdownTextAnimation;
 }
 
 const isTypographyElement = (node: ReactNode) =>
@@ -95,9 +109,11 @@ const createTextRunBuilder = (
     textColor: TypographyColor | ColorLike | "inherit";
     weight?: 700;
     style?: StyleProp<TextStyle>;
+    numberOfLines?: number;
   },
   theme: Theme,
   flushTo: (node: ReactNode) => void,
+  inlineEmojiSize?: number,
 ) => {
   let segments: RunSegment[] = [];
   const formatStack: FormatFrame[] = [];
@@ -204,12 +220,15 @@ const createTextRunBuilder = (
           url=""
           inline={!isEmojiOnly}
           isEmojiOnly={isEmojiOnly}
+          size={inlineEmojiSize}
         />,
       );
     },
     pushCustomEmoji(raw: string | undefined, key: string) {
       if (!raw) return;
-      activeSegments().push(<CustomEmoji key={key} raw={raw} inline />);
+      activeSegments().push(
+        <CustomEmoji key={key} raw={raw} inline size={inlineEmojiSize} />,
+      );
     },
     pushLink(content: string, href: string, key: string) {
       activeSegments().push(
@@ -233,7 +252,10 @@ const createTextRunBuilder = (
       );
     },
     openStrong() {
-      formatStack.push({ segments: [], textProps: { weight: "bold" } });
+      formatStack.push({
+        segments: [],
+        textProps: { weight: "bold", style: { fontWeight: "700" } },
+      });
     },
     closeStrong(key: string) {
       const frame = formatStack.pop();
@@ -320,7 +342,7 @@ const createTextRunBuilder = (
         pushFormatted(key, frame.segments, frame.textProps);
         return;
       }
-      if (linkStack) {
+      if (linkStack || formatStack.some((outer) => outer.animation)) {
         activeSegments().push(renderFrames(key, frame.segments, [frame]));
         return;
       }
@@ -338,6 +360,67 @@ const createTextRunBuilder = (
         outerFrame.segments = [];
       });
       flushTo(renderFrames(key, frame.segments, [...formatStack, frame]));
+    },
+    openAnimation(animation: MarkdownTextAnimation | null) {
+      formatStack.push({
+        segments: [],
+        textProps: {},
+        ...(animation ? { animation } : null),
+      });
+    },
+    closeAnimation(key: string) {
+      const frame = formatStack.pop();
+      if (!frame || frame.segments.length === 0) return;
+      if (!frame.animation) {
+        pushFormatted(key, frame.segments, frame.textProps);
+        return;
+      }
+
+      const frames = [...formatStack, frame];
+      let weight = textProps.weight as FormatFrame["textProps"]["weight"];
+      let textColor = textProps.textColor;
+      for (const outer of frames) {
+        weight = outer.textProps.weight ?? weight;
+        textColor = outer.textProps.textColor ?? textColor;
+      }
+      const animated = (
+        <TextAnimation
+          key={key}
+          animation={frame.animation}
+          level={textProps.level}
+          textColor={textColor}
+          weight={weight}
+          style={[
+            textProps.style,
+            ...frames.map((outer) => outer.textProps.style),
+          ]}
+        >
+          {frame.segments}
+        </TextAnimation>
+      );
+
+      if (
+        linkStack ||
+        formatStack.some((outer) => outer.fill || outer.animation)
+      ) {
+        activeSegments().push(animated);
+        return;
+      }
+
+      flush(`${key}-before`);
+      formatStack.forEach((outerFrame, index) => {
+        if (outerFrame.segments.length > 0) {
+          flushTo(
+            renderFrames(
+              `${key}-outer-${index}`,
+              outerFrame.segments,
+              formatStack.slice(0, index + 1),
+            ),
+          );
+        }
+        outerFrame.segments = [];
+      });
+      flushTo(animated);
     },
     openLink(href: string) {
       linkStack = { href, segments: [] };
@@ -369,6 +452,8 @@ export const renderBlocks = (
   textColor: TypographyColor | ColorLike | "inherit" = "primary",
   textStyle?: StyleProp<TextStyle>,
   baseLevel?: TypographyLevel,
+  role: RendererRole = "chat",
+  singleLine = isInlineRole(role),
 ) => {
   const out: ReactNode[] = [];
   const stack: BlockStackFrame[] = [];
@@ -438,6 +523,8 @@ export const renderBlocks = (
         inlineStyle?.level ?? baseLevel,
         inlineStyle?.weight,
         textStyle,
+        role,
+        singleLine,
       );
       if (stack.length) stack[stack.length - 1].children.push(inline);
       else out.push(inline);
@@ -479,6 +566,8 @@ export const renderBlocks = (
       inlineStyle?.level ?? baseLevel,
       inlineStyle?.weight,
       textStyle,
+      role,
+      singleLine,
     );
     if (stack.length) stack[stack.length - 1].children.push(leaf);
     else out.push(leaf);
@@ -597,16 +686,37 @@ export const renderInline = (
   level: TypographyLevel = "body-sm",
   weight?: 700,
   textStyle?: StyleProp<TextStyle>,
+  role: RendererRole = "chat",
+  singleLine = isInlineRole(role),
 ) => {
   const out: ReactNode[] = [];
   const stack: { type: string; attrs?: any; children: ReactNode[] }[] = [];
+  const isInline = isInlineRole(role);
+  const hasInlineEmoji = tokens.some(
+    (token) => token.type === "emoji" || token.type === "customEmoji",
+  );
+  const inlineEmojiSize = singleLine
+    ? Math.round(theme.typography.levels[level].fontSize * 1.2)
+    : undefined;
 
-  const textProps = {
-    level,
-    textColor,
-    weight,
-    style: textStyle,
-  };
+  const textProps = singleLine
+    ? {
+        level,
+        textColor,
+        weight,
+        style: [
+          textStyle,
+          { flexShrink: 1 },
+          hasInlineEmoji ? { lineHeight: undefined } : null,
+        ],
+        numberOfLines: 1,
+      }
+    : {
+        level,
+        textColor,
+        weight,
+        style: textStyle,
+      };
 
   let flushTarget: (node: ReactNode) => void = (node) => {
     out.push(node);
@@ -620,7 +730,7 @@ export const renderInline = (
     flushTarget(node);
   };
 
-  const run = createTextRunBuilder(textProps, theme, pushNode);
+  const run = createTextRunBuilder(textProps, theme, pushNode, inlineEmojiSize);
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
@@ -685,6 +795,11 @@ export const renderInline = (
             spaceId={spaceId}
           />,
         );
+      } else if (
+        (type === "everyone" || type === "here") &&
+        role === "channel"
+      ) {
+        run.pushText(`@${type}`);
       } else if (type === "everyone" || type === "here") {
         pushNode(
           <DefaultMention key={`mention-default-${i}`} mentionId={id} />,
@@ -747,7 +862,8 @@ export const renderInline = (
     }
 
     if (token.type === "softbreak" || token.type === "hardbreak") {
-      run.pushNewline();
+      if (isInline) run.pushText(" ");
+      else run.pushNewline();
       continue;
     }
 
@@ -846,6 +962,17 @@ export const renderInline = (
       continue;
     }
 
+    if (token.type === "anim_open") {
+      run.openAnimation(
+        (token.attrGet?.("anim") as MarkdownTextAnimation | null) ?? null,
+      );
+      continue;
+    }
+    if (token.type === "anim_close") {
+      run.closeAnimation(`anim-${i}`);
+      continue;
+    }
+
     if (token.type === "color_open") {
       const hex = token.attrGet("color");
       if (hex) run.openColor(hex);
@@ -882,11 +1009,15 @@ export const renderInline = (
   return (
     <Box
       key={`inline-${out.length}`}
-      style={{
-        ...(needsInlineRow ? inlineRowStyle : null),
-        flexShrink: 1,
-        alignSelf: "stretch",
-      }}
+      style={
+        singleLine
+          ? { ...singleLineRowStyle, flexShrink: 1 }
+          : {
+              ...(needsInlineRow ? inlineRowStyle : null),
+              flexShrink: 1,
+              alignSelf: "stretch",
+            }
+      }
     >
       {out}
     </Box>

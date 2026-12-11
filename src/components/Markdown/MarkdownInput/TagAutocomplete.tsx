@@ -2,12 +2,16 @@ import {
   AutocompletePanel,
   AutocompleteRow,
 } from "@components/Markdown/MarkdownInput/AutocompletePanel";
+import { TextAnimation } from "@components/Markdown/components/TextAnimation";
 import { TextEffect } from "@components/Markdown/components/TextEffect";
 import {
   resolveShadowStyle,
   shimmerFill,
 } from "@components/User/UserDisplayName";
-import { DISPLAY_NAME_EFFECTS } from "@mutualzz/types";
+import {
+  DISPLAY_NAME_EFFECTS,
+  MARKDOWN_TEXT_ANIMATIONS,
+} from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import {
   MARKDOWN_TAG_NAMES,
@@ -79,6 +83,24 @@ export const TagAutocomplete = ({
       ),
       pick: () => onSelectValue("color", name),
     }));
+  } else if (query.tagName === "anim") {
+    items = MARKDOWN_TEXT_ANIMATIONS.filter((animation) =>
+      animation.startsWith(query.query),
+    ).map((animation) => ({
+      id: animation,
+      label: (
+        <TextAnimation
+          animation={animation}
+          level="body-sm"
+          textColor="primary"
+          weight={700}
+        >
+          {t(`markdown.animations.${animation}`)}
+        </TextAnimation>
+      ),
+      description: animation,
+      pick: () => onSelectValue("anim", animation),
+    }));
   } else {
     items = DISPLAY_NAME_EFFECTS.filter((effect) =>
       effect.startsWith(query.query),
@@ -125,7 +147,9 @@ export const TagAutocomplete = ({
       ? t("markdown.tagSuggestions.tags")
       : query.tagName === "color"
         ? t("markdown.tagSuggestions.colors")
-        : t("markdown.tagSuggestions.effects");
+        : query.tagName === "anim"
+          ? t("markdown.tagSuggestions.animations")
+          : t("markdown.tagSuggestions.effects");
 
   return (
     <AutocompletePanel title={title}>

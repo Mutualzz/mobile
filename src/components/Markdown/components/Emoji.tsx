@@ -9,6 +9,7 @@ interface EmojiProps {
   name?: string;
   unicode?: string;
   inline?: boolean;
+  size?: number;
 }
 
 export const Emoji = ({
@@ -16,9 +17,10 @@ export const Emoji = ({
   unicode,
   name,
   inline = false,
+  size: sizeOverride,
 }: EmojiProps) => {
   const { openDefaultEmojiPreview } = useEmojiPreview();
-  const size = isEmojiOnly ? 36 : 22;
+  const size = sizeOverride ?? (isEmojiOnly ? 36 : 22);
   const value = unicode ?? "";
 
   if (!value) return null;
