@@ -1,6 +1,7 @@
 import { Paper } from "@components/Paper";
 import { AvatarStudioMethodCards } from "@components/Avatar/AvatarStudioMethodCards";
 import { Button } from "@components/Button";
+import { CosmeticsField } from "@components/CosmeticCreator/CosmeticsField";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { UserAvatar } from "@components/User/UserAvatar";
 import {
@@ -208,6 +209,15 @@ export const UserProfileSettings = observer(() => {
           >
             {t("profile.customizeProfile")}
           </Button>
+        </SettingsCard>
+      </SettingsStackSection>
+
+      <SettingsStackSection
+        title={t("profile.inspector.appearance.cosmetics")}
+        description={t("profile.inspector.appearance.cosmeticsHint")}
+      >
+        <SettingsCard>
+          <CosmeticsField spaceId={null} />
         </SettingsCard>
       </SettingsStackSection>
 

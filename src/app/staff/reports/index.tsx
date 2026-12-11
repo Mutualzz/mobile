@@ -41,6 +41,7 @@ const targetTypeValues = [
   "space",
   "theme",
   "font",
+  "cosmetic",
 ] as const;
 
 function getTakedownKey(targetType: string) {

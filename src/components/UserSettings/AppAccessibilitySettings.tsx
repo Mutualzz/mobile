@@ -7,6 +7,10 @@ import {
 import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
 import { useAppStore } from "@hooks/useStores";
 import {
+  COSMETIC_ANIMATION_MODE_OPTIONS,
+  type CosmeticAnimationMode,
+} from "@mutualzz/types";
+import {
   type AppLocale,
   localeNativeNames,
   supportedLocales,
@@ -70,6 +74,7 @@ const AppLanguageSettings = observer(() => {
 export const AppAccessibilitySettings = observer(() => {
   const { t } = useTranslation("settings");
   const app = useAppStore();
+  const openPicker = useSettingsOptionSheet();
   const settings = app.settings;
 
   if (!settings) return null;
@@ -85,6 +90,31 @@ export const AppAccessibilitySettings = observer(() => {
             settings.patchSettings({ reducedMotion: checked });
             void settings.sync();
           }}
+        />
+        <SettingsSelectRow
+          title={t("accessibility.cosmeticAnimation")}
+          description={t("accessibility.cosmeticAnimationDescription")}
+          value={t(
+            `accessibility.cosmeticAnimationModes.${settings.cosmeticAnimation}`,
+          )}
+          onPress={() =>
+            openPicker({
+              key: "cosmetic-animation-picker",
+              title: t("accessibility.cosmeticAnimation"),
+              caption: t("accessibility.cosmeticAnimationDescription"),
+              options: COSMETIC_ANIMATION_MODE_OPTIONS.map((mode) => ({
+                value: mode,
+                label: t(`accessibility.cosmeticAnimationModes.${mode}`),
+              })),
+              selected: settings.cosmeticAnimation,
+              onSelect: (value) => {
+                settings.patchSettings({
+                  cosmeticAnimation: value as CosmeticAnimationMode,
+                });
+                void settings.sync();
+              },
+            })
+          }
         />
         <SettingsToggleRow
           title={t("accessibility.highContrast")}

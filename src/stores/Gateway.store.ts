@@ -3,6 +3,7 @@ import { Logger } from "@mutualzz/logger";
 import type { BridgeServerSettings } from "@app-types/bridge";
 import { BitField, userFlags } from "@mutualzz/bitfield";
 import type {
+  APICosmetic,
   APIMessage,
   APIMessageReactionEvent,
   APIMessageReactionRemoveAllEvent,
@@ -106,7 +107,10 @@ import { openWebSocket } from "@utils/openWebSocket";
 import { MOBILE_USER_AGENT } from "@utils/appVersion";
 import { dismissCallNotification } from "@utils/androidMessageNotification";
 import i18n from "../i18n";
-import { themeFontRemovedText } from "@components/Inbox/spaceNotificationText";
+import {
+  cosmeticRemovedText,
+  themeFontRemovedText,
+} from "@components/Inbox/spaceNotificationText";
 import {
   addMediaChangedListener,
   startWatchingMedia,
@@ -114,6 +118,7 @@ import {
 } from "media-session";
 import { buildListeningActivity } from "@presence/mediaApps";
 import { resolveMediaArtworkUrl } from "@presence/mediaArtwork";
+import { recordIncomingFlight } from "@utils/sendFlight";
 
 export const GatewayStatus = {
   CONNECTING: 0,
@@ -1368,6 +1373,15 @@ export class GatewayStore {
     this.dispatchHandlers.set(GatewayDispatchEvents.Ready, this.onReady);
     this.dispatchHandlers.set(GatewayDispatchEvents.Resume, this.onResume);
 
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.CosmeticUpdate,
+      this.onCosmeticUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.CosmeticDelete,
+      this.onCosmeticDelete,
+    );
+
     // User
     this.dispatchHandlers.set(
       GatewayDispatchEvents.UserUpdate,
@@ -2541,6 +2555,12 @@ export class GatewayStore {
     }
 
     this.app.typing.stoppedTyping(payload.channelId, payload.authorId);
+    if (
+      payload.authorId !== this.app.account?.id &&
+      this.app.channels.activeId === payload.channelId &&
+      !channel.messages.hasNewer
+    )
+      recordIncomingFlight(payload.id);
     const message = channel.messages.add(payload);
     channel.updateLastMessage(message);
     this.app.queue.handleIncomingMessage(payload);
@@ -3236,6 +3256,8 @@ export class GatewayStore {
     this.app.notifications.handleCreate(payload);
     if (payload.type === "theme_font_removed")
       this.app.toasts.info(themeFontRemovedText(payload, i18n.t));
+    if (payload.type === "cosmetic_removed")
+      this.app.toasts.info(cosmeticRemovedText(payload, i18n.t));
   };
 
   private onNotificationRead = (payload: { ids: string[]; readAt: string }) => {
@@ -3574,6 +3596,14 @@ export class GatewayStore {
     if (!post) return;
 
     post.bumpLikeCount(1);
+  };
+
+  private onCosmeticUpdate = (cosmetic: APICosmetic) => {
+    this.app.cosmetics.upsert(cosmetic);
+  };
+
+  private onCosmeticDelete = ({ id }: { id: string }) => {
+    this.app.cosmetics.remove(id);
   };
 
   private onPostLikeRemove = (payload: { postId: string; userId: string }) => {

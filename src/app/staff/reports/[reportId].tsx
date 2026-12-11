@@ -169,6 +169,27 @@ function ReportContentPreview({
     return <ReportedFont {...content.data} />;
   }
 
+  if (content.type === "cosmetic") {
+    const { cosmetic, author } = content.data;
+    const authorName =
+      author?.globalName || author?.username || t("report.content.unknown");
+
+    return (
+      <Box style={{ gap: 4 }}>
+        <Typography level="body-sm" weight={700}>
+          {cosmetic.name}
+        </Typography>
+        <Typography level="body-xs" textColor="muted">
+          {t(`report.content.cosmeticKinds.${cosmetic.kind}`)} ·{" "}
+          {t("report.content.byAuthor", { author: authorName })}
+        </Typography>
+        {cosmetic.description && (
+          <Typography level="body-sm">{cosmetic.description}</Typography>
+        )}
+      </Box>
+    );
+  }
+
   if (content.type === "space") {
     const { space } = content.data;
     const ownerName =

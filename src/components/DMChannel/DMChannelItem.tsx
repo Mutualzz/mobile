@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { CosmeticNameplate } from "@components/Cosmetics/CosmeticNameplate";
 import { useGroupDMActions } from "@components/DMChannel/GroupDMActionsPage";
 import { UserTypingTrio } from "@components/UserTypingTrio";
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
@@ -36,6 +38,7 @@ export const DMChannelItem = observer(({ channel }: Props) => {
   const { open: openUserActions } = useUserActions();
   const openGroupActions = useGroupDMActions();
 
+  const [pressed, setPressed] = useState(false);
   const active = app.channels.activeId === channel.id;
   const chatVisible =
     active && app.chatPanels["@me"] === "chat" && pathname !== "/@me/friends";
@@ -102,6 +105,8 @@ export const DMChannelItem = observer(({ channel }: Props) => {
   return (
     <Pressable
       onPress={openChannel}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       onLongPress={
         channel.type === ChannelType.DM && recipient
           ? () => openUserActions({ user: recipient, insideDMs: true })
@@ -124,6 +129,14 @@ export const DMChannelItem = observer(({ channel }: Props) => {
           opacity: rowOpacity,
         }}
       >
+        {channel.type === ChannelType.DM && recipient && (
+          <CosmeticNameplate
+            userId={recipient.id}
+            pressed={pressed}
+            active={active}
+            radius={6}
+          />
+        )}
         <DMChannelIcon channel={channel} size={AVATAR_SIZE} presence />
 
         <Box style={{ flex: 1, minWidth: 0 }}>

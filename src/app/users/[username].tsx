@@ -136,6 +136,7 @@ const ProfilePageContent = observer(
           member={member}
           view={view}
           onCustomizeWidgets={() => router.push("/settings/profile-editor")}
+          cosmetics="page"
         />
       </Screen>
     );

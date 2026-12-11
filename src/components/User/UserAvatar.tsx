@@ -1,3 +1,11 @@
+import {
+  type AvatarCosmeticOverrides,
+  CosmeticDecoration,
+} from "@components/Cosmetics/CosmeticDecoration";
+import {
+  CosmeticPressProvider,
+  useCosmeticPressHandlers,
+} from "@components/Cosmetics/CosmeticMotion";
 import { Paper } from "@components/Paper";
 import { StatusBadge } from "@components/StatusBadge";
 import { UserIcon } from "phosphor-react-native";
@@ -17,6 +25,7 @@ import {
 } from "@mutualzz/ui-native";
 import { useAppStore } from "@hooks/useStores";
 import type { AccountStore } from "@stores/Account.store";
+import { resolveEquippedCosmeticId } from "@stores/Cosmetic.store";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { User } from "@stores/objects/User";
 import { observer } from "mobx-react-lite";
@@ -38,6 +47,7 @@ interface UserAvatarProps extends AvatarProps {
   showInvisible?: boolean;
   speaking?: boolean;
   typing?: boolean;
+  cosmeticOverrides?: AvatarCosmeticOverrides;
 }
 
 const baseSizeMap: Record<Size, number> = {
@@ -56,12 +66,14 @@ export const UserAvatar = observer(
     showInvisible,
     speaking = false,
     typing = false,
+    cosmeticOverrides,
     size: sizeProp,
     style,
     ...props
   }: UserAvatarProps) => {
     const app = useAppStore();
     const { theme } = useTheme();
+    const { pressed, handlers: pressHandlers } = useCosmeticPressHandlers();
 
     const resolvedUser = user
       ? isStoreUser(user)
@@ -140,13 +152,39 @@ export const UserAvatar = observer(
       </Paper>
     );
 
+    const resolveDecorationSpec = () => {
+      if (cosmeticOverrides && "decoration" in cosmeticOverrides)
+        return cosmeticOverrides.decoration ?? null;
+      if (!resolvedUser) return null;
+
+      const cosmeticId = resolveEquippedCosmeticId(
+        "decoration",
+        app.users.get(resolvedUser.id)?.equippedCosmetics,
+        member?.equippedCosmetics,
+      );
+      return cosmeticId ? (app.cosmetics.get(cosmeticId)?.spec ?? null) : null;
+    };
+    const decorationSpec = resolveDecorationSpec();
+    const decoratedBody = decorationSpec ? (
+      <CosmeticDecoration spec={decorationSpec} size={size}>
+        {avatarBody}
+      </CosmeticDecoration>
+    ) : (
+      avatarBody
+    );
+
     const showBadge = badge && (!!status || typing);
 
-    if (!showBadge && !speaking) return avatarBody;
+    if (!showBadge && !speaking && !decorationSpec) return avatarBody;
 
     return (
-      <Box style={{ position: "relative", width: size, height: size }}>
-        {avatarBody}
+      <Box
+        style={{ position: "relative", width: size, height: size }}
+        {...(decorationSpec ? pressHandlers : {})}
+      >
+        <CosmeticPressProvider pressed={pressed}>
+          {decoratedBody}
+        </CosmeticPressProvider>
         {speaking && (
           <Box
             pointerEvents="none"

@@ -31,6 +31,7 @@ import {
   CheckIcon,
   PaperPlaneTiltIcon,
   PlanetIcon,
+  SparkleIcon,
   TextAaIcon,
   TrayIcon,
   WarningCircleIcon,
@@ -54,6 +55,7 @@ import {
 } from "./InboxParts";
 import {
   spaceNotificationText,
+  cosmeticRemovedText,
   themeFontRemovedText,
 } from "./spaceNotificationText";
 import { MentionedChannelItem, UnreadDMChannelItem } from "./ChannelInboxItems";
@@ -212,6 +214,15 @@ const NotificationEntry = observer(
               </IconBubble>
             ),
             text: themeFontRemovedText(notification, i18n.t),
+          };
+        case "cosmetic_removed":
+          return {
+            leading: (
+              <IconBubble>
+                <SparkleIcon size={18} weight="bold" color={iconColor} />
+              </IconBubble>
+            ),
+            text: cosmeticRemovedText(notification, i18n.t),
           };
       }
     })();

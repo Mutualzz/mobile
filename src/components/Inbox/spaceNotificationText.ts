@@ -11,6 +11,15 @@ export const themeFontRemovedText = (
     theme: notification.data.themeName ?? "",
   });
 
+export const cosmeticRemovedText = (
+  notification: APINotification,
+  t: TFunction,
+): string =>
+  t("notifications.cosmeticRemoved", {
+    ns: "common",
+    name: notification.data.cosmeticName ?? "",
+  });
+
 export const spaceNotificationText = (
   notification: APINotification,
   t: TFunction,

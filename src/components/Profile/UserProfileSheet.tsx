@@ -1,3 +1,4 @@
+import { useEquippedCosmeticSpec } from "@components/Cosmetics/useEquippedCosmeticSpec";
 import { IconButton } from "@components/IconButton";
 import { UserProfileBody } from "@components/Profile/UserProfileBody";
 import { useUserProfileView } from "@components/Profile/useUserProfileView";
@@ -47,6 +48,17 @@ export const UserProfileSheet = observer(
 
     const view = useUserProfileView(user, member?.spaceId);
     const { viewMember } = view;
+    const frameSpec = useEquippedCosmeticSpec(
+      "profileFrame",
+      user.id,
+      viewMember,
+    );
+    const framed = !!frameSpec?.layers.length;
+    const setSheetTransparent = pageScope?.setTransparent;
+
+    useEffect(() => {
+      setSheetTransparent?.(framed);
+    }, [framed, setSheetTransparent]);
 
     useEffect(() => {
       if (!isSelf) void app.relationships.resolveAll();
@@ -132,6 +144,7 @@ export const UserProfileSheet = observer(
         accountMenu={accountMenu}
         onAvatarPress={openFullProfile}
         onCustomizeWidgets={() => void go("/settings/profile-editor")}
+        cosmetics="sheet"
       >
         {!isSelf ? (
           <View

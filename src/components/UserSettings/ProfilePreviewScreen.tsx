@@ -50,11 +50,13 @@ const PreviewBody = observer(
     draftProfile,
     viewMember,
     onCustomizeWidgets,
+    cosmetics,
   }: {
     account: AccountStore;
     draftProfile: UserProfile;
     viewMember?: SpaceMember;
     onCustomizeWidgets: () => void;
+    cosmetics: "sheet" | "page";
   }) => {
     const baseSpaceView = useSpaceProfileView(account.id, null);
     const spaceView = viewMember
@@ -94,6 +96,7 @@ const PreviewBody = observer(
         user={account}
         view={view}
         onCustomizeWidgets={onCustomizeWidgets}
+        cosmetics={cosmetics}
       />
     );
   },
@@ -154,6 +157,7 @@ export const ProfilePreviewScreen = observer(
         draftProfile={draftProfile}
         viewMember={spaceSession?.member ?? undefined}
         onCustomizeWidgets={back}
+        cosmetics={mode === "page" ? "page" : "sheet"}
       />
     );
 

@@ -1,3 +1,5 @@
+import { CosmeticStore } from "./Cosmetic.store";
+import { CosmeticCreatorStore } from "./CosmeticCreator.store";
 import { unregisterDevicePushToken } from "@utils/pushNotifications";
 import { Logger } from "@mutualzz/logger";
 import {
@@ -92,10 +94,12 @@ export class AppStore {
   queue = new MessageQueue(this);
   themes = new ThemeStore(this);
   themeCreator = new ThemeCreatorStore();
+  cosmeticCreator = new CosmeticCreatorStore();
   profileEditor = new ProfileEditorStore();
   rest = new REST();
   users = new UserStore(this);
   expressions = new ExpressionsStore(this);
+  cosmetics = new CosmeticStore(this);
   readStates = new ReadStateStore(this);
   spaceNotifications = new SpaceNotificationSettingsStore(this);
   relationships = new RelationshipStore(this);
@@ -456,6 +460,7 @@ export class AppStore {
     this.rest.setToken(null);
     this.themes.reset();
     this.expressions.clear();
+    this.cosmetics.clear();
     this.readStates.clear();
     this.spaceNotifications.clear();
     this.relationships.clear();
