@@ -5,6 +5,8 @@ import { fixConnectionUrl } from "@utils/urls";
 import { MOBILE_USER_AGENT } from "@utils/appVersion";
 import { EventEmitter } from "events";
 import { Platform } from "react-native";
+import dayjs from "dayjs";
+import i18n from "../i18n";
 
 const os = Platform.OS;
 const client = "Mutualzz Mobile";
@@ -45,7 +47,20 @@ async function parseResponse<Data>(res: Response): Promise<Data> {
     }
 }
 
+function uploadLimitMessage(data: unknown): string | null {
+    if (!data || typeof data !== "object") return null;
+    const record = data as { code?: unknown; quota?: { resetsAt?: unknown } };
+    if (record.code !== "UPLOAD_LIMIT") return null;
+    if (typeof record.quota?.resetsAt !== "string") return null;
+    return i18n.t("composer.uploadLimitReached", {
+        ns: "chat",
+        time: dayjs(record.quota.resetsAt).format("h:mm A"),
+    });
+}
+
 function toError(data: unknown, status?: number): Error {
+    const uploadLimit = uploadLimitMessage(data);
+    if (uploadLimit) return new Error(uploadLimit);
     const message = formatRestError(
         data,
         status ? `Request failed (${status})` : "Request failed",

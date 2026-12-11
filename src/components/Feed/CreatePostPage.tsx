@@ -24,7 +24,13 @@ import type { GifResult } from "@utils/gifs";
 import { resolveGifSendUrl } from "@utils/gifs";
 import { expandCustomEmojiShortcodes } from "@utils/markdown/composerQueries";
 import { replaceRange } from "@utils/markdown/textUtils";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { formatBytes } from "@utils/attachments";
+import {
+  formatResetTime,
+  UPLOAD_QUOTA_QUERY_KEY,
+  useUploadQuota,
+} from "@hooks/useUploadQuota";
 import * as ImagePicker from "expo-image-picker";
 import { makeAutoObservable, observable } from "mobx";
 import { observer } from "mobx-react-lite";
@@ -123,6 +129,17 @@ const CreatePostPage = observer(
       () => new Date(Date.now() + DEFAULT_SCHEDULE_OFFSET_MS),
     );
 
+    const queryClient = useQueryClient();
+    const selectedUploadBytes = draft.assets.reduce(
+      (total, asset) => total + (asset.size ?? 0),
+      0,
+    );
+    const { data: uploadQuota } = useUploadQuota(null, draft.assets.length > 0);
+    const isOverUploadQuota =
+      !!uploadQuota &&
+      !uploadQuota.exempt &&
+      selectedUploadBytes > uploadQuota.remaining;
+
     const { mutate: submit, isPending } = useMutation({
       mutationFn: () =>
         app.posts.createPost(
@@ -143,6 +160,10 @@ const CreatePostPage = observer(
             : undefined,
         ),
       onSuccess: () => {
+        if (draft.assets.length > 0)
+          void queryClient.invalidateQueries({
+            queryKey: UPLOAD_QUOTA_QUERY_KEY,
+          });
         draft.reset();
         onPosted();
         void page.close();
@@ -175,6 +196,7 @@ const CreatePostPage = observer(
             name:
               asset.fileName ??
               `attachment.${asset.type === "video" ? "mp4" : "jpg"}`,
+            size: asset.fileSize ?? undefined,
           })),
       );
     };
@@ -295,7 +317,7 @@ const CreatePostPage = observer(
         </Box>
 
         <Button
-          disabled={!canSubmit || isPending}
+          disabled={!canSubmit || isPending || isOverUploadQuota}
           color="success"
           size="sm"
           onPress={() => submit()}
@@ -405,6 +427,26 @@ const CreatePostPage = observer(
                 ))}
               </Box>
             </ScrollView>
+          )}
+
+          {draft.assets.length > 0 && uploadQuota && !uploadQuota.exempt && (
+            <Typography
+              level="body-xs"
+              textColor={isOverUploadQuota ? undefined : "muted"}
+              style={
+                isOverUploadQuota ? { color: theme.colors.danger } : undefined
+              }
+            >
+              {isOverUploadQuota
+                ? t("composer.uploadQuotaOver", {
+                    remaining: formatBytes(uploadQuota.remaining),
+                    time: formatResetTime(uploadQuota.resetsAt),
+                  })
+                : t("composer.uploadQuotaLeft", {
+                    remaining: formatBytes(uploadQuota.remaining),
+                    limit: formatBytes(uploadQuota.limit),
+                  })}
+            </Typography>
           )}
 
           {draft.showScheduler && (

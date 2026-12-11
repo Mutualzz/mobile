@@ -38,6 +38,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView } from "react-native";
 import dayjs from "dayjs";
+import { formatBytes } from "@utils/attachments";
 
 const AUDIT_PAGE_LIMIT = 50;
 const NOTES_PAGE_LIMIT = 50;
@@ -133,7 +134,11 @@ const StaffUserScreen = () => {
   const actions = actionsData?.pages.flat() ?? [];
 
   const handleUpdated = (updated: APIPrivateUser) => {
-    queryClient.setQueryData(userQueryKey, updated);
+    queryClient.setQueryData<APIPrivateUser>(userQueryKey, (previous) => ({
+      ...updated,
+      lastSeenAt: previous?.lastSeenAt ?? null,
+      uploadQuota: previous?.uploadQuota,
+    }));
     queryClient.invalidateQueries({ queryKey: actionsQueryKey });
   };
 
@@ -441,6 +446,21 @@ const StaffUserScreen = () => {
                   : t("user.info.never")
               }
             />
+            {privateUser.uploadQuota && (
+              <DetailRow
+                label={t("user.info.uploadedToday")}
+                value={
+                  privateUser.uploadQuota.exempt
+                    ? t("user.info.uploadedTodayExempt", {
+                        used: formatBytes(privateUser.uploadQuota.used),
+                      })
+                    : t("user.info.uploadedTodayValue", {
+                        used: formatBytes(privateUser.uploadQuota.used),
+                        limit: formatBytes(privateUser.uploadQuota.limit),
+                      })
+                }
+              />
+            )}
             {isRestricted && (
               <DetailRow
                 label={t("user.info.restrictedUntil")}

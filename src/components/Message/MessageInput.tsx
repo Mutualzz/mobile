@@ -1,3 +1,4 @@
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { useExpressionPickerSheet } from "@components/Expression/ExpressionPicker";
 import { TimestampPickerPage } from "@components/Expression/TimestampPickerPage";
 import { IconButton } from "@components/IconButton";
@@ -71,7 +72,8 @@ import {
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Keyboard, Pressable } from "react-native";
+import { Image, Keyboard, Pressable, type View } from "react-native";
+import { recordSendFlight } from "@utils/sendFlight";
 import {
   schedulePresetLabel,
   usePickTimePage,
@@ -87,6 +89,13 @@ import {
 } from "@mutualzz/client";
 import { createScheduledMessage } from "@utils/createScheduledMessage";
 import dayjs from "dayjs";
+import { useQueryClient } from "@tanstack/react-query";
+import { formatBytes } from "@utils/attachments";
+import {
+  formatResetTime,
+  UPLOAD_QUOTA_QUERY_KEY,
+  useUploadQuota,
+} from "@hooks/useUploadQuota";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 
@@ -277,6 +286,7 @@ export const MessageInput = observer(({ channel }: Props) => {
     setPendingScheduleTime(null);
   }, [channel.id]);
   const typingCooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const composerRowRef = useRef<View>(null);
 
   const editingMessage =
     channel.messages.all.find((message) => message.editing) ?? null;
@@ -382,6 +392,26 @@ export const MessageInput = observer(({ channel }: Props) => {
   const canAttachFiles = isDM
     ? !denySendingMessages
     : !!space?.members.me?.canAttachFiles(channel);
+
+  const queryClient = useQueryClient();
+  const selectedUploadBytes = attachments.reduce(
+    (total, attachment) => total + (attachment.size ?? 0),
+    0,
+  );
+  const { data: uploadQuota } = useUploadQuota(
+    channel.id,
+    attachments.length > 0 && canAttachFiles && !editingMessage,
+  );
+  const isOverUploadQuota =
+    !!uploadQuota &&
+    !uploadQuota.exempt &&
+    selectedUploadBytes > uploadQuota.remaining;
+  const uploadQuotaOverText = uploadQuota
+    ? t("composer.uploadQuotaOver", {
+        remaining: formatBytes(uploadQuota.remaining),
+        time: formatResetTime(uploadQuota.resetsAt),
+      })
+    : "";
 
   const showExpressionPicker =
     !denySendingMessages &&
@@ -665,6 +695,7 @@ export const MessageInput = observer(({ channel }: Props) => {
         meId ?? "",
         currentMember,
         channel,
+        app.spaces.all.map((space) => space.id),
       ),
     );
   };
@@ -707,6 +738,9 @@ export const MessageInput = observer(({ channel }: Props) => {
     const repliedToId = replyingTo?.id;
     const mentionReply = app.replyMention;
 
+    if (!channel.messages.hasNewer)
+      recordSendFlight(nonce, composerRowRef.current);
+
     const msg = app.queue.add({
       id: nonce,
       content: text,
@@ -739,6 +773,10 @@ export const MessageInput = observer(({ channel }: Props) => {
       }
 
       await channel.sendMessage(msg.buildRequestBody(), msg);
+      if (fileList.length > 0)
+        void queryClient.invalidateQueries({
+          queryKey: UPLOAD_QUOTA_QUERY_KEY,
+        });
     } catch (e) {
       const error = formatRestError(e, t("unknownError"));
 
@@ -770,6 +808,10 @@ export const MessageInput = observer(({ channel }: Props) => {
         mentionReply: app.replyMention,
         scheduledFor: time,
       });
+      if (fileList.length > 0)
+        void queryClient.invalidateQueries({
+          queryKey: UPLOAD_QUOTA_QUERY_KEY,
+        });
       setContent("");
       setEntities([]);
       setSelection({ start: 0, end: 0 });
@@ -849,6 +891,11 @@ export const MessageInput = observer(({ channel }: Props) => {
     const stickerList = stickers;
     const fileList = canAttachFiles ? attachments : [];
 
+    if (isOverUploadQuota && fileList.length > 0) {
+      app.toasts.error(uploadQuotaOverText);
+      return;
+    }
+
     if (pendingScheduleTime) {
       await scheduleContent(pendingScheduleTime, text, stickerList, fileList);
       return;
@@ -880,6 +927,7 @@ export const MessageInput = observer(({ channel }: Props) => {
       meId ?? "",
       currentMember,
       channel,
+      app.spaces.all.map((space) => space.id),
     );
     insertIntoComposer(`:${label}:`);
   };
@@ -929,7 +977,9 @@ export const MessageInput = observer(({ channel }: Props) => {
     }
 
     return channel.name
-      ? t("composer.placeholder.channel", { channel: channel.name })
+      ? t("composer.placeholder.channel", {
+          channel: markdownToPlainText(channel.name),
+        })
       : t("composer.placeholder.channelFallback");
   })();
 
@@ -1219,6 +1269,25 @@ export const MessageInput = observer(({ channel }: Props) => {
         </Box>
       )}
 
+      {attachments.length > 0 && uploadQuota && !uploadQuota.exempt && (
+        <Box pb={1}>
+          <Typography
+            level="body-xs"
+            textColor={isOverUploadQuota ? undefined : "muted"}
+            style={
+              isOverUploadQuota ? { color: theme.colors.danger } : undefined
+            }
+          >
+            {isOverUploadQuota
+              ? uploadQuotaOverText
+              : t("composer.uploadQuotaLeft", {
+                  remaining: formatBytes(uploadQuota.remaining),
+                  limit: formatBytes(uploadQuota.limit),
+                })}
+          </Typography>
+        </Box>
+      )}
+
       {pendingScheduleTime && !editingMessage && (
         <Paper
           style={{
@@ -1260,6 +1329,7 @@ export const MessageInput = observer(({ channel }: Props) => {
       ) : null}
 
       <Box
+        ref={composerRowRef}
         style={{
           flexDirection: "row",
           alignItems: "center",
