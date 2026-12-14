@@ -11,12 +11,14 @@ import { SidebarSpace } from "@components/Space/SidebarSpace";
 import { useSpaceJoinSheet } from "@components/Space/SpaceJoinPage";
 import {
   CheckIcon,
+  CompassIcon,
   DotsSixVerticalIcon,
   PlusCircleIcon,
 } from "phosphor-react-native";
 import { useKeyboardChromeInset } from "@hooks/useKeyboardChromeInset";
 import { useBridgeListSync } from "@hooks/useBridgeListSync";
 import { useNavigateToModeHub } from "@hooks/useNavigateToModeHub";
+import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import { UnreadIndicator } from "@components/UnreadIndicator";
 import { useTheme } from "@mutualzz/ui-native";
@@ -33,6 +35,7 @@ export const SpacesSidebar = observer(() => {
   useBridgeListSync();
   const { navigateToModeHub, navigateToSpaceHub } = useNavigateToModeHub();
   const openJoinSpace = useSpaceJoinSheet();
+  const { navigate } = useAppNavigation();
   const pathname = usePathname();
   const tabBarInset = useKeyboardChromeInset();
   const isReordering = app.railReordering;
@@ -130,19 +133,34 @@ export const SpacesSidebar = observer(() => {
 
       <IconButton
         shape="circle"
-        color="primary"
         variant="soft"
-        padding={8}
         style={{
           alignSelf: "center",
           opacity: isReordering ? 0.35 : 1,
         }}
         size="md"
+        padding={10}
         accessibilityLabel={t("sidebar.createSpace")}
         disabled={isReordering}
         onPress={openJoinSpace}
       >
         <PlusCircleIcon weight="fill" />
+      </IconButton>
+
+      <IconButton
+        shape="circle"
+        variant="soft"
+        style={{
+          alignSelf: "center",
+          opacity: isReordering ? 0.35 : 1,
+        }}
+        size="md"
+        padding={10}
+        accessibilityLabel={t("sidebar.explore")}
+        disabled={isReordering}
+        onPress={() => navigate("/explore")}
+      >
+        <CompassIcon weight="fill" />
       </IconButton>
 
       {canReorderSpaces ? (
