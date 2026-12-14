@@ -87,9 +87,26 @@ interface AtomicSpan {
 function findAtomicSpans(
   value: string,
   mentionEntities: { start: number; end: number }[],
+  customEmojiLabels: string[],
 ): AtomicSpan[] {
   "worklet";
   const spans: AtomicSpan[] = [];
+
+  if (customEmojiLabels.length > 0) {
+    const shortcodeRe = /:([^\s:]+):/g;
+    let shortcode: RegExpExecArray | null;
+    while ((shortcode = shortcodeRe.exec(value))) {
+      if (!customEmojiLabels.includes(shortcode[1])) {
+        shortcodeRe.lastIndex = shortcode.index + 1;
+        continue;
+      }
+      spans.push({
+        start: shortcode.index,
+        end: shortcode.index + shortcode[0].length,
+        type: "mention-here",
+      });
+    }
+  }
 
   const customEmojiRe = /<a?:[^:]+:\d+>/g;
   let m: RegExpExecArray | null;
@@ -225,6 +242,7 @@ function scanMarkers(
 export function liveMarkdownParser(
   rawValue: string,
   mentionEntities: { start: number; end: number }[] = [],
+  customEmojiLabels: string[] = [],
 ): MarkdownRange[] {
   "worklet";
   const { masked: value, escapes } = maskEscapes(rawValue);
@@ -233,7 +251,11 @@ export function liveMarkdownParser(
     start,
     length: 1,
   }));
-  const atomicSpans = findAtomicSpans(value, mentionEntities);
+  const atomicSpans = findAtomicSpans(
+    value,
+    mentionEntities,
+    customEmojiLabels,
+  );
 
   for (const span of atomicSpans) {
     ranges.push({

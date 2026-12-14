@@ -4,15 +4,15 @@ import { observer } from "mobx-react-lite";
 import { useLocalSearchParams } from "expo-router";
 
 const SpaceRoleEditPage = () => {
-    const { roleId } = useLocalSearchParams<{ roleId: string }>();
-    const { space } = useRequireSpaceSettingsAccess();
+  const { roleId } = useLocalSearchParams<{ roleId: string }>();
+  const { space } = useRequireSpaceSettingsAccess();
 
-    if (!space || !roleId) return null;
+  if (!space || !roleId) return null;
 
-    const role = space.roles.get(roleId);
-    if (!role) return null;
+  const role = space.roles.get(roleId);
+  if (!role) return null;
 
-    return <SpaceRoleEditScreen space={space} role={role} />;
+  return <SpaceRoleEditScreen space={space} role={role} />;
 };
 
 export default observer(SpaceRoleEditPage);

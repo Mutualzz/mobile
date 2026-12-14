@@ -44,7 +44,7 @@ const EmptyDMState = () => {
 export const DMContentPane = observer(() => {
   const app = useAppStore();
   const { theme } = useTheme();
-  const composerVisible = useScreenComposer();
+  const composerActive = useScreenComposer();
   const openAddRecipient = useGroupDMAddRecipientSheet();
   const openGroupActions = useGroupDMActions();
   const { open: openUserActions } = useUserActions();
@@ -92,7 +92,7 @@ export const DMContentPane = observer(() => {
         }
       />
       <DMCallView channel={channel} />
-      <ChatComposerPane channel={channel} composerVisible={composerVisible} />
+      <ChatComposerPane channel={channel} composerActive={composerActive} />
     </Screen>
   );
 });

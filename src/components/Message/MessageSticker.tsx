@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LONG_PRESS_DELAY,
+  useMessageLongPress,
+} from "@contexts/MessageLongPress.context";
 import { useEmojiPreview } from "@hooks/useEmojiPreview";
 import type { Expression } from "@stores/objects/Expression";
 import { Image } from "expo-image";
@@ -10,12 +14,15 @@ interface Props {
 
 export const MessageSticker = ({ sticker, size = 160 }: Props) => {
   const { openStickerPreview } = useEmojiPreview();
+  const onLongPress = useMessageLongPress();
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={sticker.name}
       onPress={() => openStickerPreview(sticker)}
+      onLongPress={onLongPress}
+      delayLongPress={MESSAGE_LONG_PRESS_DELAY}
       style={{
         width: size,
         height: size,

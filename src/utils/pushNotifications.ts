@@ -63,7 +63,7 @@ export async function sendBackgroundNotificationReply(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      Authorization: token,
       accept: "application/json",
       "User-Agent": MOBILE_USER_AGENT,
       type: "Mobile",

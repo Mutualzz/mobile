@@ -1,10 +1,13 @@
 import { RoleName } from "@components/Role/RoleName";
+import { ChannelName } from "@components/Channel/ChannelName";
 import { MemberListItem } from "@components/MemberList/MemberListItem";
 import { MembersPanelBackButton } from "@components/Navigation/MembersPanelBackButton";
 import { Screen, ScreenHeader } from "@components/Screen/Screen";
+import { SheetPage } from "@components/Sheet/SheetPage";
 import { MemberRowSkeleton, SkeletonGroup } from "@components/Skeletons";
 import { useChatMembersFocusTarget } from "@contexts/ChatPanels.context";
 import { useOpenUserProfile } from "@hooks/useOpenUserProfile";
+import { useSheet } from "@hooks/useSheet";
 import { useUserActions } from "@hooks/useUserActions";
 import { useAppStore } from "@hooks/useStores";
 import {
@@ -53,6 +56,7 @@ interface CollapsedGroups {
 
 interface Props {
   channel: Channel;
+  inSheet?: boolean;
 }
 
 const EMPTY_GROUP_IDS = new Set<string>();
@@ -195,7 +199,7 @@ const MemberListPlaceholder = () => {
   );
 };
 
-export const MemberListPanel = observer(({ channel }: Props) => {
+export const MemberListPanel = observer(({ channel, inSheet }: Props) => {
   const { t } = useTranslation("chat");
   const app = useAppStore();
   const { theme } = useTheme();
@@ -238,7 +242,7 @@ export const MemberListPanel = observer(({ channel }: Props) => {
   );
 
   const windowChannelId = store?.channelId;
-  const listReachable = app.chatPanels.spaces !== "channels";
+  const listReachable = inSheet || app.chatPanels.spaces !== "channels";
 
   useEffect(() => {
     if (!spaceId || !listReachable) return;
@@ -371,7 +375,41 @@ export const MemberListPanel = observer(({ channel }: Props) => {
     ],
   );
 
-  const contentBottomPadding = 24 + insets.bottom;
+  const contentBottomPadding = 24 + (inSheet ? 0 : insets.bottom);
+
+  const memberRows = !storeMatchesChannel ? (
+    <MemberListPlaceholder />
+  ) : visibleRows.length === 0 ? (
+    <Typography
+      level="body-sm"
+      textColor="muted"
+      style={{ textAlign: "center", padding: 24, flex: 1 }}
+    >
+      {t("noMembersToShow")}
+    </Typography>
+  ) : (
+    <View style={{ flex: 1, minHeight: 0 }}>
+      <FlashList
+        key={channelId}
+        data={visibleRows}
+        extraData={rows}
+        renderItem={renderItem}
+        keyExtractor={(row) =>
+          row.kind === "header"
+            ? `header-${row.group.id}`
+            : `row-${row.absoluteIndex}`
+        }
+        getItemType={(row) => row.kind}
+        onViewableItemsChanged={handleViewableItemsChanged}
+        drawDistance={400}
+        contentContainerStyle={{ paddingBottom: contentBottomPadding }}
+      />
+    </View>
+  );
+
+  if (inSheet) {
+    return <SheetPage scrollable={false}>{memberRows}</SheetPage>;
+  }
 
   return (
     <Screen
@@ -424,35 +462,31 @@ export const MemberListPanel = observer(({ channel }: Props) => {
         </View>
       </ScreenHeader>
 
-      {!storeMatchesChannel ? (
-        <MemberListPlaceholder />
-      ) : visibleRows.length === 0 ? (
-        <Typography
-          level="body-sm"
-          textColor="muted"
-          style={{ textAlign: "center", padding: 24, flex: 1 }}
-        >
-          {t("noMembersToShow")}
-        </Typography>
-      ) : (
-        <View style={{ flex: 1, minHeight: 0 }}>
-          <FlashList
-            key={channelId}
-            data={visibleRows}
-            extraData={rows}
-            renderItem={renderItem}
-            keyExtractor={(row) =>
-              row.kind === "header"
-                ? `header-${row.group.id}`
-                : `row-${row.absoluteIndex}`
-            }
-            getItemType={(row) => row.kind}
-            onViewableItemsChanged={handleViewableItemsChanged}
-            drawDistance={400}
-            contentContainerStyle={{ paddingBottom: contentBottomPadding }}
-          />
-        </View>
-      )}
+      {memberRows}
     </Screen>
   );
 });
+
+export function useMemberListSheet() {
+  const { show } = useSheet();
+  const { t } = useTranslation("chat");
+
+  return useCallback(
+    (channel: Channel) =>
+      show(<MemberListPanel channel={channel} inSheet />, {
+        key: `member-list-${channel.id}`,
+        title: t("mentions.members"),
+        subtitleNode: (
+          <ChannelName
+            hash
+            name={channel.name}
+            spaceId={channel.spaceId}
+            level="body-xs"
+            textColor="muted"
+          />
+        ),
+        size: "tall",
+      }),
+    [show, t],
+  );
+}

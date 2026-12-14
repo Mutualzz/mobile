@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LONG_PRESS_DELAY,
+  useMessageLongPress,
+} from "@contexts/MessageLongPress.context";
 import { Paper } from "@components/Paper";
 import { PostEmbedPreview } from "@components/Feed/PostEmbedPreview";
 import { ChatPanelsGestureBlocker } from "@contexts/ChatPanels.context";
@@ -47,6 +51,7 @@ export const MessageEmbed = observer(
       : Math.min(width - 80, 560);
     const spotifyEmbedHeight = useScaledSquareSize(80);
     const youtubeHeight = Math.round(maxEmbedWidth * (9 / 16));
+    const onLongPress = useMessageLongPress();
 
     if (embed.spotify) {
       return (
@@ -238,6 +243,7 @@ export const MessageEmbed = observer(
                 textColor="secondary"
                 truncate="single"
                 onPress={siteUrl ? () => openUrl(app, siteUrl) : undefined}
+                onLongPress={onLongPress}
                 style={styles.siteName}
               >
                 {siteName}
@@ -249,6 +255,7 @@ export const MessageEmbed = observer(
               weight="bold"
               textColor={embed.url ? theme.colors.info : "primary"}
               onPress={embed.url ? () => openUrl(app, embed.url) : undefined}
+              onLongPress={onLongPress}
             >
               {embed.title}
             </Typography>
@@ -261,6 +268,8 @@ export const MessageEmbed = observer(
           {embed.image && !embed.media ? (
             <Pressable
               onPress={() => openUrl(app, embed.url)}
+              onLongPress={onLongPress}
+              delayLongPress={MESSAGE_LONG_PRESS_DELAY}
               style={styles.imagePressable}
             >
               <Image

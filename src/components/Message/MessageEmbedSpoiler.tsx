@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LONG_PRESS_DELAY,
+  useMessageLongPress,
+} from "@contexts/MessageLongPress.context";
 import { Paper } from "@components/Paper";
 import { useAppStore } from "@hooks/useStores";
 import { type PropsWithChildren, useState } from "react";
@@ -24,6 +28,7 @@ export const MessageEmbedSpoiler = ({
   const app = useAppStore();
   const revealAll = app.settings?.revealAllSpoilers ?? false;
   const [revealed, setRevealed] = useState(revealAll);
+  const onLongPress = useMessageLongPress();
 
   if (!spoiler) return <>{children}</>;
 
@@ -39,6 +44,8 @@ export const MessageEmbedSpoiler = ({
   return (
     <Pressable
       onPress={() => setRevealed(true)}
+      onLongPress={onLongPress}
+      delayLongPress={MESSAGE_LONG_PRESS_DELAY}
       disabled={revealed}
       style={[frameStyle, style]}
     >

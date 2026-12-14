@@ -11,7 +11,11 @@ import type {
   MarkdownTextInputProps,
 } from "@expensify/react-native-live-markdown";
 import { normalizeTypography } from "@mutualzz/ui-core";
-import type { MentionType, Snowflake } from "@mutualzz/types";
+import {
+  ExpressionType,
+  type MentionType,
+  type Snowflake,
+} from "@mutualzz/types";
 import {
   type PaperProps,
   MAX_FONT_SCALE_MULTIPLIER,
@@ -30,6 +34,10 @@ import {
   type MarkdownTagName,
 } from "@utils/markdown/composerQueries";
 import { applyEmojiTransforms } from "@utils/markdown/emojiTransforms";
+import {
+  buildDeduplicatedEmojiLabels,
+  canUseCustomEmoji,
+} from "@utils/expressions";
 import {
   getActiveTagValue,
   getActiveWrappers,
@@ -157,6 +165,28 @@ export const MarkdownInput = observer(
 
     const channel = channelId ? app.channels.get(channelId) : null;
 
+    const customEmojiLabels = useMemo(() => {
+      const me = channel?.spaceId
+        ? app.spaces.get(channel.spaceId)?.members.me
+        : null;
+      const joinedSpaceIds = app.spaces.all.map((space) => space.id);
+      const usableEmojis = app.expressions.all.filter(
+        (expression) =>
+          expression.type === ExpressionType.Emoji &&
+          canUseCustomEmoji(
+            app.account?.id ?? "",
+            expression,
+            me,
+            channel,
+            joinedSpaceIds,
+          ),
+      );
+      const labels = buildDeduplicatedEmojiLabels(usableEmojis);
+      return usableEmojis.map(
+        (expression) => labels.get(expression) ?? expression.name,
+      );
+    }, [app.account?.id, app.expressions.all, app.spaces.all, channel]);
+
     const fontResolver = useNativeFontResolver();
     const metrics = useMemo(
       () =>
@@ -262,9 +292,9 @@ export const MarkdownInput = observer(
     const parser = useCallback(
       (text: string) => {
         "worklet";
-        return liveMarkdownParser(text, entities);
+        return liveMarkdownParser(text, entities, customEmojiLabels);
       },
-      [entities],
+      [entities, customEmojiLabels],
     );
 
     const applyReplacement = useCallback(

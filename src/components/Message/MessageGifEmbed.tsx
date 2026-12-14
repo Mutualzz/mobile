@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LONG_PRESS_DELAY,
+  useMessageLongPress,
+} from "@contexts/MessageLongPress.context";
 import { IconButton } from "@components/IconButton";
 import { useGifOnScreen } from "@hooks/useGifOnScreen";
 import { useTheme } from "@mutualzz/ui-native";
@@ -32,7 +36,10 @@ interface Props {
   autoplay?: boolean;
 }
 
-interface NaturalSize { width: number; height: number }
+interface NaturalSize {
+  width: number;
+  height: number;
+}
 
 const VIDEO_URL_PATTERN = /\.(mp4|webm)(\?|$)/i;
 
@@ -96,7 +103,8 @@ export function MessageGifEmbed({
   const maxHeight = compact ? 220 : MESSAGE_GIF_MAX_HEIGHT;
 
   const isVideo = VIDEO_URL_PATTERN.test(mediaUrl);
-  const posterUri = imageUrl && !VIDEO_URL_PATTERN.test(imageUrl) ? imageUrl : null;
+  const posterUri =
+    imageUrl && !VIDEO_URL_PATTERN.test(imageUrl) ? imageUrl : null;
   const sizingUri = imageUrl || (!isVideo ? mediaUrl : null);
   const cacheKey = cacheKeyFor(mediaUrl, imageUrl);
 
@@ -155,6 +163,8 @@ export function MessageGifEmbed({
     [naturalSize, maxWidth, maxHeight],
   );
 
+  const onLongPress = useMessageLongPress();
+
   const openPage = () => {
     if (!pageUrl) return;
     void openExternalLink(appStore, pageUrl);
@@ -185,6 +195,8 @@ export function MessageGifEmbed({
         {isVideo ? (
           <Pressable
             onPress={() => setActivated(true)}
+            onLongPress={onLongPress}
+            delayLongPress={MESSAGE_LONG_PRESS_DELAY}
             onHoverIn={() => setHovering(true)}
             onHoverOut={() => setHovering(false)}
             style={styles.media}
@@ -210,7 +222,9 @@ export function MessageGifEmbed({
         ) : (
           <Pressable
             onPress={openPage}
-            disabled={!pageUrl}
+            onLongPress={onLongPress}
+            delayLongPress={MESSAGE_LONG_PRESS_DELAY}
+            disabled={!pageUrl && !onLongPress}
             style={styles.media}
           >
             <ExpoImage

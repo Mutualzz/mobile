@@ -99,9 +99,8 @@ export const TypingIndicator = observer(({ channelId }: Props) => {
         flexDirection: "row",
         flexWrap: "wrap",
         alignItems: "center",
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-        flexShrink: 0,
+        flex: 1,
+        minWidth: 0,
       }}
     >
       {text}
