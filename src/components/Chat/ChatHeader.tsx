@@ -164,7 +164,13 @@ export const ChatHeaderChannelIcon = observer(
       );
     }
 
-    return <ChannelIcon type={channel.type} size={iconSize} />;
+    return (
+      <ChannelIcon
+        type={channel.type}
+        isForumPost={channel.isForumPost}
+        size={iconSize}
+      />
+    );
   },
 );
 

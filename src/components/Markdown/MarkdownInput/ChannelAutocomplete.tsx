@@ -65,7 +65,11 @@ export const ChannelAutocomplete = observer(
             onPress={() => onSelect(candidate)}
             start={
               <>
-                <ChannelIcon type={candidate.type} size={18} />
+                <ChannelIcon
+                  type={candidate.type}
+                  isForumPost={candidate.isForumPost}
+                  size={18}
+                />
                 <ChannelName
                   name={candidate.name}
                   spaceId={candidate.spaceId}

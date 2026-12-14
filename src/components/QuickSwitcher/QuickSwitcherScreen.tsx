@@ -83,7 +83,11 @@ const ResultIcon = observer(({ result }: { result: QuickSwitcherResult }) => {
         },
       ]}
     >
-      <ChannelIcon type={channel.type} size={18} />
+      <ChannelIcon
+        type={channel.type}
+        isForumPost={channel.isForumPost}
+        size={18}
+      />
     </View>
   );
 });

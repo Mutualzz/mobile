@@ -40,7 +40,12 @@ export const ChannelEntityIcon = observer(
         {channel.isCategory ? (
           <FolderIcon size={18} weight="fill" color={iconColor} />
         ) : (
-          <ChannelIcon type={channel.type} size={18} color={iconColor} />
+          <ChannelIcon
+            type={channel.type}
+            isForumPost={channel.isForumPost}
+            size={18}
+            color={iconColor}
+          />
         )}
       </View>
     );

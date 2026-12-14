@@ -62,7 +62,11 @@ export const ChannelLink = observer(
         }
       >
         {visibleChannel ? (
-          <ChannelIcon type={visibleChannel.type} size={14} />
+          <ChannelIcon
+            type={visibleChannel.type}
+            isForumPost={visibleChannel.isForumPost}
+            size={14}
+          />
         ) : null}
         {visibleChannel?.space && visibleChannel.name ? (
           <ChannelName

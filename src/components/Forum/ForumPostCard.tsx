@@ -17,7 +17,7 @@ import dayjs from "dayjs";
 import { observer } from "mobx-react-lite";
 import {
   ChatCircleIcon,
-  ChatsTeardropIcon,
+  ChatTeardropTextIcon,
   LockSimpleIcon,
   PushPinIcon,
 } from "phosphor-react-native";
@@ -264,7 +264,7 @@ export const ForumPostCard = observer(({ post, forum, layout }: Props) => {
                     resizeMode="cover"
                   />
                 ) : (
-                  <ChatsTeardropIcon
+                  <ChatTeardropTextIcon
                     size={32}
                     weight="fill"
                     color={mutedColor}

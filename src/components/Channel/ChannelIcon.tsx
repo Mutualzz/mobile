@@ -3,6 +3,7 @@ import { useTheme } from "@mutualzz/ui-native";
 import {
   ChatsCircleIcon,
   ChatsTeardropIcon,
+  ChatTeardropTextIcon,
   HashIcon,
   LockKeyIcon,
   SpeakerSimpleHighIcon,
@@ -13,9 +14,15 @@ import {
 interface Props extends Omit<IconProps, "type"> {
   type: ChannelType;
   voiceActive?: boolean;
+  isForumPost?: boolean;
 }
 
-export const ChannelIcon = ({ type, voiceActive, ...props }: Props) => {
+export const ChannelIcon = ({
+  type,
+  voiceActive,
+  isForumPost,
+  ...props
+}: Props) => {
   const { theme } = useTheme();
   const color = theme.typography.colors.secondary;
 
@@ -38,6 +45,15 @@ export const ChannelIcon = ({ type, voiceActive, ...props }: Props) => {
         <ChatsTeardropIcon color={color} size={16} weight="fill" {...props} />
       );
     case ChannelType.PublicThread:
+      if (isForumPost)
+        return (
+          <ChatTeardropTextIcon
+            color={color}
+            size={16}
+            weight="fill"
+            {...props}
+          />
+        );
       return (
         <ChatsCircleIcon color={color} size={16} weight="fill" {...props} />
       );

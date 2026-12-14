@@ -42,6 +42,7 @@ import { IconButton } from "@components/IconButton";
 import {
   ArrowDownIcon,
   ChatsCircleIcon,
+  ChatTeardropTextIcon,
   HashIcon,
 } from "phosphor-react-native";
 
@@ -88,6 +89,7 @@ const SpaceEndMessage = ({
   const { t } = useTranslation("chat");
   const endIconSize = useScaledSquareSize(64);
   const isThread = channel?.isThread ?? false;
+  const isForumPost = channel?.isForumPost ?? false;
 
   return (
     <Box style={styles.endMessage}>
@@ -96,7 +98,13 @@ const SpaceEndMessage = ({
         elevation={10}
         style={[styles.endIcon, { width: endIconSize, height: endIconSize }]}
       >
-        {isThread ? (
+        {isForumPost ? (
+          <ChatTeardropTextIcon
+            size={48}
+            weight="fill"
+            color={theme.typography.colors.primary}
+          />
+        ) : isThread ? (
           <ChatsCircleIcon
             size={48}
             weight="fill"
@@ -122,7 +130,9 @@ const SpaceEndMessage = ({
         )}
       </View>
       {canReadHistory && isThread ? (
-        <Typography textColor="secondary">{t("empty.thread.start")}</Typography>
+        <Typography textColor="secondary">
+          {t(isForumPost ? "forum.topic.start" : "empty.thread.start")}
+        </Typography>
       ) : canReadHistory ? (
         <ChannelNameInText
           name={channel?.name}

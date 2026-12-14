@@ -8,7 +8,7 @@ import { formatColor } from "@mutualzz/ui-core";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
-import { ChatsCircleIcon } from "phosphor-react-native";
+import { ChatsCircleIcon, ChatTeardropTextIcon } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 
@@ -79,6 +79,9 @@ const ThreadRow = observer(({ thread }: { thread: Channel }) => {
   const mentionCount = readState?.displayMentionCount ?? 0;
   const active = app.viewedThreadId === thread.id;
   const highlighted = active || isUnread;
+  const ThreadIcon = thread.isForumPost
+    ? ChatTeardropTextIcon
+    : ChatsCircleIcon;
   const name = markdownToPlainText(thread.name);
 
   return (
@@ -112,7 +115,7 @@ const ThreadRow = observer(({ thread }: { thread: Channel }) => {
           alignItems: "center",
         }}
       >
-        <ChatsCircleIcon
+        <ThreadIcon
           size={THREAD_ICON_SIZE}
           weight={active ? "fill" : "regular"}
           color={
