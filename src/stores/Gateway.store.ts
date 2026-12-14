@@ -3,6 +3,7 @@ import { Logger } from "@mutualzz/logger";
 import type { BridgeServerSettings } from "@app-types/bridge";
 import { BitField, userFlags } from "@mutualzz/bitfield";
 import { forumQueryKey } from "@utils/forums";
+import { threadMembersQueryKey } from "@utils/threads";
 import type {
   APIForum,
   APICosmetic,
@@ -2508,6 +2509,9 @@ export class GatewayStore {
     const thread = this.app.channels.get(payload.threadId);
     if (!thread) return;
     thread.setThreadMemberCount(payload.memberCount);
+    void this.app.queryClient.invalidateQueries({
+      queryKey: threadMembersQueryKey(payload.threadId),
+    });
 
     const myId = this.app.account?.id;
     if (!myId) return;

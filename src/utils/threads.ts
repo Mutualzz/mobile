@@ -5,6 +5,11 @@ export const THREAD_AUTO_ARCHIVE_OPTIONS = THREAD_AUTO_ARCHIVE_MINUTES;
 
 export const DEFAULT_THREAD_AUTO_ARCHIVE_MINUTES = 1440;
 
+export const threadMembersQueryKey = (threadId: string) => [
+  "thread-members",
+  threadId,
+];
+
 export const autoArchiveLabelKey = (minutes: number) =>
   `threads.autoArchive${minutes}` as
     | "threads.autoArchive60"

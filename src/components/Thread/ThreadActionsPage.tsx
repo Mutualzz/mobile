@@ -5,6 +5,8 @@ import { SheetConfirmPage } from "@components/Sheet/SheetConfirmPage";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
+import { useThreadAddMembersPage } from "@components/Thread/ThreadAddMembersPage";
+import { useThreadMembersPage } from "@components/Thread/ThreadMembersPage";
 import { useThreadSettingsPage } from "@components/Thread/ThreadSettingsPage";
 import { useOpenThread } from "@hooks/useOpenThread";
 import { useSheetPage } from "@hooks/useSheet";
@@ -26,6 +28,8 @@ import {
   SignInIcon,
   SignOutIcon,
   TrashIcon,
+  UserPlusIcon,
+  UsersIcon,
 } from "phosphor-react-native";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -65,12 +69,16 @@ const ThreadActionsPage = observer(({ thread }: { thread: Channel }) => {
   const page = useSheetPage();
   const openThread = useOpenThread();
   const openSettings = useThreadSettingsPage();
+  const openAddMembers = useThreadAddMembersPage();
+  const openMembers = useThreadMembersPage();
   const { t } = useTranslation("chat");
 
   const readState = app.readStates.get(thread.id);
   const me = thread.space?.members.me;
   const canManage = !!me?.canManageThreads(thread);
   const canEditBasics = canManage || thread.isThreadOwner;
+  const canAddMembers = !!me?.canAddThreadMembers(thread);
+  const canSeeMembers = thread.isPrivateThread && !!me?.canViewChannel(thread);
   const canUnarchive =
     canManage || (thread.isThreadOwner && !thread.threadLocked);
   const isActive = app.viewedThreadId === thread.id;
@@ -131,8 +139,24 @@ const ThreadActionsPage = observer(({ thread }: { thread: Channel }) => {
             ) : null}
           </SheetSection>
         ) : null}
-        {canEditBasics || canManage ? (
+        {canEditBasics || canManage || canAddMembers || canSeeMembers ? (
           <SheetSection>
+            {canSeeMembers ? (
+              <SheetRow
+                label={t("threads.members")}
+                icon={UsersIcon}
+                caret
+                onPress={() => openMembers(thread)}
+              />
+            ) : null}
+            {canAddMembers ? (
+              <SheetRow
+                label={t("threads.addMembers")}
+                icon={UserPlusIcon}
+                caret
+                onPress={() => openAddMembers(thread)}
+              />
+            ) : null}
             {canEditBasics ? (
               <SheetRow
                 label={t(threadLabelKey(thread, "settings"))}

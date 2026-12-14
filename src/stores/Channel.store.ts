@@ -5,6 +5,7 @@ import {
   type APIForumPostCreated,
   type APIMessage,
   type APIThreadList,
+  type APIThreadMember,
 } from "@mutualzz/types";
 import { makeAutoObservable, observable, type ObservableMap } from "mobx";
 import { makePersistable } from "mobx-persist-store";
@@ -408,6 +409,24 @@ export class ChannelStore {
   async leaveThread(threadId: Snowflake) {
     await this.app.rest.delete(`/channels/${threadId}/thread-members/@me`);
     this.get(threadId)?.setThreadJoined(false);
+  }
+
+  addThreadMember(threadId: Snowflake, userId: Snowflake) {
+    return this.app.rest.put(`/channels/${threadId}/thread-members/${userId}`);
+  }
+
+  removeThreadMember(threadId: Snowflake, userId: Snowflake) {
+    return this.app.rest.delete(
+      `/channels/${threadId}/thread-members/${userId}`,
+    );
+  }
+
+  async fetchThreadMembers(threadId: Snowflake) {
+    return (
+      (await this.app.rest.get<APIThreadMember[]>(
+        `/channels/${threadId}/thread-members`,
+      )) ?? []
+    );
   }
 
   async deleteThread(threadId: Snowflake) {
