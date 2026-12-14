@@ -1,7 +1,9 @@
 import type {
   APIExpression,
   APISpaceBan,
+  APISpaceLink,
   APISpaceMember,
+  APISpaceTrait,
   APITheme,
   Snowflake,
   SpaceIconFormat,
@@ -46,6 +48,15 @@ export class Space {
   vanityCode: string | null = null;
   vanityChannelId: Snowflake | null = null;
   theme?: APITheme | null = null;
+  nsfw = false;
+  banner: string | null = null;
+  bannerColor: string | null = null;
+  inviteBackground: string | null = null;
+  locale: string | null = null;
+  traits: APISpaceTrait[] = [];
+  links: APISpaceLink[] = [];
+  showLinks = true;
+  gameIds: string[] = [];
   createdAt: Date;
   updatedAt: Date;
 
@@ -66,6 +77,14 @@ export class Space {
   invitesLoading = false;
   private readonly _channels: ObservableSet<string>;
 
+  get nsfwLockedByStaff() {
+    return this.nsfw && this.flags.has("NsfwLocked");
+  }
+
+  get isNsfwLocked() {
+    return this.nsfw && !this.app.settings?.nsfwEnabled;
+  }
+
   constructor(
     private readonly app: AppStore,
     space: APISpace,
@@ -74,8 +93,10 @@ export class Space {
     this.name = space.name;
     this.description = space.description;
     this.icon = space.icon;
+    this.applyProfileFields(space);
     this.themeId = space.themeId ?? null;
     this.theme = space.theme ?? null;
+    this.nsfw = space.nsfw ?? false;
 
     if (space.theme) this.app.themes.add(space.theme);
 
@@ -170,6 +191,62 @@ export class Space {
       this.icon.startsWith("a_"),
       this.icon,
     );
+  }
+
+  get bannerUrl() {
+    return Space.constructBannerUrl(this.id, this.banner);
+  }
+
+  get inviteBackgroundUrl() {
+    return Space.constructInviteBackgroundUrl(this.id, this.inviteBackground);
+  }
+
+  get visibleLinks() {
+    return this.showLinks ? this.links : [];
+  }
+
+  static constructBannerUrl(
+    spaceId: Snowflake,
+    hash?: string | null,
+    size: Sizes = 1024,
+  ) {
+    if (!hash) return null;
+    return REST.makeCDNUrl(
+      CDNRoutes.spaceBanner(
+        spaceId,
+        hash,
+        ImageFormat.WebP,
+        size,
+        hash.startsWith("a_"),
+      ),
+    );
+  }
+
+  static constructInviteBackgroundUrl(
+    spaceId: Snowflake,
+    hash?: string | null,
+  ) {
+    if (!hash) return null;
+    return REST.makeCDNUrl(
+      CDNRoutes.spaceInviteBackground(
+        spaceId,
+        hash,
+        ImageFormat.WebP,
+        null,
+        hash.startsWith("a_"),
+      ),
+    );
+  }
+
+  private applyProfileFields(space: APISpace) {
+    this.banner = space.banner ?? null;
+    this.bannerColor = space.bannerColor ?? null;
+    this.inviteBackground = space.inviteBackground ?? null;
+    this.locale = space.locale ?? null;
+    this.traits = space.traits ?? [];
+    this.links = space.links ?? [];
+    this.showLinks = space.showLinks ?? true;
+    this.gameIds = space.gameIds ?? [];
   }
 
   get inviteList() {
@@ -311,8 +388,10 @@ export class Space {
     this.name = space.name;
     this.description = space.description;
     this.icon = space.icon;
+    this.applyProfileFields(space);
     this.themeId = space.themeId ?? null;
     this.theme = space.theme ?? null;
+    this.nsfw = space.nsfw ?? false;
 
     if (space.theme) this.app.themes.add(space.theme);
 

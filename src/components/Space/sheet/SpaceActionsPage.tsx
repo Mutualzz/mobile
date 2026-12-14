@@ -7,7 +7,9 @@ import {
 } from "@components/Sheet/SheetQuickActions";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
+import { ProfileLinkKindIcon } from "@components/Profile/widgets/blocks/ProfileLinkKindIcon";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
+import { spaceLinkDisplays } from "@components/Space/spaceLinks";
 import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
 import { useSpaceActionConfirm } from "@components/SpaceSettings/SpaceActionConfirmPage";
 import { useReport } from "@hooks/useReport";
@@ -16,6 +18,8 @@ import { useSpaceSettingsAccess } from "@hooks/useSpaceFromRoute";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
+import { useTheme } from "@mutualzz/ui-native";
+import { openExternalLink } from "@utils/openExternalLink";
 import type { Channel } from "@stores/objects/Channel";
 import { Invite } from "@stores/objects/Invite";
 import type { Space } from "@stores/objects/Space";
@@ -54,6 +58,7 @@ const SpaceActionsPage = observer(
     const { t } = useTranslation("space");
     const { t: tChat } = useTranslation("chat");
     const app = useAppStore();
+    const { theme } = useTheme();
     const page = useSheetPage();
     const { navigate } = useAppNavigation();
     const { open: openReport } = useReport();
@@ -80,6 +85,13 @@ const SpaceActionsPage = observer(
       if (!listChannel) return;
       app.gateway.ensureMemberList(space.id, listChannel.id);
     }, [app, channel, space]);
+
+    const linkDisplays = spaceLinkDisplays(space.visibleLinks);
+
+    const openLink = async (url: string) => {
+      await page.close();
+      void openExternalLink(app, url);
+    };
 
     const copyUrl = async (url: string) => {
       await Clipboard.setStringAsync(url).catch(() => undefined);
@@ -174,6 +186,24 @@ const SpaceActionsPage = observer(
                 icon={UserCircleIcon}
                 onPress={() => void openSpaceProfile()}
               />
+            </SheetSection>
+          ) : null}
+          {linkDisplays.length > 0 ? (
+            <SheetSection label={t("menu.links")}>
+              {linkDisplays.map((display) => (
+                <SheetRow
+                  key={display.url}
+                  label={display.label}
+                  start={
+                    <ProfileLinkKindIcon
+                      kind={display.kind}
+                      size={20}
+                      color={theme.typography.colors.primary}
+                    />
+                  }
+                  onPress={() => void openLink(display.url)}
+                />
+              ))}
             </SheetSection>
           ) : null}
           <SheetSection>

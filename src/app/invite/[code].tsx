@@ -3,6 +3,8 @@ import { InviteCardSkeleton } from "@components/Skeletons";
 import { Button } from "@components/Button";
 import { SpaceBadge } from "@components/Space/SpaceBadge";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
+import { SpaceInviteBackdrop } from "@components/Space/SpaceInviteBackdrop";
+import { Space } from "@stores/objects/Space";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
@@ -104,9 +106,16 @@ const InviteScreen = () => {
     },
   });
 
+  const isNsfwBlocked =
+    !!invite?.space?.nsfw && !app.settings?.nsfwEnabled && !isInSpace;
+
   const autoJoinStartedRef = useRef(false);
   const joinsAutomatically =
-    !!app.token && app.needsOnboarding && !!invite && !isFriendInvite;
+    !!app.token &&
+    app.needsOnboarding &&
+    !!invite &&
+    !isFriendInvite &&
+    !isNsfwBlocked;
 
   useEffect(() => {
     if (!joinsAutomatically || autoJoinStartedRef.current) return;
@@ -163,92 +172,111 @@ const InviteScreen = () => {
   }
 
   return (
-    <Box
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        padding: 24,
-      }}
+    <SpaceInviteBackdrop
+      backgroundUrl={
+        invite?.space && !isFriendInvite
+          ? Space.constructInviteBackgroundUrl(
+              invite.space.id,
+              invite.space.inviteBackground,
+            )
+          : null
+      }
     >
-      <Paper
+      <Box
         style={{
+          flex: 1,
+          justifyContent: "center",
           padding: 24,
-          borderRadius: 12,
-          gap: 16,
-          alignItems: "center",
         }}
       >
-        {isLoading && <InviteCardSkeleton label={t("invite.loading")} />}
+        <Paper
+          style={{
+            padding: 24,
+            borderRadius: 12,
+            gap: 16,
+            alignItems: "center",
+          }}
+        >
+          {isLoading && <InviteCardSkeleton label={t("invite.loading")} />}
 
-        {!isLoading && invite && isFriendInvite && (
-          <>
-            {inviteUser && <UserAvatar user={inviteUser} size={64} />}
-            <Typography style={{ textAlign: "center" }}>
-              {inviteUser?.globalName ??
-                inviteUser?.username ??
-                t("invite.friendInvite")}
-            </Typography>
-            <Typography textColor="muted" style={{ textAlign: "center" }}>
-              {t("invite.wantsToBeFriend")}
-            </Typography>
-            <Button
-              fullWidth
-              disabled={
-                isAddingFriend ||
-                isSelf ||
-                relationship?.isFriend ||
-                relationship?.isOutgoingRequest
-              }
-              onPress={() => acceptFriendInvite()}
-            >
-              {isSelf ? t("invite.thisIsYourInviteLink") : friendActionLabel}
-            </Button>
-          </>
-        )}
-
-        {!isLoading && invite?.space && !isFriendInvite && (
-          <>
-            <SpaceIcon space={invite.space} size={64} />
-            <Typography style={{ textAlign: "center" }}>
-              {invite.inviter
-                ? t("invite.invitedYouToJoin", {
-                    name: invite.inviter.globalName ?? invite.inviter.username,
-                  })
-                : t("invite.spaceInvite")}
-            </Typography>
-            <Box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Typography
-                level="title-md"
-                weight="bold"
-                style={{ flexShrink: 1 }}
-              >
-                {invite.space.name}
+          {!isLoading && invite && isFriendInvite && (
+            <>
+              {inviteUser && <UserAvatar user={inviteUser} size={64} />}
+              <Typography style={{ textAlign: "center" }}>
+                {inviteUser?.globalName ??
+                  inviteUser?.username ??
+                  t("invite.friendInvite")}
               </Typography>
-              <SpaceBadge flags={invite.space.flags} size={20} />
-            </Box>
-            <Button
-              fullWidth
-              disabled={isJoining}
-              onPress={() => (isInSpace ? goToSpace() : acceptInvite())}
-            >
-              {isInSpace ? t("invite.goToSpace") : t("invite.acceptInvite")}
-            </Button>
-          </>
-        )}
+              <Typography textColor="muted" style={{ textAlign: "center" }}>
+                {t("invite.wantsToBeFriend")}
+              </Typography>
+              <Button
+                fullWidth
+                disabled={
+                  isAddingFriend ||
+                  isSelf ||
+                  relationship?.isFriend ||
+                  relationship?.isOutgoingRequest
+                }
+                onPress={() => acceptFriendInvite()}
+              >
+                {isSelf ? t("invite.thisIsYourInviteLink") : friendActionLabel}
+              </Button>
+            </>
+          )}
 
-        {!isLoading && invite && actionError && (
-          <Typography
-            variant="plain"
-            color="danger"
-            level="body-sm"
-            accessibilityLiveRegion="polite"
-            style={{ textAlign: "center" }}
-          >
-            {actionError}
-          </Typography>
-        )}
-      </Paper>
-    </Box>
+          {!isLoading && invite?.space && !isFriendInvite && (
+            <>
+              <SpaceIcon space={invite.space} size={64} />
+              <Typography style={{ textAlign: "center" }}>
+                {invite.inviter
+                  ? t("invite.invitedYouToJoin", {
+                      name:
+                        invite.inviter.globalName ?? invite.inviter.username,
+                    })
+                  : t("invite.spaceInvite")}
+              </Typography>
+              <Box
+                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+              >
+                <Typography
+                  level="title-md"
+                  weight="bold"
+                  style={{ flexShrink: 1 }}
+                >
+                  {invite.space.name}
+                </Typography>
+                <SpaceBadge flags={invite.space.flags} size={20} />
+              </Box>
+              {isNsfwBlocked ? (
+                <Typography level="body-sm" style={{ textAlign: "center" }}>
+                  {t("invite.nsfwBlocked")}
+                </Typography>
+              ) : null}
+              <Button
+                fullWidth
+                disabled={isJoining || isNsfwBlocked}
+                onPress={() => (isInSpace ? goToSpace() : acceptInvite())}
+              >
+                {isInSpace ? t("invite.goToSpace") : t("invite.acceptInvite")}
+              </Button>
+            </>
+          )}
+
+          {!isLoading && invite && actionError && (
+            <Typography
+              variant="plain"
+              color="danger"
+              level="body-sm"
+              accessibilityLiveRegion="polite"
+              style={{ textAlign: "center" }}
+            >
+              {actionError}
+            </Typography>
+          )}
+        </Paper>
+      </Box>
+    </SpaceInviteBackdrop>
   );
 };
 

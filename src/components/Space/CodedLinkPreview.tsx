@@ -1,3 +1,5 @@
+import { Space } from "@stores/objects/Space";
+import { Image } from "expo-image";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { Button } from "@components/Button";
 import { Paper } from "@components/Paper";
@@ -96,50 +98,66 @@ export const CodedLinkPreview = observer(({ link }: Props) => {
   const inviterName = link.inviter?.globalName ?? link.inviter?.username;
   const memberCount = link.approximateMemberCount;
   const onlineCount = link.approximatePresenceCount;
+  const bannerUrl = link.space
+    ? Space.constructBannerUrl(link.space.id, link.space.banner, 512)
+    : null;
 
   return (
     <Pressable onPress={openInvite} style={styles.pressable}>
       <Paper style={styles.card}>
-        <View style={styles.header}>
-          <SpaceIcon space={link.space} size={48} />
-          <View style={styles.headerText}>
-            <Typography weight="bold" numberOfLines={1}>
-              {link.space?.name ?? tChat("unknownSpace")}
-            </Typography>
-            {(memberCount != null && memberCount > 0) ||
-            (onlineCount != null && onlineCount > 0) ? (
-              <Typography level="body-xs" textColor="secondary">
-                {onlineCount != null && onlineCount > 0
-                  ? `${onlineCount.toLocaleString()} ${tChat("online")}`
-                  : ""}
-                {onlineCount != null &&
-                onlineCount > 0 &&
-                memberCount != null &&
-                memberCount > 0
-                  ? " • "
-                  : ""}
-                {memberCount != null && memberCount > 0
-                  ? tSpace("roles.memberCount", { count: memberCount })
-                  : ""}
+        {bannerUrl ? (
+          <Image
+            source={{ uri: bannerUrl }}
+            style={[
+              styles.banner,
+              { backgroundColor: link.space?.bannerColor ?? undefined },
+            ]}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
+        ) : null}
+        <View style={styles.content}>
+          <View style={styles.header}>
+            <SpaceIcon space={link.space} size={48} />
+            <View style={styles.headerText}>
+              <Typography weight="bold" numberOfLines={1}>
+                {link.space?.name ?? tChat("unknownSpace")}
               </Typography>
+              {(memberCount != null && memberCount > 0) ||
+              (onlineCount != null && onlineCount > 0) ? (
+                <Typography level="body-xs" textColor="secondary">
+                  {onlineCount != null && onlineCount > 0
+                    ? `${onlineCount.toLocaleString()} ${tChat("online")}`
+                    : ""}
+                  {onlineCount != null &&
+                  onlineCount > 0 &&
+                  memberCount != null &&
+                  memberCount > 0
+                    ? " • "
+                    : ""}
+                  {memberCount != null && memberCount > 0
+                    ? tSpace("roles.memberCount", { count: memberCount })
+                    : ""}
+                </Typography>
+              ) : null}
+            </View>
+          </View>
+          <View style={styles.inviteLine}>
+            <Typography level="body-xs" textColor="secondary">
+              {inviterName
+                ? t("invite.invitedYouToJoin", { name: inviterName })
+                : t("invite.spaceInvite")}
+              {link.channel?.name ? " " : ""}
+            </Typography>
+            {link.channel?.name ? (
+              <ChannelName
+                hash
+                name={link.channel.name}
+                level="body-xs"
+                textColor="secondary"
+              />
             ) : null}
           </View>
-        </View>
-        <View style={styles.inviteLine}>
-          <Typography level="body-xs" textColor="secondary">
-            {inviterName
-              ? t("invite.invitedYouToJoin", { name: inviterName })
-              : t("invite.spaceInvite")}
-            {link.channel?.name ? " " : ""}
-          </Typography>
-          {link.channel?.name ? (
-            <ChannelName
-              hash
-              name={link.channel.name}
-              level="body-xs"
-              textColor="secondary"
-            />
-          ) : null}
         </View>
       </Paper>
     </Pressable>
@@ -160,6 +178,15 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "column",
     borderRadius: 8,
+    overflow: "hidden",
+  },
+
+  banner: {
+    width: "100%",
+    height: 72,
+  },
+
+  content: {
     padding: 10,
     gap: 8,
   },

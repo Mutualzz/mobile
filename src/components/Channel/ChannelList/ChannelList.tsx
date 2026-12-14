@@ -1,4 +1,5 @@
 import { SpaceBadge } from "@components/Space/SpaceBadge";
+import { SpaceBanner } from "@components/Space/SpaceBanner";
 import { BridgeChannelList } from "@components/Bridge/BridgeChannelList";
 import {
   channelMenuAccess,
@@ -7,6 +8,7 @@ import {
 import { useSpaceActions } from "@components/Space/sheet/SpaceActionsPage";
 import { useChannelCreatePage } from "@components/Channel/ChannelCreatePage";
 import { IconButton } from "@components/IconButton";
+import { ChannelThreadRows } from "@components/Thread/ChannelThreadRows";
 import { ChannelListItem } from "@components/Channel/ChannelListItem/ChannelListItem";
 import { SidebarNavRow } from "@components/Channel/SidebarNavRow";
 import { Screen, ScreenHeader } from "@components/Screen/Screen";
@@ -125,7 +127,7 @@ export const ChannelList = observer(() => {
   const renderChannel = useCallback(
     ({ item: channel }: { item: Channel }) => {
       if (!space) return null;
-      return (
+      const item = (
         <ChannelListItem
           channel={channel}
           isCategory={channel.type === ChannelType.Category}
@@ -152,6 +154,15 @@ export const ChannelList = observer(() => {
           }}
         />
       );
+
+      if (!channel.isTextChannel && !channel.isForum) return item;
+
+      return (
+        <>
+          {item}
+          <ChannelThreadRows parent={channel} />
+        </>
+      );
     },
     [
       activeChannel?.id,
@@ -167,6 +178,27 @@ export const ChannelList = observer(() => {
   if (!space) return null;
 
   const hasWallpaper = Boolean(theme.backgroundImageUrl);
+
+  const listHeader = (
+    <Box>
+      <SpaceBanner key={space.id} space={space} />
+      <Box mt={2} mb={2.5} gap={1.5}>
+        <SidebarNavRow
+          icon={HashIcon}
+          label={t("sidebar.channels")}
+          active={sidebarTab === "channels"}
+          onPress={() => setSidebarTab("channels")}
+        />
+        <SidebarNavRow
+          icon={CubeIcon}
+          label={t("sidebar.bridges")}
+          active={sidebarTab === "bridges"}
+          unread={bridgesUnread}
+          onPress={() => setSidebarTab("bridges")}
+        />
+      </Box>
+    </Box>
+  );
 
   return (
     <Screen
@@ -254,25 +286,10 @@ export const ChannelList = observer(() => {
           </IconButton>
         </Box>
       </ScreenHeader>
-      <Box style={{ marginTop: 8, marginBottom: 4, gap: 6 }}>
-        <SidebarNavRow
-          icon={HashIcon}
-          label={t("sidebar.channels")}
-          active={sidebarTab === "channels"}
-          onPress={() => setSidebarTab("channels")}
-        />
-        <SidebarNavRow
-          icon={CubeIcon}
-          label={t("sidebar.bridges")}
-          active={sidebarTab === "bridges"}
-          unread={bridgesUnread}
-          onPress={() => setSidebarTab("bridges")}
-        />
-      </Box>
+      {sidebarTab === "bridges" ? listHeader : null}
       <Box
         style={{
           flex: 1,
-          paddingTop: 6,
           paddingBottom: sidebarTab === "bridges" ? tabBarInset : 0,
         }}
       >
@@ -283,6 +300,7 @@ export const ChannelList = observer(() => {
             data={flatChannels}
             keyExtractor={(channel) => channel.id}
             renderItem={renderChannel}
+            ListHeaderComponent={listHeader}
             drawDistance={250}
             overrideItemLayout={(
               layout: { span?: number; size?: number },

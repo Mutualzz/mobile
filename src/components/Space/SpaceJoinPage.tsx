@@ -1,4 +1,8 @@
 import { Button } from "@components/Button";
+import { Paper } from "@components/Paper";
+import { SpaceInviteBackdrop } from "@components/Space/SpaceInviteBackdrop";
+import { SpaceProfilePreview } from "@components/Space/SpaceProfilePreview";
+import { Space } from "@stores/objects/Space";
 import { SheetField } from "@components/Sheet/SheetField";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -29,7 +33,7 @@ const EXAMPLE_LINK = `https://mutualzz.com/invite/${EXAMPLE_CODE}`;
 
 const INVITE_REGEX =
   process.env.NODE_ENV === "development"
-    ? /^(?:(?:https?:\/\/)?(?:www\.)?localhost:1420\/invite\/)?([A-Za-z0-9_-]{3,})$/
+    ? /^(?:(?:https?:\/\/)?(?:www\.)?localhost:5173\/invite\/)?([A-Za-z0-9_-]{3,})$/
     : /^(?:(?:https?:\/\/)?(?:www\.)?mutualzz\.com\/invite\/)?([A-Za-z0-9_-]{3,})$/;
 
 function extensionForMime(mime: string) {
@@ -200,14 +204,13 @@ const SpaceCreatePage = observer(({ stayOnPage }: { stayOnPage?: boolean }) => {
   );
 });
 
-const SpaceJoinPage = observer(() => {
+const SpaceJoinPreviewPage = observer(({ invite }: { invite: APIInvite }) => {
   const { t } = useTranslation("auth");
   const app = useAppStore();
   const page = useSheetPage();
   const { navigate } = useAppNavigation();
-  const [inviteLink, setInviteLink] = useState("");
-  const [fieldError, setFieldError] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const previewSpace = invite.space;
 
   const { mutate: joinSpace, isPending: joining } = useMutation({
     mutationFn: async (invite: APIInvite) => ({
@@ -232,6 +235,94 @@ const SpaceJoinPage = observer(() => {
       ),
   });
 
+  if (!previewSpace) return null;
+
+  const isInSpace =
+    !!app.spaces.get(previewSpace.id) ||
+    !!previewSpace.members?.some((member) => member.userId === app.account?.id);
+  const isNsfwBlocked =
+    !!previewSpace.nsfw && !app.settings?.nsfwEnabled && !isInSpace;
+
+  const goToSpace = async () => {
+    await page.close();
+    navigate(`/spaces/${previewSpace.id}`, { replace: true });
+  };
+
+  return (
+    <SheetPage
+      footer={
+        <SheetFooter
+          label={
+            isInSpace
+              ? t("invite.goToSpace")
+              : t("onboarding.joinSpace.joinSpace")
+          }
+          pending={joining}
+          disabled={isNsfwBlocked}
+          onPress={() => (isInSpace ? void goToSpace() : joinSpace(invite))}
+        />
+      }
+    >
+      <View style={styles.previewFrame}>
+        <SpaceInviteBackdrop
+          backgroundUrl={Space.constructInviteBackgroundUrl(
+            previewSpace.id,
+            previewSpace.inviteBackground,
+          )}
+        >
+          <Box p={4} gap={3}>
+            <SpaceProfilePreview
+              space={previewSpace}
+              name={previewSpace.name}
+              bannerUrl={Space.constructBannerUrl(
+                previewSpace.id,
+                previewSpace.banner,
+              )}
+              bannerColor={previewSpace.bannerColor ?? null}
+              traits={previewSpace.traits ?? []}
+              gameIds={previewSpace.gameIds ?? []}
+              links={
+                previewSpace.showLinks === false
+                  ? []
+                  : (previewSpace.links ?? [])
+              }
+            />
+            {isNsfwBlocked ? (
+              <Paper style={{ borderRadius: 8 }}>
+                <Box px={2} py={1}>
+                  <Typography level="body-sm" style={{ textAlign: "center" }}>
+                    {t("invite.nsfwBlocked")}
+                  </Typography>
+                </Box>
+              </Paper>
+            ) : null}
+            {requestError ? (
+              <Typography
+                variant="plain"
+                color="danger"
+                level="body-sm"
+                accessibilityLiveRegion="polite"
+                style={{ textAlign: "center" }}
+              >
+                {requestError}
+              </Typography>
+            ) : null}
+          </Box>
+        </SpaceInviteBackdrop>
+      </View>
+    </SheetPage>
+  );
+});
+
+const SpaceJoinPage = observer(() => {
+  const { t } = useTranslation("auth");
+  const app = useAppStore();
+  const page = useSheetPage();
+  const { navigate } = useAppNavigation();
+  const [inviteLink, setInviteLink] = useState("");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+
   const { mutate: getInvite, isPending: fetching } = useMutation({
     mutationFn: async () => {
       const match = inviteLink.trim().match(INVITE_REGEX);
@@ -248,7 +339,12 @@ const SpaceJoinPage = observer(() => {
         navigate(`/invite/${invite.code}`, { replace: true });
         return;
       }
-      joinSpace(invite);
+      if (!invite.space) return;
+      page.push(<SpaceJoinPreviewPage invite={invite} />, {
+        key: "space-join-preview",
+        title: invite.space.name,
+        size: "tall",
+      });
     },
     onError: (fetchError) =>
       setRequestError(
@@ -276,7 +372,7 @@ const SpaceJoinPage = observer(() => {
       footer={
         <SheetFooter
           label={t("onboarding.joinSpace.joinSpace")}
-          pending={fetching || joining}
+          pending={fetching}
           disabled={!inviteLink.trim() || !!fieldError}
           onPress={submit}
         />
@@ -356,6 +452,10 @@ export function useSpaceJoinSheet() {
 }
 
 const styles = StyleSheet.create({
+  previewFrame: {
+    borderRadius: 12,
+    overflow: "hidden",
+  },
   body: {
     gap: 16,
   },

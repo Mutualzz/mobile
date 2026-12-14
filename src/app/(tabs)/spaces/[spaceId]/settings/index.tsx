@@ -32,7 +32,7 @@ const SpaceSettingsIndex = () => {
   const me = space.members.me;
   const canOpenProfile = me
     ? getVisibleSpaceSettingsCategories(me).some((category) =>
-        category.pages.some((page) => page.label === "profile"),
+        category.pages.some((page) => page.label === "overview"),
       )
     : false;
 
@@ -52,7 +52,7 @@ const SpaceSettingsIndex = () => {
         <SettingsIdentityCard
           icon={<SpaceIcon space={space} size={IDENTITY_ICON_SIZE} />}
           title={space.name}
-          onPress={canOpenProfile ? () => onNavigate("profile") : undefined}
+          onPress={canOpenProfile ? () => onNavigate("overview") : undefined}
         />
         <SpaceSettingsNavContent space={space} tiles onNavigate={onNavigate} />
       </ScrollView>

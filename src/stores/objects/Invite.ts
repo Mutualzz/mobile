@@ -8,7 +8,7 @@ import { makeAutoObservable } from "mobx";
 
 const prefixUrl =
   process.env.NODE_ENV === "development"
-    ? "http://localhost:1420/invite"
+    ? "http://localhost:5173/invite"
     : "https://mutualzz.com/invite";
 
 export class Invite {

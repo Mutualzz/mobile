@@ -72,7 +72,7 @@ export const SpaceSettingsNavContent = observer(
     const confirmSpaceAction = useSpaceActionConfirm();
     const me = space.members.me;
     const isOwner = space.ownerId === app.account?.id;
-    const categories = me ? getVisibleSpaceSettingsCategories(me) : [];
+    const categories = me ? getVisibleSpaceSettingsCategories(me, isOwner) : [];
 
     return (
       <SheetSections>
