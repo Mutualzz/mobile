@@ -1,3 +1,4 @@
+import type { Href } from "expo-router";
 import { FriendRow } from "@components/Friends/FriendRow";
 import { IconButton } from "@components/IconButton";
 import { PinnedMessageCard } from "@components/Channel/PinnedMessageCard";
@@ -30,7 +31,9 @@ import {
   BookmarkSimpleIcon,
   CheckIcon,
   PaperPlaneTiltIcon,
+  CompassIcon,
   PlanetIcon,
+  ShieldWarningIcon,
   SparkleIcon,
   TextAaIcon,
   TrayIcon,
@@ -55,6 +58,8 @@ import {
 } from "./InboxParts";
 import {
   spaceNotificationText,
+  childSafetyAlertText,
+  safetyNotificationText,
   cosmeticRemovedText,
   themeFontRemovedText,
 } from "./spaceNotificationText";
@@ -188,7 +193,10 @@ const NotificationEntry = observer(
         case "space_flag_granted":
         case "space_flag_revoked":
         case "space_vanity_changed":
-        case "space_partner_rejected": {
+        case "space_partner_rejected":
+        case "space_discovery_approved":
+        case "space_discovery_rejected":
+        case "space_discovery_delisted": {
           const spaceId = notification.data.spaceId;
           return {
             leading: (
@@ -206,6 +214,16 @@ const NotificationEntry = observer(
                 : undefined,
           };
         }
+        case "space_discovery_application":
+          return {
+            leading: (
+              <IconBubble>
+                <CompassIcon size={18} weight="fill" color={iconColor} />
+              </IconBubble>
+            ),
+            text: spaceNotificationText(notification, i18n.t),
+            onPress: () => navigate("/staff/discovery"),
+          };
         case "theme_font_removed":
           return {
             leading: (
@@ -223,6 +241,45 @@ const NotificationEntry = observer(
               </IconBubble>
             ),
             text: cosmeticRemovedText(notification, i18n.t),
+          };
+        case "child_safety_alert": {
+          const { incidentId, kind, spaceId, userId } = notification.data;
+          const alertPath =
+            kind === "link_signal"
+              ? spaceId
+                ? `/staff/spaces/${spaceId}`
+                : userId
+                  ? `/staff/users/${userId}`
+                  : "/staff"
+              : incidentId
+                ? `/staff/child-safety/${incidentId}`
+                : "/staff/child-safety";
+          return {
+            leading: (
+              <IconBubble>
+                <ShieldWarningIcon size={18} weight="fill" color={iconColor} />
+              </IconBubble>
+            ),
+            text: childSafetyAlertText(notification, i18n.t),
+            onPress: () => navigate(alertPath as Href),
+          };
+        }
+        case "safety_media_removed":
+        case "safety_post_marked_nsfw":
+        case "safety_media_review":
+        case "safety_media_cleared":
+        case "safety_staff_alert":
+          return {
+            leading: (
+              <IconBubble>
+                <ShieldWarningIcon size={18} weight="fill" color={iconColor} />
+              </IconBubble>
+            ),
+            text: safetyNotificationText(notification, i18n.t),
+            onPress:
+              notification.type === "safety_staff_alert"
+                ? () => navigate("/staff/safety-review" as Href)
+                : openTarget,
           };
       }
     })();

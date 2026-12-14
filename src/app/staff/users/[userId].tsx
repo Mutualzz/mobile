@@ -6,6 +6,7 @@ import { UserAvatar } from "@components/User/UserAvatar";
 import { useStaffUserSheets } from "@components/Staff/StaffUserPages";
 import { describeStaffAction } from "@components/Staff/staffActionLabels";
 import { StaffReportsSection } from "@components/Staff/StaffReportsSection";
+import { StaffLinkSignalSection } from "@components/Staff/linkSignals/StaffLinkSignalSection";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppStore } from "@hooks/useStores";
 import {
@@ -339,6 +340,8 @@ const StaffUserScreen = () => {
             </Typography>
           </Box>
         </Box>
+
+        <StaffLinkSignalSection subjectType="user" subjectId={user.id} />
 
         <Divider lineColor="muted" style={{ opacity: 0.35 }} />
 

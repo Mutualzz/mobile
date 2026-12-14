@@ -15,6 +15,11 @@ export const describeStaffAction = (action: string, t: TFunction<"staff">) => {
     "space.lockdown_lift": t("auditActions.liftedSpaceLockdown"),
     "space.vanity_update": t("auditActions.changedSpaceVanity"),
     "space.application_reject": t("auditActions.rejectedApplication"),
+    "child_safety.purge": t("auditActions.purgedQuarantine"),
+    "child_safety.legal_hold": t("auditActions.placedLegalHold"),
+    "child_safety.legal_hold_clear": t("auditActions.clearedLegalHold"),
+    "child_safety.retry": t("auditActions.retriedReport"),
+    "child_safety.link_signal_review": t("auditActions.reviewedLinkSignal"),
   };
 
   if (actionLabels[action]) return actionLabels[action];
@@ -34,6 +39,18 @@ export const describeStaffAction = (action: string, t: TFunction<"staff">) => {
       ? t("auditActions.grantedSpaceFlag", { flag })
       : t("auditActions.revokedSpaceFlag", { flag });
   }
+
+  const nsfwMatch = action.match(/^nsfw\.(.+)\.(mark|unmark)$/);
+  if (nsfwMatch) {
+    const [, type, verb] = nsfwMatch;
+    return verb === "mark"
+      ? t("auditActions.markedNsfw", { type })
+      : t("auditActions.unmarkedNsfw", { type });
+  }
+
+  const removedMediaMatch = action.match(/^content\.remove_media\.(.+)$/);
+  if (removedMediaMatch)
+    return t("auditActions.removedMedia", { type: removedMediaMatch[1] });
 
   const takedownMatch = action.match(/^content\.takedown\.(.+)$/);
   if (takedownMatch)

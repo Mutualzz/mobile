@@ -17,12 +17,16 @@ import type { Href } from "expo-router";
 import { observer } from "mobx-react-lite";
 import {
   ClockCounterClockwiseIcon,
+  CompassIcon,
   GavelIcon,
   HandshakeIcon,
   type Icon,
   LifebuoyIcon,
+  LinkBreakIcon,
   MagnifyingGlassIcon,
   NewspaperIcon,
+  ShieldCheckIcon,
+  ShieldWarningIcon,
   WarningIcon,
 } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
@@ -36,6 +40,10 @@ interface StaffNavItem {
     | "nav.appeals"
     | "nav.support"
     | "nav.applications"
+    | "nav.discovery"
+    | "nav.childSafety"
+    | "nav.safetyReview"
+    | "nav.linkSignals"
     | "nav.activity"
     | "nav.changelogs";
   icon: Icon;
@@ -68,6 +76,24 @@ const navGroups: StaffNavGroup[] = [
         queue: "reports",
       },
       {
+        href: "/staff/child-safety",
+        labelKey: "nav.childSafety",
+        icon: ShieldWarningIcon,
+        queue: "childSafety",
+      },
+      {
+        href: "/staff/safety-review",
+        labelKey: "nav.safetyReview",
+        icon: ShieldCheckIcon,
+        queue: "safetyReview",
+      },
+      {
+        href: "/staff/link-signals" as Href,
+        labelKey: "nav.linkSignals",
+        icon: LinkBreakIcon,
+        queue: "linkSignals",
+      },
+      {
         href: "/staff/appeals",
         labelKey: "nav.appeals",
         icon: GavelIcon,
@@ -84,6 +110,12 @@ const navGroups: StaffNavGroup[] = [
         labelKey: "nav.applications",
         icon: HandshakeIcon,
         queue: "applications",
+      },
+      {
+        href: "/staff/discovery" as Href,
+        labelKey: "nav.discovery",
+        icon: CompassIcon,
+        queue: "discovery",
       },
     ],
   },

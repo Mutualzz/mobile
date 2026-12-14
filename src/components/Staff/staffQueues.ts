@@ -3,6 +3,10 @@ export interface StaffQueueCounts {
   appeals: number;
   support: number;
   applications: number;
+  childSafety: number;
+  safetyReview: number;
+  linkSignals: number;
+  discovery: number;
 }
 
 export type StaffQueue = keyof StaffQueueCounts;
