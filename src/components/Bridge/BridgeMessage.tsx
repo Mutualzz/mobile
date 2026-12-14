@@ -22,11 +22,14 @@ import {
   CaretDownIcon,
   CubeIcon,
   DiscordLogoIcon,
+  MedalIcon,
   SignInIcon,
   SignOutIcon,
   SkullIcon,
   SpeakerHighIcon,
+  SparkleIcon,
   SpeakerSlashIcon,
+  StarIcon,
   TrophyIcon,
   UsersThreeIcon,
 } from "phosphor-react-native";
@@ -102,7 +105,7 @@ const BridgeAvatar = observer(({ entry }: { entry: BridgeFeedEntry }) => {
 });
 
 type BridgeEventKind = Exclude<BridgeFeedEntry["kind"], "chat">;
-type ThemeEventColor = "success" | "danger" | "warning" | "muted";
+type ThemeEventColor = "success" | "danger" | "warning" | "primary" | "muted";
 
 const EVENT_STYLE = {
   join: { Icon: SignInIcon, color: "success" },
@@ -111,10 +114,26 @@ const EVENT_STYLE = {
   voice_leave: { Icon: SpeakerSlashIcon, color: "muted" },
   death: { Icon: SkullIcon, color: "danger" },
   advancement: { Icon: TrophyIcon, color: "warning" },
+  prison: { Icon: StarIcon, color: "warning" },
 } as const satisfies Record<
   BridgeEventKind,
   { Icon: typeof CubeIcon; color: ThemeEventColor }
 >;
+
+const PRISON_STYLE = {
+  prestige: { Icon: StarIcon, color: "warning" },
+  rank: { Icon: MedalIcon, color: "success" },
+  enchant: { Icon: SparkleIcon, color: "primary" },
+} as const satisfies Record<
+  NonNullable<BridgeFeedEntry["prison"]>["type"],
+  { Icon: typeof CubeIcon; color: ThemeEventColor }
+>;
+
+const eventStyle = (
+  kind: BridgeEventKind,
+  prison: BridgeFeedEntry["prison"],
+) =>
+  kind === "prison" && prison ? PRISON_STYLE[prison.type] : EVENT_STYLE[kind];
 
 const useEventColor = (color: ThemeEventColor) => {
   const { theme } = useTheme();
@@ -252,7 +271,7 @@ const BridgeTime = observer(({ at }: { at: string }) => {
 const EventRow = observer(({ entry }: { entry: BridgeFeedEntry }) => {
   const { t } = useTranslation("settings");
   const kind = entry.kind as BridgeEventKind;
-  const { Icon, color } = EVENT_STYLE[kind];
+  const { Icon, color } = eventStyle(kind, entry.prison);
   const accentColor = useEventColor(color);
 
   const voiceChannel = entry.content
@@ -263,6 +282,7 @@ const EventRow = observer(({ entry }: { entry: BridgeFeedEntry }) => {
     switch (kind) {
       case "death":
       case "advancement":
+      case "prison":
         return entry.content ?? entry.name;
       case "join":
         return t("minecraftBridge.liveJoined", { name: entry.name });

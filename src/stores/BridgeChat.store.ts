@@ -9,6 +9,14 @@ export interface BridgeAdvancementDetails {
   icon?: string;
 }
 
+export interface BridgePrisonDetails {
+  type: "prestige" | "rank" | "enchant";
+  prestige?: number;
+  rank?: string;
+  enchant?: string;
+  level?: number;
+}
+
 export interface BridgeLinkedUser {
   id: string;
   username: string;
@@ -28,13 +36,15 @@ export interface BridgeFeedEntry {
     | "voice_join"
     | "voice_leave"
     | "death"
-    | "advancement";
+    | "advancement"
+    | "prison";
   name: string;
   content?: string;
   uuid?: string;
   userId?: string;
   avatarUrl?: string;
   advancement?: BridgeAdvancementDetails;
+  prison?: BridgePrisonDetails;
   linkedUser?: BridgeLinkedUser | null;
   at: string;
   pending?: boolean;
