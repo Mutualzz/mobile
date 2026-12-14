@@ -30,6 +30,7 @@ import { observer } from "mobx-react-lite";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { StaffLinkSignalSection } from "@components/Staff/linkSignals/StaffLinkSignalSection";
 
 const Section = ({
   title,
@@ -131,6 +132,24 @@ export default observer(function StaffSpaceScreen() {
       app.toasts.error(exception.message || t("spaces.updateError")),
   });
 
+  const { mutate: setNsfw, isPending: settingNsfw } = useMutation({
+    mutationKey: ["staff-set-space-nsfw", spaceId],
+    mutationFn: (change: { nsfw: boolean; locked: boolean }) =>
+      app.rest.put<{ spaceId: string; nsfw: boolean; flags: string }>(
+        `/staff/spaces/${spaceId}/nsfw`,
+        change,
+      ),
+    onSuccess: (result) =>
+      space &&
+      handleUpdated({
+        ...space,
+        nsfw: result.nsfw,
+        flags: BigInt(result.flags),
+      }),
+    onError: (exception) =>
+      app.toasts.error(exception.message || t("spaces.updateError")),
+  });
+
   if (!isStaff) return null;
 
   const renderBody = () => {
@@ -145,6 +164,24 @@ export default observer(function StaffSpaceScreen() {
 
     const flags = BitField.fromString(spaceFlags, space.flags.toString());
     const isLockedDown = flags.has("Lockdown");
+    const nsfwLocked = space.nsfw && flags.has("NsfwLocked");
+    const nsfwRows = [
+      {
+        key: "marked",
+        label: t("spaces.nsfw.marked"),
+        checked: space.nsfw,
+        disabled: settingNsfw,
+        toggle: () =>
+          setNsfw({ nsfw: !space.nsfw, locked: !space.nsfw && nsfwLocked }),
+      },
+      {
+        key: "locked",
+        label: t("spaces.nsfw.locked"),
+        checked: nsfwLocked,
+        disabled: settingNsfw || !space.nsfw,
+        toggle: () => setNsfw({ nsfw: true, locked: !nsfwLocked }),
+      },
+    ];
     const ownerName =
       space.owner?.globalName || space.owner?.username || space.ownerId;
     const vanityUrl = space.vanityCode ? `/invite/${space.vanityCode}` : null;
@@ -180,6 +217,8 @@ export default observer(function StaffSpaceScreen() {
             </Typography>
           </View>
         </View>
+
+        <StaffLinkSignalSection subjectType="space" subjectId={space.id} />
 
         <Section title={t("sections.info")}>
           <DetailRow label={t("space.info.spaceId")}>{space.id}</DetailRow>
@@ -221,6 +260,33 @@ export default observer(function StaffSpaceScreen() {
               ? flags.toArray().join(", ")
               : t("user.flags.none")}
           </Typography>
+          <Typography level="body-sm" weight={600}>
+            {t("spaces.nsfw.title")}
+          </Typography>
+          {nsfwRows.map((row, index) => (
+            <Fragment key={row.key}>
+              <Pressable
+                disabled={row.disabled}
+                accessibilityRole="switch"
+                accessibilityState={{
+                  checked: row.checked,
+                  disabled: row.disabled,
+                }}
+                onPress={row.toggle}
+                style={styles.flagRow}
+              >
+                <Typography level="body-sm">{row.label}</Typography>
+                <Switch
+                  checked={row.checked}
+                  disabled={row.disabled}
+                  onChange={row.toggle}
+                />
+              </Pressable>
+              {index < nsfwRows.length - 1 ? (
+                <Divider lineColor="muted" style={styles.rowDivider} />
+              ) : null}
+            </Fragment>
+          ))}
           {app.account?.isFounder ? (
             <>
               <Typography level="body-sm" weight={600}>

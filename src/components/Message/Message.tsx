@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LONG_PRESS_DELAY,
+  MessageLongPressProvider,
+} from "@contexts/MessageLongPress.context";
 import { RoleIcon } from "@components/Role/RoleIcon";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { UserProfileTrigger } from "@components/Profile/UserProfileTrigger";
@@ -35,8 +39,10 @@ import { MessageEmbed } from "./MessageEmbed";
 import { CodedLinkPreview } from "@components/Space/CodedLinkPreview";
 import { shouldHideInviteUrlContent } from "@mutualzz/client";
 import { MessageReactions } from "./MessageReactions";
+import { ThreadChip } from "@components/Thread/ThreadChip";
 import { MessageSticker } from "./MessageSticker";
 import { MessageAttachment } from "./MessageAttachment";
+import { NsfwMediaBlur } from "./NsfwMediaBlur";
 import { PendingAttachments } from "./PendingAttachments";
 import { JumpHighlight } from "./JumpHighlight";
 import { Message as MessageModel } from "@stores/objects/Message";
@@ -67,6 +73,9 @@ export const Message = observer(
     const { theme } = useTheme();
     const space = message.spaceId ? app.spaces.get(message.spaceId) : null;
     const showLinkEmbeds = app.settings?.showLinkEmbeds ?? true;
+    const isInNsfwChannel = message.channelId
+      ? !!app.channels.get(message.channelId)?.isNsfw
+      : false;
     const openMessageActions = useMessageActions();
     const isSent = message instanceof MessageModel;
     const isQueued = message instanceof QueuedMessage;
@@ -117,6 +126,12 @@ export const Message = observer(
 
     const sendFlight = useSendFlight(message);
 
+    const handleLongPress = () => {
+      if (isSent && !message.editing) openMessageActions(message);
+      else if (isQueued && message.status === QueuedMessageStatus.Failed)
+        openMessageActions(message);
+    };
+
     const handleJumpToReplied = () => {
       if (!repliedMessage?.id || !message.channelId) return;
       app.requestJumpToMessage(message.channelId, repliedMessage.id);
@@ -134,247 +149,256 @@ export const Message = observer(
               !(isQueued && message.status === QueuedMessageStatus.Failed)) ||
             (isSent && message.editing)
           }
-          onLongPress={() => {
-            if (isSent && !message.editing) openMessageActions(message);
-            else if (isQueued && message.status === QueuedMessageStatus.Failed)
-              openMessageActions(message);
-          }}
-          delayLongPress={350}
+          onLongPress={handleLongPress}
+          delayLongPress={MESSAGE_LONG_PRESS_DELAY}
         >
-          <MessageBase
-            header={header}
-            highlight={hasProperMention ? String(theme.colors.warning) : null}
-            style={
-              isSent && message.editing
-                ? {
-                    borderLeftWidth: 2,
-                    borderLeftColor: theme.colors.primary,
-                    paddingLeft: 8,
-                    marginLeft: -8,
-                    opacity: 0.65,
-                  }
-                : undefined
-            }
-          >
-            {isHighlighted ? <JumpHighlight /> : null}
-            {header && message.type === MessageType.Reply && (
-              <Pressable
-                disabled={!repliedMessage}
-                onPress={handleJumpToReplied}
-                style={{ opacity: repliedMessage ? 1 : 0.85 }}
-              >
-                <ReplySection>
-                  <ReplyConnectorArea>
-                    <ReplyConnectorLine />
-                  </ReplyConnectorArea>
-                  <ReplyContent>
-                    {repliedMessage ? (
-                      <>
-                        {!compact && (
-                          <UserAvatar
-                            user={repliedMessage.author}
-                            member={repliedMessage.member}
-                            size="sm"
-                          />
-                        )}
-                        <ReplyAuthorName>
-                          <UserDisplayName
-                            userId={repliedMessage.author?.id}
-                            nameStyle={
-                              isSystemUser(repliedMessage.author)
-                                ? null
-                                : resolveNameStyle(
-                                    repliedMessage.author
-                                      ? repliedMessage.space?.members.get(
-                                          repliedMessage.author.id,
-                                        )
-                                      : null,
-                                    repliedMessage.author,
-                                  )
-                            }
-                            level="body-xs"
-                            textColor="muted"
-                          >
-                            {isSystemUser(repliedMessage.author) &&
-                            !isSystemMessageType(repliedMessage.type)
-                              ? t("unknown")
-                              : (repliedMessage.author?.displayName ??
-                                t("unknown"))}
-                          </UserDisplayName>
-                          <RoleIcon
-                            role={repliedMessage.member?.iconRole}
-                            size={14}
-                          />
-                        </ReplyAuthorName>
-                        <ReplyContentText>
-                          <View style={styles.replyMarkdown}>
-                            <MarkdownRenderer
-                              role="preview"
-                              textColor="muted"
-                              level="body-xs"
-                              value={repliedMessage.content ?? ""}
-                              spaceId={message.channel?.spaceId ?? null}
-                            />
-                          </View>
-                        </ReplyContentText>
-                      </>
-                    ) : (
-                      <Typography
-                        level="body-xs"
-                        textColor="muted"
-                        style={{ fontStyle: "italic" }}
-                      >
-                        {t(
-                          message.isReplyBlocked
-                            ? "reply.blockedMessage"
-                            : "reply.replyPreviewMissing",
-                        )}
-                      </Typography>
-                    )}
-                  </ReplyContent>
-                </ReplySection>
-              </Pressable>
-            )}
-
-            <MessageRow header={header && !compact}>
-              <MessageInfo>
-                {compact || !showAvatar
-                  ? null
-                  : message.author && (
-                      <UserProfileTrigger
-                        user={message.author}
-                        member={
-                          space && message.author.id
-                            ? space.members.get(message.author.id)
-                            : undefined
-                        }
-                      >
-                        <UserAvatar
-                          user={message.author}
-                          member={message.member}
-                          size={header ? "lg" : "sm"}
-                        />
-                      </UserProfileTrigger>
-                    )}
-              </MessageInfo>
-              <MessageContent>
-                {header && !compact && (
-                  <Box
-                    style={{
-                      flexShrink: 1,
-                      minWidth: 0,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <MessageAuthor message={message} space={space} />
-                    <Typography level="body-sm" textColor="muted">
-                      ·
-                    </Typography>
-                    <MessageDetails message={message} />
-                  </Box>
-                )}
-
-                <MessageContentText
-                  ref={sendFlight.textRef}
-                  sending={
-                    "status" in message &&
-                    message.status === QueuedMessageStatus.Sending
-                  }
-                  failed={
-                    "status" in message &&
-                    message.status === QueuedMessageStatus.Failed
-                  }
+          <MessageLongPressProvider value={handleLongPress}>
+            <MessageBase
+              header={header}
+              highlight={hasProperMention ? String(theme.colors.warning) : null}
+              style={
+                isSent && message.editing
+                  ? {
+                      borderLeftWidth: 2,
+                      borderLeftColor: theme.colors.primary,
+                      paddingLeft: 8,
+                      marginLeft: -8,
+                      opacity: 0.65,
+                    }
+                  : undefined
+              }
+            >
+              {isHighlighted ? <JumpHighlight /> : null}
+              {header && message.type === MessageType.Reply && (
+                <Pressable
+                  disabled={!repliedMessage}
+                  onPress={handleJumpToReplied}
+                  style={{ opacity: repliedMessage ? 1 : 0.85 }}
                 >
-                  {compact && header && (
-                    <Box style={{ marginBottom: 2 }}>
-                      <MessageAuthor message={message} space={space} />
-                    </Box>
-                  )}
+                  <ReplySection>
+                    <ReplyConnectorArea>
+                      <ReplyConnectorLine />
+                    </ReplyConnectorArea>
+                    <ReplyContent>
+                      {repliedMessage ? (
+                        <>
+                          {!compact && (
+                            <UserAvatar
+                              user={repliedMessage.author}
+                              member={repliedMessage.member}
+                              size="sm"
+                            />
+                          )}
+                          <ReplyAuthorName>
+                            <UserDisplayName
+                              userId={repliedMessage.author?.id}
+                              nameStyle={
+                                isSystemUser(repliedMessage.author)
+                                  ? null
+                                  : resolveNameStyle(
+                                      repliedMessage.author
+                                        ? repliedMessage.space?.members.get(
+                                            repliedMessage.author.id,
+                                          )
+                                        : null,
+                                      repliedMessage.author,
+                                    )
+                              }
+                              level="body-xs"
+                              textColor="muted"
+                            >
+                              {isSystemUser(repliedMessage.author) &&
+                              !isSystemMessageType(repliedMessage.type)
+                                ? t("unknown")
+                                : (repliedMessage.author?.displayName ??
+                                  t("unknown"))}
+                            </UserDisplayName>
+                            <RoleIcon
+                              role={repliedMessage.member?.iconRole}
+                              size={14}
+                            />
+                          </ReplyAuthorName>
+                          <ReplyContentText>
+                            <View style={styles.replyMarkdown}>
+                              <MarkdownRenderer
+                                role="preview"
+                                textColor="muted"
+                                level="body-xs"
+                                value={repliedMessage.content ?? ""}
+                                spaceId={message.channel?.spaceId ?? null}
+                              />
+                            </View>
+                          </ReplyContentText>
+                        </>
+                      ) : (
+                        <Typography
+                          level="body-xs"
+                          textColor="muted"
+                          style={{ fontStyle: "italic" }}
+                        >
+                          {t(
+                            message.isReplyBlocked
+                              ? "reply.blockedMessage"
+                              : "reply.replyPreviewMissing",
+                          )}
+                        </Typography>
+                      )}
+                    </ReplyContent>
+                  </ReplySection>
+                </Pressable>
+              )}
 
-                  {stickerExpressions.length > 0 && (
+              <MessageRow header={header && !compact}>
+                <MessageInfo>
+                  {compact || !showAvatar
+                    ? null
+                    : message.author && (
+                        <UserProfileTrigger
+                          user={message.author}
+                          member={
+                            space && message.author.id
+                              ? space.members.get(message.author.id)
+                              : undefined
+                          }
+                        >
+                          <UserAvatar
+                            user={message.author}
+                            member={message.member}
+                            size={header ? "lg" : "sm"}
+                          />
+                        </UserProfileTrigger>
+                      )}
+                </MessageInfo>
+                <MessageContent>
+                  {header && !compact && (
                     <Box
                       style={{
-                        flexDirection: "row",
-                        flexWrap: "wrap",
-                        gap: 8,
-                        marginBottom: 4,
-                      }}
-                    >
-                      {stickerExpressions.map((sticker) => (
-                        <MessageSticker key={sticker.id} sticker={sticker} />
-                      ))}
-                    </Box>
-                  )}
-
-                  {message.content && !isOnlyGifUrl && !hideInviteUrl && (
-                    <Box
-                      style={{
+                        flexShrink: 1,
+                        minWidth: 0,
                         flexDirection: "row",
                         alignItems: "center",
-                        flexWrap: "wrap",
+                        gap: 6,
                       }}
                     >
-                      <MarkdownRenderer
-                        variant="plain"
-                        textColor={isFailed ? theme.colors.danger : "primary"}
-                        spaceId={message.spaceId}
-                        value={message.content}
-                      />
-                      {isEdited && (
-                        <EditedIndicator updatedAt={message.updatedAt} />
-                      )}
+                      <MessageAuthor message={message} space={space} />
+                      <Typography level="body-sm" textColor="muted">
+                        ·
+                      </Typography>
+                      <MessageDetails message={message} />
                     </Box>
                   )}
-                </MessageContentText>
 
-                {isSent &&
-                  "attachments" in message &&
-                  (message.attachments?.length ?? 0) > 0 && (
-                    <Box style={{ gap: 8, paddingBottom: 4 }}>
-                      {message.attachments.map((attachment) => (
-                        <MessageAttachment
-                          key={attachment.id}
-                          attachment={attachment}
+                  <MessageContentText
+                    ref={sendFlight.textRef}
+                    sending={
+                      "status" in message &&
+                      message.status === QueuedMessageStatus.Sending
+                    }
+                    failed={
+                      "status" in message &&
+                      message.status === QueuedMessageStatus.Failed
+                    }
+                  >
+                    {compact && header && (
+                      <Box style={{ marginBottom: 2 }}>
+                        <MessageAuthor message={message} space={space} />
+                      </Box>
+                    )}
+
+                    {stickerExpressions.length > 0 && (
+                      <Box
+                        style={{
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          gap: 8,
+                          marginBottom: 4,
+                        }}
+                      >
+                        {stickerExpressions.map((sticker) => (
+                          <MessageSticker key={sticker.id} sticker={sticker} />
+                        ))}
+                      </Box>
+                    )}
+
+                    {message.content && !isOnlyGifUrl && !hideInviteUrl && (
+                      <Box
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <MarkdownRenderer
+                          variant="plain"
+                          textColor={isFailed ? theme.colors.danger : "primary"}
+                          spaceId={message.spaceId}
+                          value={message.content}
                         />
+                        {isEdited && (
+                          <EditedIndicator updatedAt={message.updatedAt} />
+                        )}
+                      </Box>
+                    )}
+                  </MessageContentText>
+
+                  {isSent &&
+                    "attachments" in message &&
+                    (message.attachments?.length ?? 0) > 0 && (
+                      <Box style={{ gap: 8, paddingBottom: 4 }}>
+                        {message.attachments.map((attachment) => (
+                          <NsfwMediaBlur
+                            key={attachment.id}
+                            active={!!attachment.nsfw && !isInNsfwChannel}
+                          >
+                            <MessageAttachment attachment={attachment} />
+                          </NsfwMediaBlur>
+                        ))}
+                      </Box>
+                    )}
+
+                  {isQueued && message.attachments.length > 0 && (
+                    <PendingAttachments
+                      attachments={message.attachments}
+                      progress={message.progress}
+                    />
+                  )}
+
+                  {"embeds" in message &&
+                    showLinkEmbeds &&
+                    message.embeds.length > 0 && (
+                      <Box
+                        style={{
+                          paddingBottom: 4,
+                        }}
+                      >
+                        {message.embeds.map((embed, index) => (
+                          <NsfwMediaBlur
+                            key={index}
+                            active={!!embed.nsfw && !isInNsfwChannel}
+                          >
+                            <MessageEmbed embed={embed} />
+                          </NsfwMediaBlur>
+                        ))}
+                      </Box>
+                    )}
+
+                  {"codedLinks" in message && message.codedLinks.length > 0 && (
+                    <Box style={{ gap: 8, paddingBottom: 4 }}>
+                      {message.codedLinks.map((link) => (
+                        <CodedLinkPreview key={link.code} link={link} />
                       ))}
                     </Box>
                   )}
 
-                {isQueued && message.attachments.length > 0 && (
-                  <PendingAttachments
-                    attachments={message.attachments}
-                    progress={message.progress}
-                  />
-                )}
-
-                {"embeds" in message &&
-                  showLinkEmbeds &&
-                  message.embeds.length > 0 && (
-                    <Box
-                      style={{
-                        paddingBottom: 4,
-                      }}
-                    >
-                      {message.embeds.map((embed, index) => (
-                        <MessageEmbed key={index} embed={embed} />
-                      ))}
-                    </Box>
+                  {isSent && "threadSummary" in message && (
+                    <ThreadChip message={message} />
                   )}
 
-                {"codedLinks" in message && message.codedLinks.length > 0 && (
-                  <Box style={{ gap: 8, paddingBottom: 4 }}>
-                    {message.codedLinks.map((link) => (
-                      <CodedLinkPreview key={link.code} link={link} />
-                    ))}
-                  </Box>
-                )}
-
-                {isSent && <MessageReactions message={message} />}
-              </MessageContent>
-            </MessageRow>
-          </MessageBase>
+                  {isSent && <MessageReactions message={message} />}
+                </MessageContent>
+              </MessageRow>
+            </MessageBase>
+          </MessageLongPressProvider>
         </Pressable>
       </Animated.View>
     );

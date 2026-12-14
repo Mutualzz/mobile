@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LONG_PRESS_DELAY,
+  useMessageLongPress,
+} from "@contexts/MessageLongPress.context";
 import { Paper } from "@components/Paper";
 import { useAppStore } from "@hooks/useStores";
 import type { APIAttachment } from "@mutualzz/types";
@@ -10,7 +14,11 @@ import {
 } from "@utils/gifs";
 import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
-import { FileIcon } from "phosphor-react-native";
+import {
+  FileIcon,
+  HourglassMediumIcon,
+  ShieldWarningIcon,
+} from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -24,6 +32,7 @@ import { ImageViewer } from "./ImageViewer";
 import { MessageAudioPlayer } from "./MessageAudioPlayer";
 import { MessageEmbedSpoiler } from "./MessageEmbedSpoiler";
 import { MessageVideoPlayer } from "./MessageVideoPlayer";
+import { SafetyReviewCover } from "./SafetyReviewCover";
 
 const VIDEO_MAX_WIDTH = 400;
 const VIDEO_MAX_HEIGHT = 260;
@@ -33,12 +42,92 @@ interface Props {
   attachment: APIAttachment;
 }
 
+const SafetyPlaceholder = observer(({ attachment }: Props) => {
+  const app = useAppStore();
+  const { t } = useTranslation("chat");
+  const { theme } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const columnWidth = getMessageGifMaxWidth(windowWidth);
+  const removed = attachment.nsfwStatus === "removed";
+  const color = String(removed ? theme.colors.danger : theme.colors.neutral);
+  const BadgeIcon = removed ? ShieldWarningIcon : HourglassMediumIcon;
+
+  const title = removed
+    ? t("safetyFilter.removed")
+    : attachment.nsfwStatus === "review"
+      ? t("safetyFilter.underReview")
+      : t("safetyFilter.checking");
+  const subtitle =
+    attachment.nsfwStatus === "review"
+      ? t("safetyFilter.underReviewHidden")
+      : attachment.filename;
+
+  return (
+    <Paper
+      variant="elevation"
+      elevation={app.settings?.preferEmbossed ? 5 : 1}
+      p={2.5}
+      gap={3.5}
+      style={[
+        styles.safetyCard,
+        { maxWidth: Math.min(columnWidth, FILE_CARD_MAX_WIDTH) },
+      ]}
+    >
+      <Box style={[styles.fileBadge, { backgroundColor: `${color}50` }]}>
+        <BadgeIcon size={18} weight="fill" color={color} />
+      </Box>
+      <Box flex={1} style={styles.fileName}>
+        <Typography level="body-sm" weight={600}>
+          {title}
+        </Typography>
+        <Typography level="body-xs" textColor="muted" truncate="single">
+          {subtitle}
+        </Typography>
+      </Box>
+    </Paper>
+  );
+});
+
 export const MessageAttachment = observer(({ attachment }: Props) => {
+  const { t } = useTranslation("chat");
+  const { theme } = useTheme();
+
+  if (!attachment.nsfwStatus)
+    return <AttachmentContent attachment={attachment} />;
+  if (attachment.nsfwStatus === "removed" || !attachment.url)
+    return <SafetyPlaceholder attachment={attachment} />;
+
+  if (attachment.nsfwStatus === "review")
+    return (
+      <SafetyReviewCover>
+        <AttachmentContent attachment={attachment} />
+      </SafetyReviewCover>
+    );
+
+  return (
+    <Box gap={1} alignItems="flex-start">
+      <AttachmentContent attachment={attachment} />
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        <HourglassMediumIcon
+          size={12}
+          weight="fill"
+          color={String(theme.typography.colors.muted)}
+        />
+        <Typography level="body-xs" textColor="muted">
+          {t("safetyFilter.checkingOwn")}
+        </Typography>
+      </Box>
+    </Box>
+  );
+});
+
+const AttachmentContent = observer(({ attachment }: Props) => {
   const app = useAppStore();
   const { t } = useTranslation("common");
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [viewerOpen, setViewerOpen] = useState(false);
+  const onLongPress = useMessageLongPress();
   const columnWidth = getMessageGifMaxWidth(windowWidth);
 
   const isImage = attachment.contentType.startsWith("image/");
@@ -60,6 +149,8 @@ export const MessageAttachment = observer(({ attachment }: Props) => {
           accessibilityRole="imagebutton"
           accessibilityLabel={label}
           onPress={() => setViewerOpen(true)}
+          onLongPress={onLongPress}
+          delayLongPress={MESSAGE_LONG_PRESS_DELAY}
         >
           <Image
             source={{ uri: attachment.url }}
@@ -95,7 +186,11 @@ export const MessageAttachment = observer(({ attachment }: Props) => {
           <Box style={{ width: videoWidth, height: videoHeight }}>
             <MessageVideoPlayer uri={attachment.url} />
           </Box>
-          <Box style={styles.videoBar}>
+          <Pressable
+            onLongPress={onLongPress}
+            delayLongPress={MESSAGE_LONG_PRESS_DELAY}
+            style={styles.videoBar}
+          >
             <Typography
               level="body-xs"
               truncate="single"
@@ -108,7 +203,7 @@ export const MessageAttachment = observer(({ attachment }: Props) => {
               iconSize={14}
               color="#ffffff"
             />
-          </Box>
+          </Pressable>
         </Box>
       </MessageEmbedSpoiler>
     );
@@ -129,6 +224,8 @@ export const MessageAttachment = observer(({ attachment }: Props) => {
           return;
         })
       }
+      onLongPress={onLongPress}
+      delayLongPress={MESSAGE_LONG_PRESS_DELAY}
     >
       <Paper
         variant="elevation"
@@ -197,6 +294,11 @@ const styles = StyleSheet.create({
   fileName: {
     flex: 1,
     minWidth: 0,
+  },
+  safetyCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 8,
   },
   downloadColumn: {
     alignItems: "center",

@@ -4,6 +4,7 @@ import { IconButton } from "@components/IconButton";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { MessageEmbed } from "@components/Message/MessageEmbed";
 import { MessageSticker } from "@components/Message/MessageSticker";
+import { NsfwMediaBlur } from "@components/Message/NsfwMediaBlur";
 import { PostAttachment } from "@components/Feed/PostAttachment";
 import { Paper } from "@components/Paper";
 import { UserAvatar } from "@components/User/UserAvatar";
@@ -123,11 +124,9 @@ export const ScheduledPostCard = observer(({ post }: Props) => {
       {post.attachments.length > 0 && (
         <Box style={{ gap: 8 }}>
           {post.attachments.map((attachment) => (
-            <PostAttachment
-              key={attachment.id}
-              attachment={attachment}
-              maxWidth={width - 56}
-            />
+            <NsfwMediaBlur key={attachment.id} active={post.nsfw}>
+              <PostAttachment attachment={attachment} maxWidth={width - 56} />
+            </NsfwMediaBlur>
           ))}
         </Box>
       )}

@@ -1,6 +1,7 @@
 import { Button } from "@components/Button";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { MessageAttachment } from "@components/Message/MessageAttachment";
+import { NsfwMediaBlur } from "@components/Message/NsfwMediaBlur";
 import { MessageEmbed } from "@components/Message/MessageEmbed";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useAppStore } from "@hooks/useStores";
@@ -36,6 +37,9 @@ export const PinnedMessageCard = observer(
     const { theme } = useTheme();
     const { t } = useTranslation("chat");
     const showLinkEmbeds = app.settings?.showLinkEmbeds ?? true;
+    const isInNsfwChannel = message.channelId
+      ? !!app.channels.get(message.channelId)?.isNsfw
+      : false;
     const author = message.author;
     const stickers =
       message.expressions?.filter(
@@ -140,10 +144,12 @@ export const PinnedMessageCard = observer(
             {message.attachments && message.attachments.length > 0 && (
               <Box style={{ gap: 8 }}>
                 {message.attachments.map((attachment) => (
-                  <MessageAttachment
+                  <NsfwMediaBlur
                     key={attachment.id}
-                    attachment={attachment}
-                  />
+                    active={!!attachment.nsfw && !isInNsfwChannel}
+                  >
+                    <MessageAttachment attachment={attachment} />
+                  </NsfwMediaBlur>
                 ))}
               </Box>
             )}
@@ -151,7 +157,12 @@ export const PinnedMessageCard = observer(
             {showLinkEmbeds && message.embeds && message.embeds.length > 0 && (
               <Box style={{ gap: 8 }}>
                 {message.embeds.map((embed, index) => (
-                  <MessageEmbed key={index} embed={embed} compact />
+                  <NsfwMediaBlur
+                    key={index}
+                    active={!!embed.nsfw && !isInNsfwChannel}
+                  >
+                    <MessageEmbed embed={embed} compact />
+                  </NsfwMediaBlur>
                 ))}
               </Box>
             )}

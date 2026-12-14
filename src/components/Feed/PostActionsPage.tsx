@@ -12,7 +12,13 @@ import { buildPostUrl } from "@utils/appUrl";
 import dayjs from "dayjs";
 import * as Clipboard from "expo-clipboard";
 import { observer } from "mobx-react-lite";
-import { CopyIcon, FlagIcon, LinkIcon, TrashIcon } from "phosphor-react-native";
+import {
+  CopyIcon,
+  FlagIcon,
+  LinkIcon,
+  TrashIcon,
+  WarningCircleIcon,
+} from "phosphor-react-native";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,6 +30,10 @@ const PostActionsPage = observer(({ post }: { post: Post }) => {
   const { t } = useTranslation("chat");
   const { t: tSpace } = useTranslation("space");
   const isOwnPost = post.authorId === app.account?.id;
+  const canToggleNsfw =
+    isOwnPost &&
+    !post.nsfwDetected &&
+    (post.nsfw || !!app.settings?.nsfwEnabled);
 
   const copyContent = async () => {
     if (!post.content) return;
@@ -35,6 +45,15 @@ const PostActionsPage = observer(({ post }: { post: Post }) => {
     await Clipboard.setStringAsync(buildPostUrl(post.id));
     await page.close();
     app.toasts.success(tSpace("invites.copiedToClipboard"));
+  };
+
+  const toggleNsfw = async () => {
+    await page.close();
+    try {
+      await post.setNsfw(!post.nsfw);
+    } catch (error) {
+      app.toasts.error(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const deletePost = async () => {
@@ -70,6 +89,19 @@ const PostActionsPage = observer(({ post }: { post: Post }) => {
             onPress={() => void copyLink()}
           />
         </SheetSection>
+        {canToggleNsfw ? (
+          <SheetSection>
+            <SheetRow
+              label={
+                post.nsfw
+                  ? t("feed.actions.unmarkNsfw")
+                  : t("feed.actions.markNsfw")
+              }
+              icon={WarningCircleIcon}
+              onPress={() => void toggleNsfw()}
+            />
+          </SheetSection>
+        ) : null}
         <SheetSection>
           {isOwnPost ? (
             <SheetRow

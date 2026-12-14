@@ -7,6 +7,7 @@ import { ListSkeleton } from "@components/Skeletons";
 import { Paper } from "@components/Paper";
 import { Screen } from "@components/Screen/Screen";
 import { StaffHeader } from "@components/Staff/StaffHeader";
+import { StaffReportSafetyActions } from "@components/Staff/StaffReportSafetyActions";
 import { STAFF_QUEUE_COUNTS_KEY } from "@components/Staff/staffQueues";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppNavigation } from "@hooks/useAppNavigation";
@@ -370,6 +371,11 @@ const StaffReportDetailScreen = () => {
                 }
               />
             </Box>
+
+            <StaffReportSafetyActions
+              reportId={report.id}
+              content={report.content}
+            />
 
             {report.targetType === "user" && (
               <Button

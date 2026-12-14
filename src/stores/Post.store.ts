@@ -129,10 +129,12 @@ export class PostStore {
     assets?: PickedPostAsset[],
     scheduledFor?: Date,
     expressionIds?: string[],
+    nsfw = false,
   ) {
     if (assets?.length) {
       const formData = new FormData();
       if (content) formData.append("content", content);
+      if (nsfw) formData.append("nsfw", "true");
       if (scheduledFor) {
         formData.append("scheduledFor", scheduledFor.toISOString());
       }
@@ -155,9 +157,15 @@ export class PostStore {
 
     const data = await this.app.rest.post<
       APIPost,
-      { content: string; scheduledFor?: string; expressionIds?: string[] }
+      {
+        content: string;
+        scheduledFor?: string;
+        expressionIds?: string[];
+        nsfw?: boolean;
+      }
     >("/posts", {
       content,
+      ...(nsfw ? { nsfw: true } : {}),
       ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {}),
       ...(expressionIds?.length ? { expressionIds } : {}),
     });

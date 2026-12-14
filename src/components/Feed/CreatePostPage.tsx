@@ -37,6 +37,7 @@ import { observer } from "mobx-react-lite";
 import {
   CalendarIcon,
   CalendarPlusIcon,
+  WarningCircleIcon,
   FileIcon,
   ImageIcon,
   SmileyIcon,
@@ -57,6 +58,7 @@ export class PostDraft {
   stickers: Expression[] = [];
   showScheduler = false;
   scheduledFor: Date | null = null;
+  markNsfw = false;
 
   constructor() {
     makeAutoObservable(this, {
@@ -101,12 +103,17 @@ export class PostDraft {
     this.scheduledFor = date;
   }
 
+  toggleNsfw() {
+    this.markNsfw = !this.markNsfw;
+  }
+
   reset() {
     this.content = "";
     this.assets = [];
     this.stickers = [];
     this.showScheduler = false;
     this.scheduledFor = null;
+    this.markNsfw = false;
   }
 }
 
@@ -158,6 +165,7 @@ const CreatePostPage = observer(
           draft.stickers.length > 0
             ? draft.stickers.map((sticker) => sticker.id)
             : undefined,
+          draft.markNsfw && !!app.settings?.nsfwEnabled,
         ),
       onSuccess: () => {
         if (draft.assets.length > 0)
@@ -314,6 +322,25 @@ const CreatePostPage = observer(
           >
             <CalendarIcon size={22} />
           </IconButton>
+          {app.settings?.nsfwEnabled ? (
+            <IconButton
+              variant="plain"
+              padding={6}
+              color={draft.markNsfw ? "danger" : undefined}
+              onPress={() => draft.toggleNsfw()}
+              accessibilityLabel={
+                draft.markNsfw
+                  ? t("feed.composer.markedNsfw")
+                  : t("feed.composer.markNsfw")
+              }
+              accessibilityState={{ selected: draft.markNsfw }}
+            >
+              <WarningCircleIcon
+                size={22}
+                weight={draft.markNsfw ? "fill" : "regular"}
+              />
+            </IconButton>
+          ) : null}
         </Box>
 
         <Button

@@ -12,6 +12,7 @@ import { useAppStore } from "@hooks/useStores";
 import { privacyLabelKey, type AccountSettingsPatch } from "@mutualzz/client";
 import {
   DM_PRIVACY_OPTIONS,
+  HttpStatusCode,
   PROFILE_VISIBILITY_OPTIONS,
   type DmPrivacy,
   type ProfileVisibility,
@@ -21,6 +22,79 @@ import { useQueryClient } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { Linking } from "react-native";
+import { RestError } from "@stores/REST.store";
+
+export const AppNsfwSettings = observer(() => {
+  const { t } = useTranslation("settings");
+  const app = useAppStore();
+  const settings = app.settings;
+
+  if (!settings) return null;
+
+  const errorMessage = (error: unknown) =>
+    error instanceof Error ? error.message : t("privacy.nsfwFailed");
+
+  const startVerification = async () => {
+    try {
+      const result = await settings.startAgeVerification();
+      if (result.status === "verified") {
+        await settings.setNsfwEnabled(true);
+        return;
+      }
+      if (result.url) await Linking.openURL(result.url);
+    } catch (error) {
+      app.toasts.error(errorMessage(error));
+    }
+  };
+
+  const handleNsfwToggle = async (checked: boolean) => {
+    try {
+      await settings.setNsfwEnabled(checked);
+    } catch (error) {
+      if (
+        checked &&
+        error instanceof RestError &&
+        error.status === HttpStatusCode.Forbidden
+      ) {
+        const confirmed = await app.dialogs.confirm({
+          title: t("privacy.nsfwConfirmTitle"),
+          description: t("privacy.nsfwConfirmBody"),
+          confirmLabel: t("privacy.nsfwConfirmStart"),
+        });
+        if (confirmed) await startVerification();
+        return;
+      }
+      app.toasts.error(errorMessage(error));
+    }
+  };
+
+  return (
+    <SettingsSection>
+      <SettingsToggleRow
+        title={t("privacy.nsfw")}
+        description={t("privacy.nsfwDescription")}
+        checked={settings.nsfwEnabled}
+        onChange={(checked) => void handleNsfwToggle(checked)}
+      />
+      {settings.ageVerificationPending ? (
+        <Box flexDirection="row" alignItems="center" gap={2} px={4} py={2}>
+          <Typography level="body-sm" style={{ flex: 1 }}>
+            {t("privacy.nsfwVerifying")}
+          </Typography>
+          <Button
+            size="sm"
+            color="neutral"
+            loading={settings.ageVerificationChecking}
+            onPress={() => void settings.checkAgeVerification()}
+          >
+            {t("privacy.nsfwCheckAgain")}
+          </Button>
+        </Box>
+      ) : null}
+    </SettingsSection>
+  );
+});
 
 export const AppPrivacyGeneralSettings = observer(() => {
   const { t } = useTranslation("settings");

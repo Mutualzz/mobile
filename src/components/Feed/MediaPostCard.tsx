@@ -1,5 +1,6 @@
 import { IconButton } from "@components/IconButton";
 import { PostAttachment } from "@components/Feed/PostAttachment";
+import { NsfwMediaBlur } from "@components/Message/NsfwMediaBlur";
 import { PostFeedActions } from "@components/Feed/PostFeedActions";
 import { PostFeedHeader } from "@components/Feed/PostFeedHeader";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
@@ -107,13 +108,15 @@ export const MediaPostCard = observer(
               })}
               renderItem={({ item, index }) => (
                 <Box style={{ width: mediaWidth, height: mediaHeight }}>
-                  <PostAttachment
-                    attachment={item}
-                    maxWidth={mediaWidth}
-                    aspectRatio={FEED_MEDIA_ASPECT_RATIO}
-                    isActive={isActive && activeIndex === index}
-                    muted={videoMuted}
-                  />
+                  <NsfwMediaBlur active={post.nsfw} borderRadius={0}>
+                    <PostAttachment
+                      attachment={item}
+                      maxWidth={mediaWidth}
+                      aspectRatio={FEED_MEDIA_ASPECT_RATIO}
+                      isActive={isActive && activeIndex === index}
+                      muted={videoMuted}
+                    />
+                  </NsfwMediaBlur>
                 </Box>
               )}
             />

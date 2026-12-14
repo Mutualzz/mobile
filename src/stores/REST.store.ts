@@ -58,14 +58,23 @@ function uploadLimitMessage(data: unknown): string | null {
     });
 }
 
+export class RestError extends Error {
+    constructor(
+        message: string,
+        readonly status?: number,
+    ) {
+        super(message);
+    }
+}
+
 function toError(data: unknown, status?: number): Error {
     const uploadLimit = uploadLimitMessage(data);
-    if (uploadLimit) return new Error(uploadLimit);
+    if (uploadLimit) return new RestError(uploadLimit, status);
     const message = formatRestError(
         data,
         status ? `Request failed (${status})` : "Request failed",
     );
-    return new Error(message);
+    return new RestError(message, status);
 }
 
 export class REST extends EventEmitter {
@@ -113,9 +122,20 @@ export class REST extends EventEmitter {
         return url.toString();
     }
 
+    public authorizedSource(path: string): {
+        uri: string;
+        headers: Record<string, string>;
+    } {
+        const authorization = this.headers.Authorization;
+        return {
+            uri: REST.makeAPIUrl(path),
+            headers: authorization ? { Authorization: authorization } : {},
+        };
+    }
+
     public setToken(token: string | null) {
         if (token) {
-            this.headers.Authorization = `Bearer ${token}`;
+            this.headers.Authorization = token;
         } else {
             delete this.headers.Authorization;
         }

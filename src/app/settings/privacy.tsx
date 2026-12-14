@@ -1,6 +1,7 @@
 import {
   AppActivitySettings,
   AppBlockedUsersSettings,
+  AppNsfwSettings,
   AppPrivacyGeneralSettings,
 } from "@components/UserSettings/AppPrivacySettings";
 import {
@@ -18,6 +19,7 @@ const PrivacySettings = () => {
     <SettingsScreen title={t("pages.privacy")} contentStyle={{ flex: 1 }}>
       <SettingsScroll>
         <SettingsStackSection title={t("privacy.title")} first>
+          <AppNsfwSettings />
           <AppPrivacyGeneralSettings />
         </SettingsStackSection>
         <SettingsStackSection title={t("nav.activity")}>

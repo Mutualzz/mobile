@@ -1,4 +1,6 @@
 import type {
+  APIAgeVerificationCheck,
+  APIAgeVerificationStart,
   APIUserSettings,
   OnboardingStep,
   Snowflake,
@@ -70,6 +72,9 @@ export class AccountSettingsStore {
   showRoleIcons = DEFAULT_CLIENT_PREFERENCES.showRoleIcons;
   lastSeenChangelogId: Snowflake | null = null;
   onboardingStep: OnboardingStep | null = null;
+  nsfwEnabled = false;
+  ageVerificationPending = false;
+  ageVerificationChecking = false;
   updatedAt: Date;
 
   private syncEngine: AccountSettingsSyncEngine;
@@ -87,6 +92,7 @@ export class AccountSettingsStore {
     );
     this.applySyncedSettings(settings);
     this.onboardingStep = settings.onboardingStep ?? null;
+    this.nsfwEnabled = settings.nsfwEnabled ?? false;
     this.updatedAt = new Date(settings.updatedAt);
 
     this.syncEngine = new AccountSettingsSyncEngine(
@@ -158,6 +164,56 @@ export class AccountSettingsStore {
 
   private handleAppStateChange(nextState: AppStateStatus) {
     if (nextState === "background" || nextState === "inactive") this.flush();
+    if (nextState === "active" && this.ageVerificationPending)
+      void this.checkAgeVerification();
+  }
+
+  async setNsfwEnabled(value: boolean) {
+    const settings = await this.app.rest.patch<
+      APIUserSettings,
+      { nsfwEnabled: boolean }
+    >("/@me/settings", { nsfwEnabled: value });
+    this.update(settings);
+  }
+
+  setAgeVerificationPending(value: boolean) {
+    this.ageVerificationPending = value;
+  }
+
+  setAgeVerificationChecking(value: boolean) {
+    this.ageVerificationChecking = value;
+  }
+
+  async startAgeVerification() {
+    const result = await this.app.rest.post<APIAgeVerificationStart>(
+      "/@me/age-verification",
+    );
+    if (result.status === "pending") this.setAgeVerificationPending(true);
+    return result;
+  }
+
+  async checkAgeVerification() {
+    if (this.ageVerificationChecking) return;
+    this.setAgeVerificationChecking(true);
+    try {
+      const result = await this.app.rest.post<APIAgeVerificationCheck>(
+        "/@me/age-verification/check",
+      );
+      if (result.status === "pending") return;
+      this.setAgeVerificationPending(false);
+      if (result.status === "verified")
+        this.app.toasts.success(i18n.t("settings:privacy.nsfwVerified"));
+      if (result.status === "failed")
+        this.app.toasts.error(i18n.t("settings:privacy.nsfwFailed"));
+    } catch (error) {
+      this.app.toasts.error(
+        error instanceof Error
+          ? error.message
+          : i18n.t("settings:privacy.nsfwFailed"),
+      );
+    } finally {
+      this.setAgeVerificationChecking(false);
+    }
   }
 
   flush() {
@@ -350,10 +406,15 @@ export class AccountSettingsStore {
     if (settings.lastSeenChangelogId)
       this.markChangelogSeen(settings.lastSeenChangelogId);
 
+    if (settings.nsfwEnabled !== undefined)
+      this.nsfwEnabled = settings.nsfwEnabled;
+    if (settings.nsfwEnabled) this.ageVerificationPending = false;
+
     const {
       spacePositions: _spacePositions,
       onboardingStep: _onboardingStep,
       lastSeenChangelogId: _lastSeenChangelogId,
+      nsfwEnabled: _nsfwEnabled,
       updatedAt,
       ...rest
     } = settings;
