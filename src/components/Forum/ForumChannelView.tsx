@@ -27,7 +27,7 @@ import {
   PlusIcon,
   XIcon,
 } from "phosphor-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView } from "react-native";
 
@@ -56,6 +56,8 @@ export const ForumChannelView = observer(
     const [sortOrder, setSortOrder] = useState<ForumSortOrder | null>(null);
     const [layout, setLayout] = useState<ForumLayout | null>(null);
     const [archivedHasMore, setArchivedHasMore] = useState(true);
+    const [archivedCursor, setArchivedCursor] = useState<Date | null>(null);
+    const archivedQueryRef = useRef(0);
     const [loadingArchived, setLoadingArchived] = useState(false);
 
     const effectiveSort =
@@ -68,8 +70,15 @@ export const ForumChannelView = observer(
       setSelectedTagIds([]);
       setSortOrder(null);
       setLayout(null);
-      setArchivedHasMore(true);
     }, [channel.id]);
+
+    const selectedTagKey = selectedTagIds.join(",");
+    useEffect(() => {
+      archivedQueryRef.current += 1;
+      setArchivedCursor(null);
+      setArchivedHasMore(true);
+      setLoadingArchived(false);
+    }, [channel.id, selectedTagKey]);
 
     const { isLoading } = useQuery({
       queryKey: ["forum-posts", channel.id],
@@ -118,23 +127,27 @@ export const ForumChannelView = observer(
 
     const loadArchived = async () => {
       if (isLoading || loadingArchived || !archivedHasMore) return;
+      const query = archivedQueryRef.current;
       setLoadingArchived(true);
       try {
-        const oldest = posts
-          .filter((post) => post.threadArchived && post.thread?.archivedAt)
-          .map((post) => post.thread!.archivedAt!.getTime())
-          .sort((first, second) => first - second)[0];
         const result = await app.channels.fetchThreads(
           channel.id,
           true,
-          oldest ? new Date(oldest) : null,
+          archivedCursor,
           selectedTagIds,
         );
-        setArchivedHasMore(result.hasMore);
+        if (query !== archivedQueryRef.current) return;
+        const oldest = result.threads
+          .map((thread) => thread.thread?.archivedAt?.getTime())
+          .filter((time): time is number => time !== undefined)
+          .sort((first, second) => first - second)[0];
+        if (oldest !== undefined) setArchivedCursor(new Date(oldest));
+        setArchivedHasMore(result.hasMore && oldest !== undefined);
       } catch (error) {
-        app.toasts.error(formatRestError(error, t("forum.loadFailed")));
+        if (query === archivedQueryRef.current)
+          app.toasts.error(formatRestError(error, t("forum.loadFailed")));
       } finally {
-        setLoadingArchived(false);
+        if (query === archivedQueryRef.current) setLoadingArchived(false);
       }
     };
 
