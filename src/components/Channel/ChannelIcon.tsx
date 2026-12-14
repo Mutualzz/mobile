@@ -1,7 +1,10 @@
 import { ChannelType } from "@mutualzz/types";
 import { useTheme } from "@mutualzz/ui-native";
 import {
+  ChatsCircleIcon,
+  ChatsTeardropIcon,
   HashIcon,
+  LockKeyIcon,
   SpeakerSimpleHighIcon,
   WaveformIcon,
   type IconProps,
@@ -30,6 +33,16 @@ export const ChannelIcon = ({ type, voiceActive, ...props }: Props) => {
           {...props}
         />
       );
+    case ChannelType.Forum:
+      return (
+        <ChatsTeardropIcon color={color} size={16} weight="fill" {...props} />
+      );
+    case ChannelType.PublicThread:
+      return (
+        <ChatsCircleIcon color={color} size={16} weight="fill" {...props} />
+      );
+    case ChannelType.PrivateThread:
+      return <LockKeyIcon color={color} size={16} weight="fill" {...props} />;
     default:
       return null;
   }

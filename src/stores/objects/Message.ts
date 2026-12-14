@@ -4,6 +4,7 @@ import type {
   APIAttachment,
   APIMessageEmbed,
   APIMessageMention,
+  APIMessageThreadSummary,
   APIMessageReaction,
   APIMessageReactionEmoji,
   APIMessageReactionEvent,
@@ -41,6 +42,7 @@ export class Message extends MessageBase {
   expressions = observable.array<Expression>();
   reactions: APIMessageReaction[] = [];
   mentions: APIMessageMention[];
+  threadSummary: APIMessageThreadSummary | null;
 
   edited: boolean;
   pinned: boolean;
@@ -60,6 +62,7 @@ export class Message extends MessageBase {
     this.edited = data.edited ?? false;
     this.pinned = data.pinned ?? false;
     this.embeds = data.embeds ?? [];
+    this.threadSummary = data.thread ?? null;
     this.codedLinks = data.codedLinks ?? [];
     this.attachments = data.attachments ?? [];
     this.expressions = observable.array<Expression>(
@@ -87,6 +90,7 @@ export class Message extends MessageBase {
         expressions: observable,
         reactions: observable.shallow,
         mentions: observable.ref,
+        threadSummary: observable.ref,
         edited: observable,
         pinned: observable,
         editing: observable,
@@ -124,6 +128,7 @@ export class Message extends MessageBase {
     this.content = message.content;
     this.nonce = message.nonce ?? null;
     this.embeds = message.embeds ?? this.embeds ?? [];
+    this.threadSummary = message.thread ?? this.threadSummary;
     this.codedLinks = message.codedLinks ?? this.codedLinks ?? [];
     this.attachments = message.attachments ?? this.attachments ?? [];
     this.expressions = observable.array<Expression>(

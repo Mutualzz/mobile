@@ -49,7 +49,8 @@ export function useIsTabBarHidden() {
   if (segments[0] !== "(tabs)") return lastHiddenRef.current;
 
   const inSpaceSettings =
-    segments.includes("spaces") && segments.includes("settings");
+    segments.includes("spaces") &&
+    (segments.includes("settings") || segments.includes("forum"));
 
   const inSpaceChannel =
     segments.includes("spaces") && app.chatPanels.spaces !== "channels";

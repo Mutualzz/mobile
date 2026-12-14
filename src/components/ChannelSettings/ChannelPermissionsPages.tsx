@@ -50,6 +50,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 const CHANNEL_TYPE_KIND: Partial<Record<ChannelType, PermissionChannelKind>> = {
   [ChannelType.Text]: "text",
+  [ChannelType.Forum]: "text",
   [ChannelType.Voice]: "voice",
   [ChannelType.Category]: "category",
 };

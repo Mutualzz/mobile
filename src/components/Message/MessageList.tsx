@@ -1,3 +1,4 @@
+import { useChatPanels } from "@contexts/ChatPanels.context";
 import { ChannelNameInText } from "@components/Channel/ChannelNameInText";
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
 import type { Theme } from "@emotion/react";
@@ -38,7 +39,11 @@ import {
 import { Paper } from "@components/Paper";
 import { MessageListSkeleton } from "@components/Skeletons";
 import { IconButton } from "@components/IconButton";
-import { HashIcon, ArrowDownIcon } from "phosphor-react-native";
+import {
+  ArrowDownIcon,
+  ChatsCircleIcon,
+  HashIcon,
+} from "phosphor-react-native";
 
 const CHAT_DRAW_DISTANCE = Math.ceil(Dimensions.get("window").height);
 interface Props {
@@ -82,6 +87,7 @@ const SpaceEndMessage = ({
 }) => {
   const { t } = useTranslation("chat");
   const endIconSize = useScaledSquareSize(64);
+  const isThread = channel?.isThread ?? false;
 
   return (
     <Box style={styles.endMessage}>
@@ -90,18 +96,34 @@ const SpaceEndMessage = ({
         elevation={10}
         style={[styles.endIcon, { width: endIconSize, height: endIconSize }]}
       >
-        <HashIcon size={48} color={theme.typography.colors.primary} />
+        {isThread ? (
+          <ChatsCircleIcon
+            size={48}
+            weight="fill"
+            color={theme.typography.colors.primary}
+          />
+        ) : (
+          <HashIcon size={48} color={theme.typography.colors.primary} />
+        )}
       </Paper>
       <View style={styles.endTitle}>
-        <ChannelNameInText
-          name={channel?.name}
-          spaceId={channel?.spaceId}
-          level="h1"
-          textStyle={styles.endTitleText}
-          format={(name) => t("empty.channel.welcome", { channel: name })}
-        />
+        {isThread ? (
+          <Typography level="h1" style={styles.endTitleText}>
+            {channel?.name}
+          </Typography>
+        ) : (
+          <ChannelNameInText
+            name={channel?.name}
+            spaceId={channel?.spaceId}
+            level="h1"
+            textStyle={styles.endTitleText}
+            format={(name) => t("empty.channel.welcome", { channel: name })}
+          />
+        )}
       </View>
-      {canReadHistory ? (
+      {canReadHistory && isThread ? (
+        <Typography textColor="secondary">{t("empty.thread.start")}</Typography>
+      ) : canReadHistory ? (
         <ChannelNameInText
           name={channel?.name}
           spaceId={channel?.spaceId}
@@ -196,7 +218,9 @@ export const MessageList = observer(({ channel }: Props) => {
     getAppState,
   );
   const isAppActive = appState !== "background" && appState !== "inactive";
-  const isChatPanelShown = app.chatPanels[isDM ? "@me" : "spaces"] === "chat";
+  const chatPanels = useChatPanels();
+  const isChatPanelShown =
+    !chatPanels || app.chatPanels[isDM ? "@me" : "spaces"] === "chat";
   const isChatVisible = isScreenFocused && isAppActive && isChatPanelShown;
 
   const canReadHistory = isDM
@@ -552,7 +576,9 @@ export const MessageList = observer(({ channel }: Props) => {
           renderItem={renderGroup}
           keyExtractor={keyExtractor}
           extraData={app.highlightedMessageId}
-          maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
+          initialScrollIndex={
+            listData.length > 0 ? listData.length - 1 : undefined
+          }
           drawDistance={CHAT_DRAW_DISTANCE}
           onContentSizeChange={() => {
             notifyGifViewportChanged();

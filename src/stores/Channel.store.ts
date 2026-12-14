@@ -1,9 +1,17 @@
 import type { Snowflake } from "@mutualzz/types";
-import { ChannelType, type APIChannel } from "@mutualzz/types";
+import {
+  ChannelType,
+  type APIChannel,
+  type APIForumPostCreated,
+  type APIMessage,
+  type APIThreadList,
+} from "@mutualzz/types";
 import { makeAutoObservable, observable, type ObservableMap } from "mobx";
 import { makePersistable } from "mobx-persist-store";
 import type { AppStore } from "./App.store";
 import { Channel } from "./objects/Channel";
+import { Message } from "./objects/Message";
+import type { QueuedMessageAttachment } from "./objects/QueuedMessage";
 import { omitBooleanRelations } from "@utils/apiRelations";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18n from "../i18n";
@@ -24,6 +32,8 @@ export class ChannelStore {
   activeId?: Snowflake;
 
   mostRecentBySpace: ObservableMap<string, Snowflake | null> = observable.map();
+  readonly forumFirstMessages: ObservableMap<Snowflake, Message> =
+    observable.map();
 
   constructor(private readonly app: AppStore) {
     this.channels = observable.map();
@@ -237,6 +247,182 @@ export class ChannelStore {
 
   resetAllMessages() {
     for (const channel of this.channels.values()) channel.resetMessages();
+  }
+
+  threadsForParent(parentId: Snowflake) {
+    return this.all
+      .filter((channel) => channel.isThread && channel.parentId === parentId)
+      .sort(
+        (first, second) =>
+          (second.thread?.lastActivityAt.getTime() ?? 0) -
+          (first.thread?.lastActivityAt.getTime() ?? 0),
+      );
+  }
+
+  activeThreadsForParent(parentId: Snowflake) {
+    return this.threadsForParent(parentId).filter(
+      (channel) => !channel.threadArchived,
+    );
+  }
+
+  joinedActiveThreadsForParent(parentId: Snowflake) {
+    return this.activeThreadsForParent(parentId).filter(
+      (channel) =>
+        channel.threadJoined &&
+        (!channel.space?.members.me ||
+          channel.space.members.me.canViewChannel(channel)),
+    );
+  }
+
+  threadForStarterMessage(messageId: Snowflake) {
+    return (
+      this.all.find(
+        (channel) =>
+          channel.isThread && channel.thread?.starterMessageId === messageId,
+      ) ?? null
+    );
+  }
+
+  async fetchThreads(
+    parentId: Snowflake,
+    archived = false,
+    before?: Date | null,
+    tagIds: Snowflake[] = [],
+  ) {
+    const query = new URLSearchParams({ archived: String(archived) });
+    if (before) query.set("before", before.toISOString());
+    if (tagIds.length > 0) query.set("tagIds", tagIds.join(","));
+    const result = await this.app.rest.get<APIThreadList>(
+      `/channels/${parentId}/threads?${query.toString()}`,
+    );
+    for (const message of result?.firstMessages ?? [])
+      this.setForumFirstMessage(message);
+    return {
+      threads: (result?.threads ?? []).map((thread) => this.upsert(thread)),
+      hasMore: result?.hasMore ?? false,
+    };
+  }
+
+  forumFirstMessage(threadId: Snowflake) {
+    return (
+      this.channels.get(threadId)?.messages.get(threadId) ??
+      this.forumFirstMessages.get(threadId) ??
+      null
+    );
+  }
+
+  setForumFirstMessage(message: APIMessage) {
+    if (message.id !== message.channelId) return;
+    const existing = this.forumFirstMessages.get(message.id);
+    if (existing) existing.update(message);
+    else
+      this.forumFirstMessages.set(message.id, new Message(this.app, message));
+  }
+
+  pruneForumPostTags(forumId: Snowflake, validTagIds: Snowflake[]) {
+    const valid = new Set(validTagIds);
+    for (const post of this.threadsForParent(forumId)) {
+      if (!post.thread) continue;
+      const kept = post.thread.appliedTagIds.filter((tagId) =>
+        valid.has(tagId),
+      );
+      if (kept.length !== post.thread.appliedTagIds.length)
+        post.thread.appliedTagIds = kept;
+    }
+  }
+
+  removeForumFirstMessage(messageId: Snowflake) {
+    this.forumFirstMessages.delete(messageId);
+  }
+
+  async createForumPost(
+    forumId: Snowflake,
+    body: {
+      name: string;
+      content: string;
+      appliedTagIds: Snowflake[];
+      attachments: QueuedMessageAttachment[];
+    },
+  ) {
+    const form = new FormData();
+    form.append("name", body.name);
+    if (body.content) form.append("content", body.content);
+    form.append("appliedTagIds", JSON.stringify(body.appliedTagIds));
+    body.attachments.forEach((attachment) => {
+      form.append("attachments", {
+        uri: attachment.uri,
+        type: attachment.type,
+        name: attachment.name,
+      } as unknown as Blob);
+      form.append("attachmentSpoilers[]", String(attachment.spoiler ?? false));
+    });
+    const created = await this.app.rest.postFormData<APIForumPostCreated>(
+      `/channels/${forumId}/forum-posts`,
+      form,
+    );
+    this.setForumFirstMessage(created.message);
+    return this.upsert(created.thread);
+  }
+
+  async createThread(
+    parentId: Snowflake,
+    body: {
+      name: string;
+      private?: boolean;
+      messageId?: Snowflake;
+      autoArchiveMinutes?: number;
+    },
+  ) {
+    const thread = await this.app.rest.post<APIChannel>(
+      `/channels/${parentId}/threads`,
+      body,
+    );
+    return this.upsert(thread);
+  }
+
+  async updateThread(
+    threadId: Snowflake,
+    body: {
+      name?: string;
+      archived?: boolean;
+      locked?: boolean;
+      autoArchiveMinutes?: number;
+      invitable?: boolean;
+      rateLimitPerUser?: number;
+      appliedTagIds?: Snowflake[];
+      pinned?: boolean;
+    },
+  ) {
+    const thread = await this.app.rest.patch<APIChannel>(
+      `/channels/${threadId}/thread`,
+      body,
+    );
+    return this.upsert(thread);
+  }
+
+  async joinThread(threadId: Snowflake) {
+    await this.app.rest.put(`/channels/${threadId}/thread-members/@me`);
+    this.get(threadId)?.setThreadJoined(true);
+  }
+
+  async leaveThread(threadId: Snowflake) {
+    await this.app.rest.delete(`/channels/${threadId}/thread-members/@me`);
+    this.get(threadId)?.setThreadJoined(false);
+  }
+
+  async deleteThread(threadId: Snowflake) {
+    await this.app.rest.delete(`/channels/${threadId}`);
+    this.removeThread(threadId);
+  }
+
+  removeThread(threadId: Snowflake) {
+    this.channels.delete(threadId);
+    this.forumFirstMessages.delete(threadId);
+  }
+
+  removeThreadsOfParent(parentId: Snowflake) {
+    for (const thread of this.threadsForParent(parentId))
+      this.removeThread(thread.id);
   }
 
   update(channel: APIChannel) {

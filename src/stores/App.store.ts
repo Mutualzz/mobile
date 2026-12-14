@@ -127,6 +127,7 @@ export class AppStore {
   memberListVisible = true;
   dontShowLinkWarning = false;
   confirmDeletes = true;
+  viewedThreadId: string | null = null;
   chatPanels: Record<ChatPanelScope, ChatPanel> = {
     spaces: "channels",
     "@me": "channels",
@@ -298,6 +299,10 @@ export class AppStore {
 
   get dmDrawerOpen() {
     return this.chatPanels["@me"] === "channels";
+  }
+
+  setViewedThreadId(threadId: string | null) {
+    this.viewedThreadId = threadId;
   }
 
   setChatPanel(scope: ChatPanelScope, panel: ChatPanel) {

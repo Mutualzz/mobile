@@ -2,6 +2,7 @@ import { Logger } from "@mutualzz/logger";
 import {
   type APIChannel,
   type APIMessage,
+  type APIThreadMetadata,
   CDNRoutes,
   type ChannelIconFormat,
   ChannelType,
@@ -20,6 +21,39 @@ import { REST } from "@stores/REST.store";
 import type { User } from "./User";
 import type { Message } from "./Message";
 
+export interface ThreadState {
+  ownerId: Snowflake | null;
+  starterMessageId: Snowflake | null;
+  archived: boolean;
+  archivedAt: Date | null;
+  autoArchiveMinutes: number;
+  locked: boolean;
+  invitable: boolean;
+  messageCount: number;
+  memberCount: number;
+  lastActivityAt: Date;
+  appliedTagIds: Snowflake[];
+  joined: boolean;
+}
+
+const toThreadState = (
+  metadata: APIThreadMetadata,
+  previous: ThreadState | null,
+): ThreadState => ({
+  ownerId: metadata.ownerId ?? null,
+  starterMessageId: metadata.starterMessageId ?? null,
+  archived: metadata.archived,
+  archivedAt: metadata.archivedAt ? new Date(metadata.archivedAt) : null,
+  autoArchiveMinutes: metadata.autoArchiveMinutes,
+  locked: metadata.locked,
+  invitable: metadata.invitable,
+  messageCount: metadata.messageCount,
+  memberCount: metadata.memberCount,
+  lastActivityAt: new Date(metadata.lastActivityAt),
+  appliedTagIds: metadata.appliedTagIds ?? previous?.appliedTagIds ?? [],
+  joined: metadata.joined ?? previous?.joined ?? false,
+});
+
 export class Channel {
   id: Snowflake;
   type: ChannelType;
@@ -29,6 +63,8 @@ export class Channel {
   topic?: string | null;
   position: number;
   nsfw: boolean;
+  rateLimitPerUser: number;
+  slowmodeEndsAt = 0;
 
   createdAt: Date;
   updatedAt: Date;
@@ -44,6 +80,7 @@ export class Channel {
   recipientIds?: Snowflake[] | null;
 
   ownerId?: Snowflake | null;
+  thread: ThreadState | null = null;
   raw: APIChannel;
   overwrites = observable.array<ChannelPermissionOverwrite>();
   private readonly logger = new Logger({
@@ -72,6 +109,7 @@ export class Channel {
     this.position = channel.position;
 
     this.nsfw = channel.nsfw;
+    this.rateLimitPerUser = channel.rateLimitPerUser ?? 0;
 
     this.flags = BitField.fromString(channelFlags, channel.flags.toString());
 
@@ -99,6 +137,8 @@ export class Channel {
 
     this.ownerId = channel.ownerId;
     if (channel.owner) this._owner = this.app.users.add(channel.owner);
+
+    if (channel.thread) this.thread = toThreadState(channel.thread, null);
 
     this.overwrites = observable.array(
       (channel.overwrites || []).map(
@@ -174,11 +214,105 @@ export class Channel {
   }
 
   get hasChildren(): boolean {
-    return this.app.channels.all.some((ch) => ch.parentId === this.id);
+    return this.app.channels.all.some(
+      (candidate) => candidate.parentId === this.id && !candidate.isThread,
+    );
+  }
+
+  get isThread() {
+    return (
+      this.type === ChannelType.PublicThread ||
+      this.type === ChannelType.PrivateThread
+    );
+  }
+
+  get isForum() {
+    return this.type === ChannelType.Forum;
+  }
+
+  get isForumPost() {
+    return this.isThread && !!this.parent?.isForum;
+  }
+
+  get isPinnedPost() {
+    return this.isForumPost && this.flags.has("Pinned");
+  }
+
+  get requiresTag() {
+    return this.isForum && this.flags.has("RequireTag");
+  }
+
+  get isPrivateThread() {
+    return this.type === ChannelType.PrivateThread;
+  }
+
+  get threadArchived() {
+    return this.thread?.archived ?? false;
+  }
+
+  get threadLocked() {
+    return this.thread?.locked ?? false;
+  }
+
+  get threadJoined() {
+    return this.thread?.joined ?? false;
+  }
+
+  get isThreadOwner() {
+    return (
+      !!this.thread?.ownerId && this.thread.ownerId === this.app.account?.id
+    );
+  }
+
+  applyThread(metadata: APIThreadMetadata) {
+    this.thread = toThreadState(metadata, this.thread);
+    this.space?.members.me?.invalidateChannelPermCache?.();
+  }
+
+  setThreadJoined(joined: boolean) {
+    if (!this.thread) return;
+    this.thread.joined = joined;
+    this.space?.members.me?.invalidateChannelPermCache?.();
+  }
+
+  setThreadMemberCount(memberCount: number) {
+    if (this.thread) this.thread.memberCount = memberCount;
+  }
+
+  noteThreadMessage(createdAt: Date) {
+    if (!this.thread) return;
+    this.thread.messageCount += 1;
+    this.thread.lastActivityAt = createdAt;
+    this.thread.archived = false;
+  }
+
+  noteThreadMessageDeleted() {
+    if (this.thread && this.thread.messageCount > 0)
+      this.thread.messageCount -= 1;
   }
 
   get hasParent(): boolean {
     return !!this.raw.parentId;
+  }
+
+  startSlowmode(seconds = this.rateLimitPerUser) {
+    this.slowmodeEndsAt = seconds > 0 ? Date.now() + seconds * 1000 : 0;
+  }
+
+  clearSlowmode() {
+    this.slowmodeEndsAt = 0;
+  }
+
+  get isNsfw() {
+    return this.nsfw || this.space?.nsfw === true;
+  }
+
+  get nsfwLockedByStaff() {
+    return this.nsfw && this.flags.has("NsfwLocked");
+  }
+
+  get isNsfwLocked() {
+    return this.isNsfw && !this.app.settings?.nsfwEnabled;
   }
 
   get isDM() {
@@ -247,7 +381,7 @@ export class Channel {
   }
 
   get canRedirect() {
-    return !this.isCategory;
+    return !this.isCategory && !this.isThread;
   }
 
   get voiceStates() {
@@ -304,6 +438,8 @@ export class Channel {
     if (channel.topic !== undefined) this.topic = channel.topic;
     if (channel.position !== undefined) this.position = channel.position;
     if (channel.nsfw !== undefined) this.nsfw = channel.nsfw;
+    if (channel.rateLimitPerUser !== undefined)
+      this.rateLimitPerUser = channel.rateLimitPerUser;
 
     this.parentId = channel.parentId ?? null;
     this._parent = channel.parent
@@ -354,6 +490,9 @@ export class Channel {
         this.lastMessageId = channel.lastMessage.id;
       }
     }
+
+    if (channel.thread)
+      this.thread = toThreadState(channel.thread, this.thread);
 
     this.space?.members.me?.invalidateChannelPermCache?.();
   }

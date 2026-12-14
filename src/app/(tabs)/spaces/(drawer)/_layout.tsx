@@ -1,6 +1,7 @@
 import { BridgeChatView } from "@components/Bridge/BridgeChatView";
 import { ChannelContentPane } from "@components/Channel/ChannelContentPane";
 import { ChannelList } from "@components/Channel/ChannelList/ChannelList";
+import { NsfwLockedNotice } from "@components/NsfwLockedNotice";
 import { MemberListPanel } from "@components/MemberList/MemberListPanel";
 import { ChatPanels } from "@components/Navigation/ChatPanels";
 import { SpaceLockdownOverlay } from "@components/Space/SpaceLockdownOverlay";
@@ -52,9 +53,14 @@ const SpacesDrawerLayout = () => {
         ? `space:${spaceId}`
         : undefined;
   const panelChannel = channelId ? channelFromRoute : app.channels.active;
+  const listChannel = panelChannel?.isThread
+    ? (panelChannel.parent ?? undefined)
+    : panelChannel;
   const membersChannel =
-    !bridgeId && panelChannel?.spaceId && panelChannel.type === ChannelType.Text
-      ? panelChannel
+    !bridgeId &&
+    listChannel?.spaceId &&
+    (listChannel.type === ChannelType.Text || listChannel.isForum)
+      ? listChannel
       : undefined;
   const membersSpaceId = membersChannel?.spaceId;
   const membersChannelId = membersChannel?.id;
@@ -120,6 +126,12 @@ const SpacesDrawerLayout = () => {
       }
 
       const channel = app.channels.get(channelId);
+      if (channel?.isThread && channel.parentId) {
+        lastSyncedChannelIdRef.current = undefined;
+        router.replace(`/spaces/channel/${channel.parentId}`);
+        router.push(`/spaces/thread/${channel.id}`);
+        return;
+      }
       if (channel) {
         lastSyncedChannelIdRef.current = channelId;
         resolvingChannelIdRef.current = undefined;
@@ -251,7 +263,7 @@ const SpacesDrawerLayout = () => {
       scope="spaces"
       initialPanel={routePanel}
       onPanelChange={handlePanelChange}
-      rightEnabled={Boolean(membersChannel)}
+      rightEnabled={Boolean(membersChannel) && !activeSpace?.isNsfwLocked}
       onRightPanelPrefetch={prefetchMembers}
       rightPanel={
         membersChannel ? (
@@ -272,7 +284,11 @@ const SpacesDrawerLayout = () => {
         >
           <SpacesSidebar />
           <Box style={{ flex: 1, position: "relative" }}>
-            <ChannelList />
+            {activeSpace?.isNsfwLocked ? (
+              <NsfwLockedNotice kind="space" compact />
+            ) : (
+              <ChannelList />
+            )}
             {activeSpace && (
               <SpaceLockdownOverlay space={activeSpace} showMessage={false} />
             )}

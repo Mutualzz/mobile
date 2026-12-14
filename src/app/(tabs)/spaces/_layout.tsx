@@ -10,6 +10,14 @@ const SpacesLayout = () => {
     >
       <Stack.Screen name="(drawer)" options={{ animation: "none" }} />
       <Stack.Screen
+        name="thread/[threadId]"
+        options={{ animation: "slide_from_right", gestureEnabled: true }}
+      />
+      <Stack.Screen
+        name="forum/[forumId]/new"
+        options={{ animation: "slide_from_bottom", gestureEnabled: false }}
+      />
+      <Stack.Screen
         name="[spaceId]/settings"
         options={{ animation: "slide_from_bottom", presentation: "modal" }}
       />

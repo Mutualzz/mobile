@@ -1,6 +1,7 @@
 import { RoleIcon } from "@components/Role/RoleIcon";
 import { UserProfileTrigger } from "@components/Profile/UserProfileTrigger";
 import { useAppStore } from "@hooks/useStores";
+import { formatColor } from "@mutualzz/ui-core";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { MessageLike } from "@stores/objects/Message";
 import type { Space } from "@stores/objects/Space";
@@ -45,6 +46,9 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
   });
   const displayName = member?.displayName ?? author.displayName;
   const pronouns = author.pronouns;
+  const channel = message.channel;
+  const isOriginalPoster =
+    !!channel?.isForumPost && channel.thread?.ownerId === message.authorId;
 
   return (
     <UserProfileTrigger user={author} member={member}>
@@ -73,6 +77,28 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
           {displayName}
         </UserDisplayName>
         <RoleIcon role={member?.iconRole} />
+        {isOriginalPoster ? (
+          <Box
+            px={1}
+            accessible
+            accessibilityLabel={t("forum.originalPoster")}
+            style={{
+              borderRadius: 4,
+              backgroundColor: formatColor(theme.colors.primary, {
+                alpha: 18,
+                format: "hexa",
+              }),
+            }}
+          >
+            <Typography
+              level="body-xs"
+              weight={700}
+              style={{ color: theme.colors.primary }}
+            >
+              {t("forum.originalPosterShort")}
+            </Typography>
+          </Box>
+        ) : null}
         {pronouns ? (
           <>
             <Typography level="body-sm" textColor="muted">

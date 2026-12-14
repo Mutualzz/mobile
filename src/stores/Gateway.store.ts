@@ -2,7 +2,9 @@ import type { StaffQueueCounts } from "@components/Staff/staffQueues";
 import { Logger } from "@mutualzz/logger";
 import type { BridgeServerSettings } from "@app-types/bridge";
 import { BitField, userFlags } from "@mutualzz/bitfield";
+import { forumQueryKey } from "@utils/forums";
 import type {
+  APIForum,
   APICosmetic,
   APIMessage,
   APIMessageReactionEvent,
@@ -11,6 +13,7 @@ import type {
   APIMessageReactionRemoveEvent,
   APIExpression,
   GatewayReadyPayload,
+  GatewayThreadMembersUpdatePayload,
   APICall,
   VoiceState as APIVoiceState,
   APIMessageBookmark,
@@ -94,7 +97,10 @@ import type { NativeEventSubscription } from "react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AppStore } from "./App.store";
-import type { BridgeAdvancementDetails } from "./BridgeChat.store";
+import type {
+  BridgeAdvancementDetails,
+  BridgePrisonDetails,
+} from "./BridgeChat.store";
 import type { Channel } from "./objects/Channel";
 import {
   clearMentionCaches,
@@ -108,6 +114,7 @@ import { MOBILE_USER_AGENT } from "@utils/appVersion";
 import { dismissCallNotification } from "@utils/androidMessageNotification";
 import i18n from "../i18n";
 import {
+  childSafetyAlertText,
   cosmeticRemovedText,
   themeFontRemovedText,
 } from "@components/Inbox/spaceNotificationText";
@@ -134,7 +141,7 @@ const createRequestNonce = () =>
 
 export interface DiscordImportResult {
   space: APISpace;
-  inviteCode: string;
+  inviteCode: string | null;
   importedExpressionCount: number;
   skippedExpressionCount: number;
 }
@@ -858,7 +865,7 @@ export class GatewayStore {
 
   async importDiscordServer(
     guildId: string,
-    spaceName: string,
+    target: { spaceName: string } | { targetSpaceId: string },
     selection: DiscordImportSelection,
     onProgress: (progress: DiscordImportProgressPayload) => void,
   ) {
@@ -868,7 +875,7 @@ export class GatewayStore {
     try {
       return await this.request<DiscordImportResult>(
         GatewayOpcodes.DiscordImportExecute,
-        { guildId, spaceName, ...selection },
+        { guildId, ...target, ...selection },
         5 * 60_000,
         nonce,
       );
@@ -1434,6 +1441,26 @@ export class GatewayStore {
     this.dispatchHandlers.set(
       GatewayDispatchEvents.ChannelDelete,
       this.onChannelDelete,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.ThreadCreate,
+      this.onThreadUpsert,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.ThreadUpdate,
+      this.onThreadUpsert,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.ThreadDelete,
+      this.onThreadDelete,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.ForumUpdate,
+      this.onForumUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.ThreadMembersUpdate,
+      this.onThreadMembersUpdate,
     );
 
     // Messages
@@ -2227,6 +2254,7 @@ export class GatewayStore {
       reminders,
       scheduledMessages,
       unreadNotificationCount,
+      threads,
     } = payload;
 
     this.sessionId = sessionId;
@@ -2240,6 +2268,7 @@ export class GatewayStore {
     this.app.spaces.syncFromReady(spaces);
     this.app.channels.syncPrivateChannelsFromReady(channels ?? []);
     this.app.channels.resetAllMessages();
+    for (const thread of threads ?? []) this.app.channels.upsert(thread);
     this.app.relationships.syncFromReady(relationships ?? []);
     this.app.bookmarks.replaceAll(bookmarkedMessageIds ?? []);
     this.app.reminders.replaceAll(reminders ?? []);
@@ -2452,10 +2481,51 @@ export class GatewayStore {
     }
   };
 
+  private onThreadUpsert = (payload: APIChannel) => {
+    const existing = this.app.channels.get(payload.id);
+    if (!existing && payload.thread?.archived) return;
+    this.app.channels.upsert(payload);
+  };
+
+  private onThreadDelete = (payload: Pick<APIChannel, "id">) => {
+    this.app.channels.removeThread(payload.id);
+  };
+
+  private onForumUpdate = (payload: APIForum) => {
+    this.app.queryClient.setQueryData(
+      forumQueryKey(payload.channelId),
+      payload,
+    );
+    this.app.channels.pruneForumPostTags(
+      payload.channelId,
+      payload.tags.map((tag) => tag.id),
+    );
+  };
+
+  private onThreadMembersUpdate = (
+    payload: GatewayThreadMembersUpdatePayload,
+  ) => {
+    const thread = this.app.channels.get(payload.threadId);
+    if (!thread) return;
+    thread.setThreadMemberCount(payload.memberCount);
+
+    const myId = this.app.account?.id;
+    if (!myId) return;
+    if (payload.addedUserIds.includes(myId)) thread.setThreadJoined(true);
+    if (payload.removedUserIds.includes(myId)) {
+      thread.setThreadJoined(false);
+      const me = thread.space?.members.me;
+      if (thread.isPrivateThread && me && !me.canViewChannel(thread))
+        this.app.channels.removeThread(thread.id);
+    }
+  };
+
   private onChannelDelete = (payload: APIChannel) => {
     if (this.isCallShapedPayload(payload)) {
       return;
     }
+
+    this.app.channels.removeThreadsOfParent(payload.id);
 
     if (this.app.voice.currentChannelId === payload.id) {
       void this.app.voice.leave();
@@ -2492,6 +2562,8 @@ export class GatewayStore {
       if (this.isCallShapedPayload(channel)) {
         continue;
       }
+
+      this.app.channels.removeThreadsOfParent(channel.id);
 
       if (!channel.spaceId) {
         const existing = this.app.channels.get(channel.id);
@@ -2557,13 +2629,20 @@ export class GatewayStore {
     this.app.typing.stoppedTyping(payload.channelId, payload.authorId);
     if (
       payload.authorId !== this.app.account?.id &&
-      this.app.channels.activeId === payload.channelId &&
+      (this.app.viewedThreadId ?? this.app.channels.activeId) ===
+        payload.channelId &&
       !channel.messages.hasNewer
     )
       recordIncomingFlight(payload.id);
     const message = channel.messages.add(payload);
     channel.updateLastMessage(message);
+    this.app.channels.setForumFirstMessage(payload);
     this.app.queue.handleIncomingMessage(payload);
+    if (channel.isThread) {
+      channel.noteThreadMessage(message.createdAt);
+      if (payload.authorId === this.app.account?.id)
+        channel.setThreadJoined(true);
+    }
 
     if (payload.authorId === this.app.account?.id) {
       this.app.readStates.updateLocal(payload.channelId, payload.id);
@@ -2581,10 +2660,12 @@ export class GatewayStore {
 
     const channelScope = channel.spaceId ? "spaces" : "@me";
     const isViewingChannel =
-      this.app.channels.activeId === payload.channelId &&
-      this.app.mode === channelScope &&
-      this.app.chatPanels[channelScope] === "chat" &&
-      AppState.currentState === "active";
+      AppState.currentState === "active" &&
+      (this.app.viewedThreadId === payload.channelId ||
+        (!this.app.viewedThreadId &&
+          this.app.channels.activeId === payload.channelId &&
+          this.app.mode === channelScope &&
+          this.app.chatPanels[channelScope] === "chat"));
 
     if (isViewingChannel) {
       this.app.readStates.updateLocal(payload.channelId, payload.id);
@@ -2631,6 +2712,8 @@ export class GatewayStore {
 
   private onMessageUpdate = (payload: APIMessage) => {
     const channel = this.app.channels.get(payload.channelId);
+    if (this.app.channels.forumFirstMessages.has(payload.id))
+      this.app.channels.setForumFirstMessage(payload);
     if (!channel) return;
 
     channel.messages.update(payload);
@@ -2638,9 +2721,12 @@ export class GatewayStore {
 
   private onMessageDelete = (payload: APIMessage) => {
     removeMentionFromCaches(this.app.queryClient, payload.id);
+    this.app.channels.removeForumFirstMessage(payload.id);
     const channel = this.app.channels.get(payload.channelId);
     if (!channel) return;
 
+    if (channel.isThread && channel.messages.get(payload.id))
+      channel.noteThreadMessageDeleted();
     channel.messages.remove(payload.id);
   };
 
@@ -2666,7 +2752,13 @@ export class GatewayStore {
     if (payload.userId === this.app.account?.id) return;
 
     const channel = this.app.channels.get(payload.channelId);
-    channel?.messages.get(payload.messageId)?.handleReactionAdd(payload);
+    const message = channel?.messages.get(payload.messageId);
+    message?.handleReactionAdd(payload);
+    const firstMessage = this.app.channels.forumFirstMessages.get(
+      payload.messageId,
+    );
+    if (firstMessage && firstMessage !== message)
+      firstMessage.handleReactionAdd(payload);
   };
 
   private onMessageReactionRemove = (
@@ -2675,7 +2767,13 @@ export class GatewayStore {
     if (payload.userId === this.app.account?.id) return;
 
     const channel = this.app.channels.get(payload.channelId);
-    channel?.messages.get(payload.messageId)?.handleReactionRemove(payload);
+    const message = channel?.messages.get(payload.messageId);
+    message?.handleReactionRemove(payload);
+    const firstMessage = this.app.channels.forumFirstMessages.get(
+      payload.messageId,
+    );
+    if (firstMessage && firstMessage !== message)
+      firstMessage.handleReactionRemove(payload);
   };
 
   private onMessageReactionRemoveAll = (
@@ -2683,6 +2781,9 @@ export class GatewayStore {
   ) => {
     const channel = this.app.channels.get(payload.channelId);
     channel?.messages.get(payload.messageId)?.handleReactionRemoveAll(payload);
+    this.app.channels.forumFirstMessages
+      .get(payload.messageId)
+      ?.handleReactionRemoveAll(payload);
   };
 
   private onMessageReactionRemoveEmoji = (
@@ -2690,6 +2791,9 @@ export class GatewayStore {
   ) => {
     const channel = this.app.channels.get(payload.channelId);
     channel?.messages
+      .get(payload.messageId)
+      ?.handleReactionRemoveEmoji(payload);
+    this.app.channels.forumFirstMessages
       .get(payload.messageId)
       ?.handleReactionRemoveEmoji(payload);
   };
@@ -3084,9 +3188,10 @@ export class GatewayStore {
     name: string;
     uuid?: string;
     userId?: string;
-    kind: "death" | "advancement";
+    kind: "death" | "advancement" | "prison";
     content: string;
     advancement?: BridgeAdvancementDetails;
+    prison?: BridgePrisonDetails;
     at: string;
   }) => {
     this.app.bridgeChat.add(payload);
@@ -3258,6 +3363,8 @@ export class GatewayStore {
       this.app.toasts.info(themeFontRemovedText(payload, i18n.t));
     if (payload.type === "cosmetic_removed")
       this.app.toasts.info(cosmeticRemovedText(payload, i18n.t));
+    if (payload.type === "child_safety_alert")
+      this.app.toasts.info(childSafetyAlertText(payload, i18n.t));
   };
 
   private onNotificationRead = (payload: { ids: string[]; readAt: string }) => {

@@ -11,7 +11,7 @@ import {
 } from "@mutualzz/types";
 import { REST } from "@stores/REST.store";
 import type { AppStore } from "@stores/App.store";
-import { makeAutoObservable, observable, type ObservableMap } from "mobx";
+import { makeAutoObservable, observable } from "mobx";
 import { type Role } from "./Role";
 import type { Channel } from "./Channel";
 import {
@@ -48,7 +48,8 @@ export class SpaceMember {
   roles = observable.set<string>();
   joinedAt: Date;
   updatedAt: Date;
-  private channelPermCache: ObservableMap<string, bigint> = observable.map();
+  private channelPermCache = new Map<string, bigint>();
+  private channelPermVersion = 0;
 
   constructor(
     private readonly app: AppStore,
@@ -88,7 +89,11 @@ export class SpaceMember {
       } else this._user = this.app.users.add(member.user);
     }
 
-    makeAutoObservable(this, {}, { autoBind: true });
+    makeAutoObservable<this, "channelPermCache">(
+      this,
+      { channelPermCache: false },
+      { autoBind: true },
+    );
   }
 
   private _user?: User | null;
@@ -263,6 +268,7 @@ export class SpaceMember {
 
   invalidateChannelPermCache() {
     this.channelPermCache.clear();
+    this.channelPermVersion += 1;
   }
 
   hasPermission(flag: PermissionFlag, channel?: Channel | null) {
@@ -298,8 +304,33 @@ export class SpaceMember {
     if (space.roles.all.length === 0)
       return BitField.fromBits(permissionFlags, 0n);
 
+    void this.channelPermVersion;
     const cached = this.channelPermCache.get(channel.id);
     if (cached != null) return BitField.fromBits(permissionFlags, cached);
+
+    if (channel.isThread) {
+      const parent = channel.parent;
+      if (!parent) return BitField.fromBits(permissionFlags, 0n);
+      const parentBits = this.resolveChannelPermissions(parent).bits;
+      let threadBits =
+        (parentBits & permissionFlags.SendMessagesInThreads) ===
+        permissionFlags.SendMessagesInThreads
+          ? parentBits | permissionFlags.SendMessages
+          : parentBits & ~permissionFlags.SendMessages;
+      if (
+        channel.isPrivateThread &&
+        !channel.threadJoined &&
+        (threadBits & permissionFlags.ManageThreads) !==
+          permissionFlags.ManageThreads
+      )
+        threadBits &= ~(
+          permissionFlags.ViewChannel |
+          permissionFlags.SendMessages |
+          permissionFlags.ReadMessageHistory
+        );
+      this.channelPermCache.set(channel.id, threadBits);
+      return BitField.fromBits(permissionFlags, threadBits);
+    }
 
     const baseBits = this.baseBits;
 
@@ -354,6 +385,24 @@ export class SpaceMember {
 
   canInviteToChannel(channel: Channel) {
     return this.resolveChannelPermissions(channel).has("CreateInvites");
+  }
+
+  canManageThreads(channel: Channel) {
+    return this.resolveChannelPermissions(channel).has("ManageThreads");
+  }
+
+  canCreateThread(channel: Channel, isPrivate = false) {
+    const permissions = this.resolveChannelPermissions(channel);
+    return (
+      permissions.has("ViewChannel") &&
+      permissions.has(
+        isPrivate ? "CreatePrivateThreads" : "CreatePublicThreads",
+      )
+    );
+  }
+
+  canBypassSlowmode(channel: Channel) {
+    return this.resolveChannelPermissions(channel).has("BypassSlowmode");
   }
 
   canSendMessages(channel?: Channel | null) {

@@ -10,6 +10,7 @@ import { useRecentEmojis } from "@hooks/useRecentEmojis";
 import { useReport } from "@hooks/useReport";
 import { useSheet, useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
+import { useMessageThreadAction } from "@hooks/useMessageThreadAction";
 import {
   REMINDER_PRESETS,
   expressionToReactionEmoji,
@@ -35,6 +36,7 @@ import * as Clipboard from "expo-clipboard";
 import { observer } from "mobx-react-lite";
 import {
   ArrowBendUpLeftIcon,
+  ChatsCircleIcon,
   BookmarkSimpleIcon,
   CopyIcon,
   FlagIcon,
@@ -112,6 +114,7 @@ const MessageActionsPage = observer(({ message }: { message: Message }) => {
   const openEmojiPicker = useEmojiPickerPage();
   const openPickTime = usePickTimePage();
   const confirmDelete = useConfirmDelete();
+  const threadAction = useMessageThreadAction(message);
 
   const stillExists = !!message.channel?.messages.get(message.id);
 
@@ -311,6 +314,13 @@ const MessageActionsPage = observer(({ message }: { message: Message }) => {
               label={t("actions.editMessage")}
               icon={PencilSimpleIcon}
               onPress={() => void edit()}
+            />
+          ) : null}
+          {threadAction ? (
+            <SheetRow
+              label={threadAction.label}
+              icon={ChatsCircleIcon}
+              onPress={() => void threadAction.run()}
             />
           ) : null}
         </SheetSection>

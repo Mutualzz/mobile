@@ -6,7 +6,12 @@ import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import { Paper } from "@components/Paper";
 import { UnreadIndicator } from "@components/UnreadIndicator";
 import { VoiceChannelMemberRow } from "@components/Channel/VoiceChannelMemberRow";
-import { CaretRightIcon, LockIcon, PlusIcon } from "phosphor-react-native";
+import {
+  CaretRightIcon,
+  LockIcon,
+  LockSimpleIcon,
+  PlusIcon,
+} from "phosphor-react-native";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useElapsedClock } from "@hooks/useElapsedClock";
 import { useAppStore } from "@hooks/useStores";
@@ -95,7 +100,7 @@ export const ChannelListItem = observer(
       app.channels.setActive(channel.id);
       app.channels.setMostRecentChannelForSpace(space.id, channel.id);
 
-      if (channel.isTextChannel) {
+      if (channel.isTextChannel || channel.isForum) {
         navigate(`/spaces/channel/${channel.id}`);
       }
     };
@@ -223,6 +228,13 @@ export const ChannelListItem = observer(
                 value={channel.name ?? ""}
                 spaceId={space.id}
               />
+              {channel.isNsfwLocked && (
+                <LockSimpleIcon
+                  size={12}
+                  weight="fill"
+                  color={secondaryColor}
+                />
+              )}
               {isCategory && (
                 <CaretRightIcon
                   size={12}
