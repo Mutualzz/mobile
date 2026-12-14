@@ -7,8 +7,10 @@ import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markd
 import { ChannelName } from "@components/Channel/ChannelName";
 import { ChannelNameField } from "@components/Channel/ChannelNameField";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
+import { NsfwFlagToggle } from "@components/Space/NsfwFlagToggle";
 import { useChannelOverwriteDrafts } from "@components/ChannelSettings/channelOverwriteDrafts";
 import { useChannelPermissionsPage } from "@components/ChannelSettings/ChannelPermissionsPages";
+import { ChannelForumPage } from "@components/ChannelSettings/ChannelForumPage";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -17,7 +19,11 @@ import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
 import { InviteRow } from "@components/SpaceSettings/SpaceInvitesSettings";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
-import { formatRestError } from "@mutualzz/client";
+import {
+  formatRestError,
+  formatSlowmodeDuration,
+  SLOWMODE_OPTIONS_SECONDS,
+} from "@mutualzz/client";
 import type { APIChannel } from "@mutualzz/types";
 import { Typography } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
@@ -25,6 +31,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useScaledFeedPreviewSizes } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
 import {
+  ChatsTeardropIcon,
   GearSixIcon,
   PaintBrushIcon,
   PaperPlaneTiltIcon,
@@ -32,6 +39,43 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+
+const ChannelSlowmodePage = ({
+  selected,
+  onSelect,
+}: {
+  selected: number;
+  onSelect: (seconds: number) => void;
+}) => {
+  const { t } = useTranslation("space");
+  const { t: tCommon } = useTranslation("common");
+  const page = useSheetPage();
+
+  return (
+    <SheetPage>
+      <SheetSections>
+        <SheetSection>
+          {SLOWMODE_OPTIONS_SECONDS.map((seconds) => (
+            <SheetRow
+              key={seconds}
+              label={
+                seconds === 0
+                  ? t("channels.slowmodeOff")
+                  : formatSlowmodeDuration(seconds, tCommon)
+              }
+              selectionRole="radio"
+              checked={selected === seconds}
+              onPress={() => {
+                onSelect(seconds);
+                page.pop();
+              }}
+            />
+          ))}
+        </SheetSection>
+      </SheetSections>
+    </SheetPage>
+  );
+};
 
 const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
   const app = useAppStore();
@@ -61,12 +105,16 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
     topicDraft.entities,
     channel.spaceId,
   );
+  const [rateLimitPerUser, setRateLimitPerUser] = useState(
+    channel.rateLimitPerUser,
+  );
   const [error, setError] = useState<string | null>(null);
   const isCategory = channel.isCategory;
   const { setUnsaved } = page;
   const dirty =
     rawName.trim() !== (channel.name ?? "") ||
-    (!isCategory && rawTopic !== (channel.topic ?? ""));
+    (!isCategory && rawTopic !== (channel.topic ?? "")) ||
+    (!isCategory && rateLimitPerUser !== channel.rateLimitPerUser);
 
   useEffect(() => {
     setUnsaved(dirty);
@@ -75,11 +123,17 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
   const { mutate: save, isPending } = useMutation({
     mutationKey: ["channel-settings", channel.id],
     mutationFn: () => {
-      const changes: { name?: string; topic?: string } = {};
+      const changes: {
+        name?: string;
+        topic?: string;
+        rateLimitPerUser?: number;
+      } = {};
       const trimmedName = rawName.trim();
       if (trimmedName !== channel.name) changes.name = trimmedName;
       if (!isCategory && rawTopic !== (channel.topic ?? ""))
         changes.topic = rawTopic;
+      if (!isCategory && rateLimitPerUser !== channel.rateLimitPerUser)
+        changes.rateLimitPerUser = rateLimitPerUser;
       return app.rest.patch<APIChannel>(`/channels/${channel.id}`, changes);
     },
     onMutate: () => setError(null),
@@ -91,6 +145,15 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
     onError: (saveError) =>
       setError(formatRestError(saveError, tCommon("errors.unknown"))),
   });
+
+  const openSlowmode = () =>
+    page.push(
+      <ChannelSlowmodePage
+        selected={rateLimitPerUser}
+        onSelect={setRateLimitPerUser}
+      />,
+      { key: "channel-slowmode", title: t("channels.slowmode") },
+    );
 
   return (
     <SheetPage
@@ -119,7 +182,7 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
         {isCategory ? null : (
           <View style={styles.field}>
             <Typography weight={500} level="body-sm">
-              {t("channels.topic")}
+              {channel.isForum ? t("forum.guidelines") : t("channels.topic")}
             </Typography>
             <ChannelTopicField
               value={topicDraft.text}
@@ -135,9 +198,35 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
               minHeight={feedSizes.composerMinHeight}
             />
             <Typography level="body-xs" textColor="muted">
-              {t("channels.topicHint")}
+              {channel.isForum
+                ? t("forum.guidelinesHint")
+                : t("channels.topicHint")}
             </Typography>
           </View>
+        )}
+        {isCategory ? null : (
+          <View style={styles.field}>
+            <SheetSection>
+              <SheetRow
+                label={t("channels.slowmode")}
+                description={
+                  rateLimitPerUser === 0
+                    ? t("channels.slowmodeOff")
+                    : formatSlowmodeDuration(rateLimitPerUser, tCommon)
+                }
+                caret
+                onPress={openSlowmode}
+              />
+            </SheetSection>
+            <Typography level="body-xs" textColor="muted">
+              {channel.isForum
+                ? t("forum.postCreationSlowmodeHint")
+                : t("channels.slowmodeHint")}
+            </Typography>
+          </View>
+        )}
+        {isCategory ? null : (
+          <NsfwFlagToggle kind="channel" channel={channel} />
         )}
         {error ? (
           <Typography level="body-sm" color="danger" variant="plain">
@@ -242,6 +331,21 @@ const ChannelSettingsPage = observer(({ channel }: { channel: Channel }) => {
                 page.push(<ChannelOverviewPage channel={channel} />, {
                   key: `channel-overview-${channel.id}`,
                   title: t("channels.pages.overview"),
+                  subtitle,
+                  subtitleNode,
+                })
+              }
+            />
+          ) : null}
+          {canManageChannels && channel.isForum ? (
+            <SheetRow
+              label={t("channels.pages.forum")}
+              icon={ChatsTeardropIcon}
+              caret
+              onPress={() =>
+                page.push(<ChannelForumPage channel={channel} />, {
+                  key: `channel-forum-${channel.id}`,
+                  title: t("channels.pages.forum"),
                   subtitle,
                   subtitleNode,
                 })

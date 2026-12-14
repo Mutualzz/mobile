@@ -39,7 +39,7 @@ import type { Message } from "@stores/objects/Message";
 import type { Expression } from "@stores/objects/Expression";
 import type { GifResult } from "@utils/gifs";
 import { resolveGifSendUrl } from "@utils/gifs";
-import { formatRestError } from "@mutualzz/client";
+import { formatRestError, getRetryAfterSeconds } from "@mutualzz/client";
 import { expandCustomEmojiShortcodes } from "@utils/markdown/composerQueries";
 import {
   findCustomEmojiByLabel,
@@ -71,6 +71,13 @@ import {
 } from "@mutualzz/types";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { Image, Keyboard, Pressable, type View } from "react-native";
 import { recordSendFlight } from "@utils/sendFlight";
@@ -157,6 +164,7 @@ function attachmentFileExists(attachment: PickedAttachment) {
 
 interface Props {
   channel: Channel;
+  active?: boolean;
 }
 
 interface UploadSourcePageProps {
@@ -260,7 +268,7 @@ const ComposerPlusPage = ({
   );
 };
 
-export const MessageInput = observer(({ channel }: Props) => {
+export const MessageInput = observer(({ channel, active = true }: Props) => {
   const app = useAppStore();
   const { t, i18n } = useTranslation("chat");
   const { theme } = useTheme();
@@ -292,6 +300,9 @@ export const MessageInput = observer(({ channel }: Props) => {
     channel.messages.all.find((message) => message.editing) ?? null;
 
   const editingMessageId = editingMessage?.id;
+
+  const channelReply =
+    app.replyingTo?.channelId === channel.id ? app.replyingTo : null;
 
   useEffect(() => {
     const subscription = Keyboard.addListener("keyboardDidHide", () =>
@@ -392,6 +403,45 @@ export const MessageInput = observer(({ channel }: Props) => {
   const canAttachFiles = isDM
     ? !denySendingMessages
     : !!space?.members.me?.canAttachFiles(channel);
+
+  const slowmodeApplies =
+    !isDM &&
+    channel.rateLimitPerUser > 0 &&
+    !space?.members.me?.canBypassSlowmode(channel);
+  const slowmodeEndsAt = slowmodeApplies ? channel.slowmodeEndsAt : 0;
+  const [slowmodeNow, setSlowmodeNow] = useState(() => Date.now());
+  const systemReducedMotion = useReducedMotion();
+  const shakeOffset = useSharedValue(0);
+  const shakeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shakeOffset.value }],
+  }));
+
+  const shakeForSlowmode = () => {
+    if (app.settings?.reducedMotion || systemReducedMotion) return;
+    shakeOffset.value = withSequence(
+      withTiming(-6, { duration: 50 }),
+      withTiming(6, { duration: 80 }),
+      withTiming(-6, { duration: 80 }),
+      withTiming(6, { duration: 80 }),
+      withTiming(0, { duration: 50 }),
+    );
+  };
+
+  useEffect(() => {
+    if (slowmodeEndsAt <= Date.now()) return;
+    setSlowmodeNow(Date.now());
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setSlowmodeNow(now);
+      if (now >= slowmodeEndsAt) clearInterval(interval);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [slowmodeEndsAt]);
+
+  const slowmodeRemainingSeconds = Math.max(
+    0,
+    Math.ceil((slowmodeEndsAt - slowmodeNow) / 1000),
+  );
 
   const queryClient = useQueryClient();
   const selectedUploadBytes = attachments.reduce(
@@ -728,13 +778,17 @@ export const MessageInput = observer(({ channel }: Props) => {
   ) => {
     const trimmed = text.trim();
     if (!trimmed && stickerList.length === 0 && fileList.length === 0) return;
+    if (slowmodeRemainingSeconds > 0) {
+      shakeForSlowmode();
+      return;
+    }
 
     stopTyping();
 
     const nonce = Snowflake.generate();
     const author = app.account!.raw;
     const stickerIds = stickerList.map((sticker) => sticker.id);
-    const replyingTo = app.replyingTo;
+    const replyingTo = channelReply;
     const repliedToId = replyingTo?.id;
     const mentionReply = app.replyMention;
 
@@ -759,6 +813,7 @@ export const MessageInput = observer(({ channel }: Props) => {
     });
 
     app.setReplyingTo(null);
+    if (slowmodeApplies) channel.startSlowmode();
 
     try {
       if (text.length >= 2000) {
@@ -778,6 +833,10 @@ export const MessageInput = observer(({ channel }: Props) => {
           queryKey: UPLOAD_QUOTA_QUERY_KEY,
         });
     } catch (e) {
+      const retryAfterSeconds = getRetryAfterSeconds(e);
+      if (retryAfterSeconds) channel.startSlowmode(retryAfterSeconds);
+      else if (slowmodeApplies) channel.clearSlowmode();
+
       const error = formatRestError(e, t("unknownError"));
 
       msg.fail(error);
@@ -804,7 +863,7 @@ export const MessageInput = observer(({ channel }: Props) => {
         content: text.trim(),
         stickerIds: stickerList.map((sticker) => sticker.id),
         attachments: fileList,
-        repliedToId: app.replyingTo?.id,
+        repliedToId: channelReply?.id,
         mentionReply: app.replyMention,
         scheduledFor: time,
       });
@@ -898,6 +957,11 @@ export const MessageInput = observer(({ channel }: Props) => {
 
     if (pendingScheduleTime) {
       await scheduleContent(pendingScheduleTime, text, stickerList, fileList);
+      return;
+    }
+
+    if (slowmodeRemainingSeconds > 0) {
+      shakeForSlowmode();
       return;
     }
 
@@ -1009,439 +1073,449 @@ export const MessageInput = observer(({ channel }: Props) => {
         borderBottomWidth: 0,
       }}
     >
-      {app.replyingTo && !editingMessage && (
-        <Paper
-          surfaceRole={hasWallpaper ? "card" : undefined}
-          elevation={hasWallpaper ? 0 : composerElevation}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            marginBottom: 8,
-            borderBottomLeftRadius: 0,
-            borderBottomRightRadius: 0,
-          }}
-        >
-          <Typography level="body-xs" textColor="secondary" style={{ flex: 1 }}>
-            {t("reply.banner", {
-              name: app.replyingTo.author?.displayName ?? t("unknown"),
-            })}
-          </Typography>
-          {app.replyingTo.authorId !== app.account?.id && (
-            <Pressable onPress={() => app.setReplyMention(!app.replyMention)}>
-              <Typography
-                level="body-xs"
-                weight={700}
-                color={app.replyMention ? "info" : undefined}
-                textColor={app.replyMention ? undefined : "secondary"}
-              >
-                {app.replyMention
-                  ? t("composer.mentionOn")
-                  : t("composer.mentionOff")}
-              </Typography>
-            </Pressable>
-          )}
-          <IconButton
-            padding={6}
-            onPress={() => app.setReplyingTo(null)}
-            accessibilityLabel={t("edit.cancelReplyA11y")}
+      <Animated.View style={shakeStyle}>
+        {channelReply && !editingMessage && (
+          <Paper
+            surfaceRole={hasWallpaper ? "card" : undefined}
+            elevation={hasWallpaper ? 0 : composerElevation}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              marginBottom: 8,
+              borderBottomLeftRadius: 0,
+              borderBottomRightRadius: 0,
+            }}
           >
-            <XIcon size={20} />
-          </IconButton>
-        </Paper>
-      )}
-
-      {editingMessage && (
-        <Box
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingTop: 10,
-            paddingBottom: 10,
-            marginBottom: 8,
-            borderBottomWidth: 1,
-            borderBottomColor: `${theme.colors.neutral}33`,
-          }}
-        >
-          <PencilSimpleIcon
-            size={16}
-            color={theme.colors.primary}
-            weight="fill"
-          />
-          <Typography
-            level="body-sm"
-            style={{ flex: 1, color: theme.colors.primary }}
-          >
-            {t("edit.banner")}
-          </Typography>
-          <IconButton
-            padding={6}
-            onPress={cancelEditing}
-            accessibilityLabel={t("edit.cancelA11y")}
-          >
-            <XIcon size={20} />
-          </IconButton>
-        </Box>
-      )}
-
-      {stickers.length > 0 && (
-        <Box
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: 8,
-            paddingBottom: 10,
-            marginBottom: 8,
-            borderBottomWidth: 1,
-            borderBottomColor: `${theme.colors.neutral}33`,
-          }}
-        >
-          {stickers.map((sticker) => (
-            <Box
-              key={sticker.id}
-              style={{
-                position: "relative",
-                width: feedSizes.sticker,
-                height: feedSizes.sticker,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+            <Typography
+              level="body-xs"
+              textColor="secondary"
+              style={{ flex: 1 }}
             >
-              <Image
-                source={{ uri: sticker.url }}
-                style={{ width: feedSizes.asset, height: feedSizes.asset }}
-                resizeMode="contain"
-              />
-              <IconButton
-                padding={4}
-                onPress={() => handleRemoveSticker(sticker.id)}
-                accessibilityLabel={t("composer.removeSticker")}
-                style={{
-                  position: "absolute",
-                  top: -4,
-                  right: -4,
-                  backgroundColor: `${theme.colors.neutral}88`,
-                  borderRadius: 999,
-                }}
-              >
-                <XIcon size={12} />
-              </IconButton>
-            </Box>
-          ))}
-        </Box>
-      )}
+              {t("reply.banner", {
+                name: channelReply.author?.displayName ?? t("unknown"),
+              })}
+            </Typography>
+            {channelReply.authorId !== app.account?.id && (
+              <Pressable onPress={() => app.setReplyMention(!app.replyMention)}>
+                <Typography
+                  level="body-xs"
+                  weight={700}
+                  color={app.replyMention ? "info" : undefined}
+                  textColor={app.replyMention ? undefined : "secondary"}
+                >
+                  {app.replyMention
+                    ? t("composer.mentionOn")
+                    : t("composer.mentionOff")}
+                </Typography>
+              </Pressable>
+            )}
+            <IconButton
+              padding={6}
+              onPress={() => app.setReplyingTo(null)}
+              accessibilityLabel={t("edit.cancelReplyA11y")}
+            >
+              <XIcon size={20} />
+            </IconButton>
+          </Paper>
+        )}
 
-      {attachments.length > 0 && (
-        <Box
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: 8,
-            paddingBottom: 10,
-            marginBottom: 8,
-            borderBottomWidth: 1,
-            borderBottomColor: `${theme.colors.neutral}33`,
-          }}
-        >
-          {attachments.map((file, index) => {
-            const isImage = file.type.startsWith("image/");
-            const isVideo = file.type.startsWith("video/");
-            const isSpoiler = file.spoiler ?? false;
-            const previewSize = feedSizes.sticker;
-            const canMarkSpoiler = isImage || isVideo;
+        {editingMessage && (
+          <Box
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingTop: 10,
+              paddingBottom: 10,
+              marginBottom: 8,
+              borderBottomWidth: 1,
+              borderBottomColor: `${theme.colors.neutral}33`,
+            }}
+          >
+            <PencilSimpleIcon
+              size={16}
+              color={theme.colors.primary}
+              weight="fill"
+            />
+            <Typography
+              level="body-sm"
+              style={{ flex: 1, color: theme.colors.primary }}
+            >
+              {t("edit.banner")}
+            </Typography>
+            <IconButton
+              padding={6}
+              onPress={cancelEditing}
+              accessibilityLabel={t("edit.cancelA11y")}
+            >
+              <XIcon size={20} />
+            </IconButton>
+          </Box>
+        )}
 
-            return (
+        {stickers.length > 0 && (
+          <Box
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 8,
+              paddingBottom: 10,
+              marginBottom: 8,
+              borderBottomWidth: 1,
+              borderBottomColor: `${theme.colors.neutral}33`,
+            }}
+          >
+            {stickers.map((sticker) => (
               <Box
-                key={`${file.uri}-${index}`}
+                key={sticker.id}
                 style={{
                   position: "relative",
-                  width: isImage || isVideo ? previewSize : undefined,
-                  height: isImage || isVideo ? previewSize : undefined,
-                  maxWidth:
-                    isImage || isVideo
-                      ? undefined
-                      : scaledLayoutSize(160, fontScale, 1.75),
-                  paddingVertical:
-                    isImage || isVideo
-                      ? 0
-                      : scaledLayoutSize(6, fontScale, 1.35),
-                  paddingHorizontal:
-                    isImage || isVideo
-                      ? 0
-                      : scaledLayoutSize(10, fontScale, 1.35),
-                  borderRadius: isImage || isVideo ? 10 : 999,
-                  overflow: "hidden",
-                  backgroundColor: theme.colors.surface,
+                  width: feedSizes.sticker,
+                  height: feedSizes.sticker,
                   alignItems: "center",
                   justifyContent: "center",
-                  flexDirection: "row",
-                  gap: 6,
                 }}
               >
-                {isImage || isVideo ? (
-                  <>
-                    <Image
-                      source={{ uri: file.uri }}
-                      style={{
-                        width: previewSize,
-                        height: previewSize,
-                        opacity: isSpoiler ? 0.35 : 1,
-                      }}
-                      blurRadius={isSpoiler ? 12 : 0}
-                      resizeMode="cover"
-                      accessibilityLabel={file.name}
-                    />
-                    {isVideo && (
-                      <Box
-                        style={{
-                          position: "absolute",
-                          left: 0,
-                          right: 0,
-                          top: 0,
-                          bottom: 0,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          backgroundColor: "rgba(0,0,0,0.35)",
-                        }}
-                        pointerEvents="none"
-                      >
-                        <PlayIcon size={22} weight="fill" color="#fff" />
-                      </Box>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <FileIcon
-                      size={14}
-                      weight="fill"
-                      color={theme.colors.info}
-                    />
-                    <Typography
-                      level="body-xs"
-                      truncate="single"
-                      style={{
-                        maxWidth: scaledLayoutSize(120, fontScale, 1.75),
-                      }}
-                    >
-                      {file.name}
-                    </Typography>
-                  </>
-                )}
-                {canMarkSpoiler && (
-                  <IconButton
-                    padding={4}
-                    color={isSpoiler ? "warning" : undefined}
-                    onPress={() => toggleAttachmentSpoiler(index)}
-                    accessibilityLabel={t("composer.markAsSpoiler")}
-                    style={{
-                      position: "absolute",
-                      bottom: -4,
-                      left: -4,
-                      backgroundColor: `${theme.colors.neutral}88`,
-                      borderRadius: 999,
-                      zIndex: 1,
-                    }}
-                  >
-                    <EyeSlashIcon size={12} weight="fill" />
-                  </IconButton>
-                )}
+                <Image
+                  source={{ uri: sticker.url }}
+                  style={{ width: feedSizes.asset, height: feedSizes.asset }}
+                  resizeMode="contain"
+                />
                 <IconButton
                   padding={4}
-                  onPress={() => removeAttachment(index)}
-                  accessibilityLabel={t("composer.removeAttachment")}
+                  onPress={() => handleRemoveSticker(sticker.id)}
+                  accessibilityLabel={t("composer.removeSticker")}
                   style={{
                     position: "absolute",
                     top: -4,
                     right: -4,
                     backgroundColor: `${theme.colors.neutral}88`,
                     borderRadius: 999,
-                    zIndex: 1,
                   }}
                 >
                   <XIcon size={12} />
                 </IconButton>
               </Box>
-            );
-          })}
-        </Box>
-      )}
+            ))}
+          </Box>
+        )}
 
-      {attachments.length > 0 && uploadQuota && !uploadQuota.exempt && (
-        <Box pb={1}>
+        {attachments.length > 0 && (
+          <Box
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 8,
+              paddingBottom: 10,
+              marginBottom: 8,
+              borderBottomWidth: 1,
+              borderBottomColor: `${theme.colors.neutral}33`,
+            }}
+          >
+            {attachments.map((file, index) => {
+              const isImage = file.type.startsWith("image/");
+              const isVideo = file.type.startsWith("video/");
+              const isSpoiler = file.spoiler ?? false;
+              const previewSize = feedSizes.sticker;
+              const canMarkSpoiler = isImage || isVideo;
+
+              return (
+                <Box
+                  key={`${file.uri}-${index}`}
+                  style={{
+                    position: "relative",
+                    width: isImage || isVideo ? previewSize : undefined,
+                    height: isImage || isVideo ? previewSize : undefined,
+                    maxWidth:
+                      isImage || isVideo
+                        ? undefined
+                        : scaledLayoutSize(160, fontScale, 1.75),
+                    paddingVertical:
+                      isImage || isVideo
+                        ? 0
+                        : scaledLayoutSize(6, fontScale, 1.35),
+                    paddingHorizontal:
+                      isImage || isVideo
+                        ? 0
+                        : scaledLayoutSize(10, fontScale, 1.35),
+                    borderRadius: isImage || isVideo ? 10 : 999,
+                    overflow: "hidden",
+                    backgroundColor: theme.colors.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexDirection: "row",
+                    gap: 6,
+                  }}
+                >
+                  {isImage || isVideo ? (
+                    <>
+                      <Image
+                        source={{ uri: file.uri }}
+                        style={{
+                          width: previewSize,
+                          height: previewSize,
+                          opacity: isSpoiler ? 0.35 : 1,
+                        }}
+                        blurRadius={isSpoiler ? 12 : 0}
+                        resizeMode="cover"
+                        accessibilityLabel={file.name}
+                      />
+                      {isVideo && (
+                        <Box
+                          style={{
+                            position: "absolute",
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor: "rgba(0,0,0,0.35)",
+                          }}
+                          pointerEvents="none"
+                        >
+                          <PlayIcon size={22} weight="fill" color="#fff" />
+                        </Box>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <FileIcon
+                        size={14}
+                        weight="fill"
+                        color={theme.colors.info}
+                      />
+                      <Typography
+                        level="body-xs"
+                        truncate="single"
+                        style={{
+                          maxWidth: scaledLayoutSize(120, fontScale, 1.75),
+                        }}
+                      >
+                        {file.name}
+                      </Typography>
+                    </>
+                  )}
+                  {canMarkSpoiler && (
+                    <IconButton
+                      padding={4}
+                      color={isSpoiler ? "warning" : undefined}
+                      onPress={() => toggleAttachmentSpoiler(index)}
+                      accessibilityLabel={t("composer.markAsSpoiler")}
+                      style={{
+                        position: "absolute",
+                        bottom: -4,
+                        left: -4,
+                        backgroundColor: `${theme.colors.neutral}88`,
+                        borderRadius: 999,
+                        zIndex: 1,
+                      }}
+                    >
+                      <EyeSlashIcon size={12} weight="fill" />
+                    </IconButton>
+                  )}
+                  <IconButton
+                    padding={4}
+                    onPress={() => removeAttachment(index)}
+                    accessibilityLabel={t("composer.removeAttachment")}
+                    style={{
+                      position: "absolute",
+                      top: -4,
+                      right: -4,
+                      backgroundColor: `${theme.colors.neutral}88`,
+                      borderRadius: 999,
+                      zIndex: 1,
+                    }}
+                  >
+                    <XIcon size={12} />
+                  </IconButton>
+                </Box>
+              );
+            })}
+          </Box>
+        )}
+
+        {attachments.length > 0 && uploadQuota && !uploadQuota.exempt && (
+          <Box pb={1}>
+            <Typography
+              level="body-xs"
+              textColor={isOverUploadQuota ? undefined : "muted"}
+              style={
+                isOverUploadQuota ? { color: theme.colors.danger } : undefined
+              }
+            >
+              {isOverUploadQuota
+                ? uploadQuotaOverText
+                : t("composer.uploadQuotaLeft", {
+                    remaining: formatBytes(uploadQuota.remaining),
+                    limit: formatBytes(uploadQuota.limit),
+                  })}
+            </Typography>
+          </Box>
+        )}
+
+        {pendingScheduleTime && !editingMessage && (
+          <Paper
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              marginBottom: 8,
+              borderRadius: 10,
+            }}
+          >
+            <Pressable style={{ flex: 1 }} onPress={openSchedulePicker}>
+              <Typography level="body-xs" textColor="secondary">
+                {t("scheduledMessages.schedulingBanner", {
+                  time: dayjs(pendingScheduleTime).format("MMMM D [at] h:mm A"),
+                })}
+              </Typography>
+            </Pressable>
+            <IconButton
+              variant="plain"
+              padding={4}
+              onPress={() => setPendingScheduleTime(null)}
+              accessibilityLabel={t("scheduledMessages.cancelScheduling")}
+            >
+              <XIcon size={14} />
+            </IconButton>
+          </Paper>
+        )}
+
+        {scheduledHereCount > 0 && !editingMessage ? (
           <Typography
             level="body-xs"
-            textColor={isOverUploadQuota ? undefined : "muted"}
-            style={
-              isOverUploadQuota ? { color: theme.colors.danger } : undefined
-            }
+            textColor="muted"
+            style={{ paddingHorizontal: 16, paddingBottom: 6 }}
           >
-            {isOverUploadQuota
-              ? uploadQuotaOverText
-              : t("composer.uploadQuotaLeft", {
-                  remaining: formatBytes(uploadQuota.remaining),
-                  limit: formatBytes(uploadQuota.limit),
-                })}
+            {t("scheduledMessages.channelNotice", {
+              count: scheduledHereCount,
+            })}
           </Typography>
-        </Box>
-      )}
+        ) : null}
 
-      {pendingScheduleTime && !editingMessage && (
-        <Paper
+        <Box
+          ref={composerRowRef}
           style={{
             flexDirection: "row",
             alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            marginBottom: 8,
-            borderRadius: 10,
           }}
         >
-          <Pressable style={{ flex: 1 }} onPress={openSchedulePicker}>
-            <Typography level="body-xs" textColor="secondary">
-              {t("scheduledMessages.schedulingBanner", {
-                time: dayjs(pendingScheduleTime).format("MMMM D [at] h:mm A"),
-              })}
-            </Typography>
-          </Pressable>
-          <IconButton
-            variant="plain"
-            padding={4}
-            onPress={() => setPendingScheduleTime(null)}
-            accessibilityLabel={t("scheduledMessages.cancelScheduling")}
-          >
-            <XIcon size={14} />
-          </IconButton>
-        </Paper>
-      )}
-
-      {scheduledHereCount > 0 && !editingMessage ? (
-        <Typography
-          level="body-xs"
-          textColor="muted"
-          style={{ paddingHorizontal: 16, paddingBottom: 6 }}
-        >
-          {t("scheduledMessages.channelNotice", { count: scheduledHereCount })}
-        </Typography>
-      ) : null}
-
-      <Box
-        ref={composerRowRef}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-        }}
-      >
-        {denySendingMessages || editingMessage ? null : (
+          {denySendingMessages || editingMessage ? null : (
+            <IconButton
+              padding={8}
+              onPress={openPlusSheet}
+              accessibilityLabel={t("scheduledMessages.plusMenu")}
+              hitSlop={4}
+              style={{ borderRadius: 999, marginRight: 6 }}
+            >
+              <PlusIcon size={20} weight="bold" />
+            </IconButton>
+          )}
+          <MarkdownInput
+            value={content}
+            onChange={handleContentChange}
+            selection={selection}
+            onChangeSelection={handleSelectionChange}
+            entities={entities}
+            onChangeEntities={setEntities}
+            channelId={channel.id}
+            enableEmoticons={app.settings?.convertEmoticons ?? true}
+            enableTagSuggestions={app.settings?.showMarkdownToolbar ?? true}
+            formattingToolbarOpen={
+              showFormattingButton && formattingToolbarOpen
+            }
+            placeholder={placeholder}
+            editable={!denySendingMessages}
+            nativeID={active ? CHAT_COMPOSER_NATIVE_ID : undefined}
+            elevation={app.settings?.preferEmbossed ? 4 : 0}
+            paddingLeft={14}
+            paddingRight={
+              14 +
+              (showExpressionPicker ? 26 : 0) +
+              (showFormattingButton ? 30 : 0)
+            }
+            paddingTop={12}
+            paddingBottom={12}
+            endAdornment={
+              showFormattingButton || showExpressionPicker ? (
+                <Box
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                >
+                  {showFormattingButton ? (
+                    <IconButton
+                      padding={4}
+                      onPress={() => setFormattingToolbarOpen((open) => !open)}
+                      accessibilityLabel={t("common:markdown.formatting")}
+                      accessibilityState={{ selected: formattingToolbarOpen }}
+                      hitSlop={4}
+                    >
+                      <TextAaIcon
+                        size={22}
+                        weight="bold"
+                        color={
+                          formattingToolbarOpen
+                            ? String(theme.colors.success)
+                            : undefined
+                        }
+                      />
+                    </IconButton>
+                  ) : null}
+                  {showExpressionPicker ? (
+                    <IconButton
+                      padding={4}
+                      onPress={() =>
+                        openExpressionPickerSheet(
+                          channel,
+                          {
+                            onSelectEmoji: handleSelectEmoji,
+                            onSelectCustomEmoji: handleSelectCustomEmoji,
+                            onSelectGif: handleSelectGif,
+                            onSelectSticker: handleSelectSticker,
+                          },
+                          { emojiOnly: !!editingMessage },
+                        )
+                      }
+                      accessibilityLabel={t("composer.openExpressionPicker")}
+                      hitSlop={4}
+                    >
+                      <SmileyIcon size={22} weight="fill" />
+                    </IconButton>
+                  ) : null}
+                </Box>
+              ) : undefined
+            }
+            style={{
+              minHeight: scaledLayoutSize(44, fontScale, 1.5),
+              maxHeight: composerMaxHeight,
+              flex: 1,
+              marginRight: 8,
+              borderRadius: 999,
+            }}
+          />
           <IconButton
             padding={8}
-            onPress={openPlusSheet}
-            accessibilityLabel={t("scheduledMessages.plusMenu")}
+            style={{
+              borderRadius: 999,
+            }}
+            color="primary"
+            onPress={() => void sendMessage()}
+            disabled={!canSubmit() || saving || denySendingMessages}
             hitSlop={4}
-            style={{ borderRadius: 999, marginRight: 6 }}
           >
-            <PlusIcon size={20} weight="bold" />
+            {editingMessage ? (
+              <CheckIcon size={20} weight="bold" />
+            ) : (
+              <PaperPlaneTiltIcon size={20} weight="fill" />
+            )}
           </IconButton>
-        )}
-        <MarkdownInput
-          value={content}
-          onChange={handleContentChange}
-          selection={selection}
-          onChangeSelection={handleSelectionChange}
-          entities={entities}
-          onChangeEntities={setEntities}
-          channelId={channel.id}
-          enableEmoticons={app.settings?.convertEmoticons ?? true}
-          enableTagSuggestions={app.settings?.showMarkdownToolbar ?? true}
-          formattingToolbarOpen={showFormattingButton && formattingToolbarOpen}
-          placeholder={placeholder}
-          editable={!denySendingMessages}
-          nativeID={CHAT_COMPOSER_NATIVE_ID}
-          elevation={app.settings?.preferEmbossed ? 4 : 0}
-          paddingLeft={14}
-          paddingRight={
-            14 +
-            (showExpressionPicker ? 26 : 0) +
-            (showFormattingButton ? 30 : 0)
-          }
-          paddingTop={12}
-          paddingBottom={12}
-          endAdornment={
-            showFormattingButton || showExpressionPicker ? (
-              <Box
-                style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-              >
-                {showFormattingButton ? (
-                  <IconButton
-                    padding={4}
-                    onPress={() => setFormattingToolbarOpen((open) => !open)}
-                    accessibilityLabel={t("common:markdown.formatting")}
-                    accessibilityState={{ selected: formattingToolbarOpen }}
-                    hitSlop={4}
-                  >
-                    <TextAaIcon
-                      size={22}
-                      weight="bold"
-                      color={
-                        formattingToolbarOpen
-                          ? String(theme.colors.success)
-                          : undefined
-                      }
-                    />
-                  </IconButton>
-                ) : null}
-                {showExpressionPicker ? (
-                  <IconButton
-                    padding={4}
-                    onPress={() =>
-                      openExpressionPickerSheet(
-                        channel,
-                        {
-                          onSelectEmoji: handleSelectEmoji,
-                          onSelectCustomEmoji: handleSelectCustomEmoji,
-                          onSelectGif: handleSelectGif,
-                          onSelectSticker: handleSelectSticker,
-                        },
-                        { emojiOnly: !!editingMessage },
-                      )
-                    }
-                    accessibilityLabel={t("composer.openExpressionPicker")}
-                    hitSlop={4}
-                  >
-                    <SmileyIcon size={22} weight="fill" />
-                  </IconButton>
-                ) : null}
-              </Box>
-            ) : undefined
-          }
-          style={{
-            minHeight: scaledLayoutSize(44, fontScale, 1.5),
-            maxHeight: composerMaxHeight,
-            flex: 1,
-            marginRight: 8,
-            borderRadius: 999,
-          }}
-        />
-        <IconButton
-          padding={8}
-          style={{
-            borderRadius: 999,
-          }}
-          color="primary"
-          onPress={() => void sendMessage()}
-          disabled={!canSubmit() || saving || denySendingMessages}
-          hitSlop={4}
-        >
-          {editingMessage ? (
-            <CheckIcon size={20} weight="bold" />
-          ) : (
-            <PaperPlaneTiltIcon size={20} weight="fill" />
-          )}
-        </IconButton>
-      </Box>
+        </Box>
+      </Animated.View>
     </Paper>
   );
 });
