@@ -4,7 +4,7 @@ import { ChannelIcon } from "@components/Channel/ChannelIcon";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
-import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
+import { SheetSection } from "@components/Sheet/SheetSection";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
@@ -13,17 +13,39 @@ import {
   type APIChannel,
   type HttpException,
 } from "@mutualzz/types";
-import { Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import { formatColor } from "@mutualzz/ui-core";
+import { Button } from "@components/Button";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import type { Channel } from "@stores/objects/Channel";
 import type { Space } from "@stores/objects/Space";
 import { useMutation } from "@tanstack/react-query";
-import { CameraIcon, XIcon } from "phosphor-react-native";
+import { UploadSimpleIcon } from "phosphor-react-native";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import ImagePicker from "react-native-image-crop-picker";
 
-const CHANNEL_TYPES = [ChannelType.Text, ChannelType.Voice] as const;
+const CHANNEL_TYPES = [
+  ChannelType.Text,
+  ChannelType.Voice,
+  ChannelType.Forum,
+] as const;
+
+const TYPE_LABEL_KEYS = {
+  [ChannelType.Text]: {
+    label: "channels.create.text",
+    description: "channels.create.textDescription",
+  },
+  [ChannelType.Voice]: {
+    label: "channels.create.voice",
+    description: "channels.create.voiceDescription",
+  },
+  [ChannelType.Forum]: {
+    label: "channels.create.forum",
+    description: "channels.create.forumDescription",
+  },
+} as const;
 const ICON_SIZE = 72;
 
 interface PickedIcon {
@@ -71,7 +93,10 @@ const ChannelCreatePage = ({ space, parent }: ChannelCreatePageProps) => {
     },
     onSuccess: async (newChannel) => {
       await page.close();
-      if (newChannel.type === ChannelType.Text) {
+      if (
+        newChannel.type === ChannelType.Text ||
+        newChannel.type === ChannelType.Forum
+      ) {
         navigate(`/spaces/channel/${newChannel.id}`);
         app.setSpacesDrawerOpen(false);
       }
@@ -95,6 +120,10 @@ const ChannelCreatePage = ({ space, parent }: ChannelCreatePageProps) => {
   };
 
   const iconRadius = rounded ? ICON_SIZE / 2 : ICON_SIZE / 4;
+  const neutralBorder = formatColor(theme.colors.neutral, {
+    alpha: 24,
+    format: "hexa",
+  });
 
   return (
     <SheetPage
@@ -107,60 +136,80 @@ const ChannelCreatePage = ({ space, parent }: ChannelCreatePageProps) => {
         />
       }
     >
-      <SheetSections>
-        <View style={styles.iconSlot}>
-          <Pressable
-            onPress={pickIcon}
-            accessibilityRole="button"
-            accessibilityLabel={t("channels.create.icon")}
-          >
-            {icon ? (
-              <Image
-                source={{ uri: icon.uri }}
-                style={{
-                  width: ICON_SIZE,
-                  height: ICON_SIZE,
-                  borderRadius: iconRadius,
-                }}
-              />
-            ) : (
-              <View
-                style={[
-                  styles.iconPlaceholder,
-                  { borderColor: theme.colors.neutral },
-                ]}
-              >
-                <CameraIcon size={18} color={theme.typography.colors.muted} />
-                <Typography level="body-xs" textColor="muted">
-                  {t("channels.create.upload")}
-                </Typography>
-              </View>
-            )}
-          </Pressable>
-          {icon ? (
-            <Pressable
-              onPress={() => setIcon(null)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t("channels.create.clear")}
-              style={[
-                styles.removeBadge,
-                { backgroundColor: theme.colors.danger },
-              ]}
-            >
-              <XIcon size={12} weight="bold" color="#fff" />
-            </Pressable>
-          ) : null}
-        </View>
-        {icon ? (
-          <SheetSection>
-            <SheetRow
-              label={t("channels.create.rounded")}
-              switchValue={rounded}
-              onPress={() => setRounded((previous) => !previous)}
-            />
-          </SheetSection>
-        ) : null}
+      <Box gap={4}>
+        <Box gap={1.5}>
+          <Typography level="body-sm" weight={500}>
+            {t("channels.create.type")}
+          </Typography>
+          <Box gap={1.5} accessibilityRole="radiogroup">
+            {CHANNEL_TYPES.map((channelType) => {
+              const selected = type === channelType;
+              return (
+                <Pressable
+                  key={channelType}
+                  accessibilityRole="radio"
+                  accessibilityState={{
+                    checked: selected,
+                    disabled: isPending,
+                  }}
+                  accessibilityLabel={t(TYPE_LABEL_KEYS[channelType].label)}
+                  disabled={isPending}
+                  onPress={() => setType(channelType)}
+                >
+                  <Box
+                    flexDirection="row"
+                    alignItems="center"
+                    gap={2.5}
+                    p={2.5}
+                    style={{
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: selected
+                        ? theme.colors.primary
+                        : neutralBorder,
+                      backgroundColor: selected
+                        ? formatColor(theme.colors.primary, {
+                            alpha: 14,
+                            format: "hexa",
+                          })
+                        : "transparent",
+                    }}
+                  >
+                    <ChannelIcon type={channelType} size={20} />
+                    <Box flex={1} minWidth={0} gap={0.5}>
+                      <Typography level="body-md" weight={600}>
+                        {t(TYPE_LABEL_KEYS[channelType].label)}
+                      </Typography>
+                      <Typography level="body-xs" textColor="muted">
+                        {t(TYPE_LABEL_KEYS[channelType].description)}
+                      </Typography>
+                    </Box>
+                    <View
+                      style={[
+                        styles.radio,
+                        {
+                          borderColor: selected
+                            ? theme.colors.primary
+                            : theme.typography.colors.muted,
+                        },
+                      ]}
+                    >
+                      {selected ? (
+                        <View
+                          style={[
+                            styles.radioDot,
+                            { backgroundColor: theme.colors.primary },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+                  </Box>
+                </Pressable>
+              );
+            })}
+          </Box>
+        </Box>
+
         <ChannelNameField
           label={t("channels.create.name")}
           autoFocus
@@ -170,33 +219,81 @@ const ChannelCreatePage = ({ space, parent }: ChannelCreatePageProps) => {
           spaceId={space.id}
           icon={<ChannelIcon type={type} />}
         />
-        <SheetSection label={t("channels.create.type")}>
-          {CHANNEL_TYPES.map((channelType) => (
-            <SheetRow
-              key={channelType}
-              label={
-                channelType === ChannelType.Text
-                  ? t("channels.create.text")
-                  : t("channels.create.voice")
-              }
-              description={
-                channelType === ChannelType.Text
-                  ? t("channels.create.textDescription")
-                  : t("channels.create.voiceDescription")
-              }
-              start={<ChannelIcon type={channelType} />}
-              selectionRole="radio"
-              checked={type === channelType}
-              onPress={() => setType(channelType)}
-            />
-          ))}
-        </SheetSection>
+
+        <Box gap={2}>
+          <Box flexDirection="row" alignItems="center" gap={2}>
+            <Box flex={1} minWidth={0} gap={0.5}>
+              <Typography level="body-sm" weight={500}>
+                {t("channels.create.icon")}
+              </Typography>
+              <Typography level="body-xs" textColor="muted">
+                {t("channels.create.iconHint")}
+              </Typography>
+            </Box>
+            {icon ? (
+              <Button
+                size="sm"
+                variant="soft"
+                color="danger"
+                disabled={isPending}
+                onPress={() => setIcon(null)}
+              >
+                {t("channels.removeIcon")}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="soft"
+                color="neutral"
+                startDecorator={
+                  <UploadSimpleIcon
+                    size={14}
+                    weight="bold"
+                    color={theme.typography.colors.primary}
+                  />
+                }
+                disabled={isPending}
+                onPress={pickIcon}
+              >
+                {t("channels.create.upload")}
+              </Button>
+            )}
+          </Box>
+          {icon ? (
+            <Box alignItems="center" gap={2}>
+              <Pressable
+                onPress={pickIcon}
+                accessibilityRole="button"
+                accessibilityLabel={t("channels.create.icon")}
+              >
+                <Image
+                  source={{ uri: icon.uri }}
+                  style={{
+                    width: ICON_SIZE,
+                    height: ICON_SIZE,
+                    borderRadius: iconRadius,
+                  }}
+                />
+              </Pressable>
+              <Box alignSelf="stretch">
+                <SheetSection>
+                  <SheetRow
+                    label={t("channels.create.rounded")}
+                    switchValue={rounded}
+                    onPress={() => setRounded((previous) => !previous)}
+                  />
+                </SheetSection>
+              </Box>
+            </Box>
+          ) : null}
+        </Box>
+
         {error ? (
           <Typography color="danger" level="body-sm">
             {error}
           </Typography>
         ) : null}
-      </SheetSections>
+      </Box>
     </SheetPage>
   );
 };
@@ -210,34 +307,31 @@ export function useChannelCreatePage() {
       push(<ChannelCreatePage space={space} parent={parent} />, {
         key: `create-channel-${space.id}`,
         title: t("channels.create.title"),
+        subtitle: parent
+          ? t("channels.create.inCategory", {
+              name: markdownToPlainText(parent.name),
+            })
+          : undefined,
       }),
     [push, t],
   );
 }
 
+const RADIO_SIZE = 20;
+const RADIO_DOT_SIZE = 10;
+
 const styles = StyleSheet.create({
-  iconSlot: {
-    alignSelf: "center",
-    position: "relative",
-  },
-  iconPlaceholder: {
-    width: ICON_SIZE,
-    height: ICON_SIZE,
-    borderRadius: ICON_SIZE / 2,
-    borderWidth: 1,
-    borderStyle: "dashed",
+  radio: {
+    width: RADIO_SIZE,
+    height: RADIO_SIZE,
+    borderRadius: RADIO_SIZE / 2,
+    borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
   },
-  removeBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
+  radioDot: {
+    width: RADIO_DOT_SIZE,
+    height: RADIO_DOT_SIZE,
+    borderRadius: RADIO_DOT_SIZE / 2,
   },
 });
