@@ -1,6 +1,7 @@
 import { mergeSpaceProfile } from "@mutualzz/client";
 import type {
-  APIProfileMusicSearchTrack,
+  APIProfileMusicArtistTracks,
+  APIProfileMusicSearchResult,
   APISpaceMember,
   APISpaceMemberProfile,
   APISpaceMemberProfileSaveResult,
@@ -252,9 +253,15 @@ export class ProfileStore {
   }
 
   searchMusic(query: string, opts: { limit?: number } = {}) {
-    return this.app.rest.get<{ tracks: APIProfileMusicSearchTrack[] }>(
+    return this.app.rest.get<APIProfileMusicSearchResult>(
       "@me/profile/music/search",
-      { q: query, limit: opts.limit ?? 10 },
+      { q: query, limit: opts.limit ?? 20 },
+    );
+  }
+
+  getMusicArtistTracks(artistId: string) {
+    return this.app.rest.get<APIProfileMusicArtistTracks>(
+      `@me/profile/music/artists/${encodeURIComponent(artistId)}/tracks`,
     );
   }
 

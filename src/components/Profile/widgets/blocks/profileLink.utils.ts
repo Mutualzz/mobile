@@ -14,6 +14,7 @@ export type ProfileLinkKind =
   | "tiktok"
   | "linkedin"
   | "reddit"
+  | "linktree"
   | "website";
 
 export interface ResolvedProfileUrl {
@@ -22,6 +23,7 @@ export interface ResolvedProfileUrl {
   detail?: string;
   color: string;
   hostname: string;
+  resourceId?: string;
 }
 
 const PLATFORM_COLORS: Record<ProfileLinkKind, string> = {
@@ -40,6 +42,7 @@ const PLATFORM_COLORS: Record<ProfileLinkKind, string> = {
   tiktok: "#EE1D52",
   linkedin: "#0A66C2",
   reddit: "#FF4500",
+  linktree: "#43E55E",
   website: "#6366F1",
 };
 
@@ -112,7 +115,9 @@ const parseTwitch = (host: string, path: string): ResolvedProfileUrl | null => {
 
 const parseSpotify = (host: string, path: string): ResolvedProfileUrl | null => {
   if (!host.includes("spotify.com")) return null;
-  const match = path.match(/^\/(track|album|playlist|artist|episode|show)\/([a-zA-Z0-9]+)/);
+  const match = path
+    .replace(/^\/intl-[a-z]{2}(?:-[a-z]{2,4})?(?=\/)/i, "")
+    .match(/^\/(track|album|playlist|artist|episode|show)\/([a-zA-Z0-9]+)/);
   if (!match) return build("spotify", "Spotify", host);
 
   const [, type, id] = match;
@@ -124,7 +129,7 @@ const parseSpotify = (host: string, path: string): ResolvedProfileUrl | null => 
         : type === "playlist"
           ? "Spotify Playlist"
           : "Spotify Artist";
-  return build("spotify", label, host, id);
+  return { ...build("spotify", label, host), resourceId: id };
 };
 
 const parseSoundcloud = (host: string, path: string): ResolvedProfileUrl | null => {
@@ -283,6 +288,12 @@ const parseReddit = (host: string, path: string): ResolvedProfileUrl | null => {
   return build("reddit", "Reddit", host);
 };
 
+const parseLinktree = (host: string, path: string): ResolvedProfileUrl | null => {
+  if (host !== "linktr.ee") return null;
+  const handle = path.split("/").filter(Boolean)[0];
+  return build("linktree", "Linktree", host, handle ? `@${handle}` : undefined);
+};
+
 export const resolveProfileUrl = (url: string): ResolvedProfileUrl | null => {
   const trimmed = url.trim();
   if (!trimmed) return null;
@@ -313,9 +324,53 @@ export const resolveProfileUrl = (url: string): ResolvedProfileUrl | null => {
     parseTiktok(host, path) ??
     parseLinkedin(host, path) ??
     parseReddit(host, path) ??
+    parseLinktree(host, path) ??
     build("website", slugToTitle(host.split(".")[0] || "Website"), host, path !== "/" ? path : undefined)
   );
 };
 
 export const formatProfileUrlLabel = (resolved: ResolvedProfileUrl) =>
   resolved.detail ? `${resolved.label} · ${resolved.detail}` : resolved.label;
+
+const GENERIC_LABELS = new Set([
+  "",
+  "my link",
+  "new link",
+  "link",
+  "website",
+  "youtube",
+  "twitch",
+  "spotify",
+  "soundcloud",
+  "apple music",
+  "deezer",
+  "bandcamp",
+  "github",
+  "discord",
+  "x / twitter",
+  "instagram",
+  "tiktok",
+  "linkedin",
+  "reddit",
+  "linktree",
+]);
+
+export const isGenericLinkLabel = (label: string) =>
+  GENERIC_LABELS.has(label.trim().toLowerCase());
+
+export const isAutoProfileLinkLabel = (
+  label: string,
+  resolved: ResolvedProfileUrl,
+) => {
+  const normalized = label.trim().toLowerCase();
+  if (isGenericLinkLabel(label)) return true;
+  if (
+    normalized === resolved.label.toLowerCase() ||
+    normalized === formatProfileUrlLabel(resolved).toLowerCase()
+  )
+    return true;
+  return (
+    !!resolved.resourceId &&
+    normalized === `${resolved.label} · ${resolved.resourceId}`.toLowerCase()
+  );
+};

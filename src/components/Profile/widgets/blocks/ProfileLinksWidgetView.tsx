@@ -4,6 +4,7 @@ import {
   formatProfileUrlLabel,
   resolveProfileUrl,
 } from "@components/Profile/widgets/blocks/profileLink.utils";
+import { useProfileLinkDisplayLabel } from "@components/Profile/widgets/blocks/useProfileLinkTitle";
 import { useAppStore } from "@hooks/useStores";
 import type {
   MobileProfileLinksBlock,
@@ -35,6 +36,7 @@ const LinkRow = observer(
     const kind = resolved?.kind ?? "website";
     const accent = resolved?.color ?? "#6366F1";
     const subtitle = resolved ? formatProfileUrlLabel(resolved) : url;
+    const displayLabel = useProfileLinkDisplayLabel(label, url, resolved);
     const iconSize = compact ? metrics.iconSize - 4 : metrics.iconSize;
 
     return (
@@ -79,7 +81,7 @@ const LinkRow = observer(
             weight="bold"
             truncate="single"
           >
-            {label}
+            {displayLabel}
           </Typography>
           {resolved && !compact ? (
             <Typography level="body-xs" textColor="muted" truncate="single">

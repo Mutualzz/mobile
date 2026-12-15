@@ -10,6 +10,7 @@ import { ProfileHeaderWidgetView } from "@components/Profile/widgets/blocks/Prof
 import { ProfileImageWidgetView } from "@components/Profile/widgets/blocks/ProfileImageWidgetView";
 import { ProfileLinksWidgetView } from "@components/Profile/widgets/blocks/ProfileLinksWidgetView";
 import { ProfileMusicWidgetView } from "@components/Profile/widgets/blocks/ProfileMusicWidgetView";
+import { ProfileSpotifyMusicWidgetView } from "@components/Profile/widgets/blocks/ProfileSpotifyMusicWidgetView";
 import { ProfileMutualWidgetView } from "@components/Profile/widgets/blocks/ProfileMutualWidgetView";
 import { ProfileQuoteWidgetView } from "@components/Profile/widgets/blocks/ProfileQuoteWidgetView";
 import { ProfileRolesWidgetView } from "@components/Profile/widgets/blocks/ProfileRolesWidgetView";
@@ -55,6 +56,18 @@ export function ProfileWidgetRenderer({
     case "sticker":
       return <ProfileStickerWidgetView block={block} />;
     case "music":
+      if (
+        block.spotifyUrl &&
+        !block.audioHash &&
+        !block.track &&
+        !block.youtubeUrl
+      )
+        return (
+          <ProfileSpotifyMusicWidgetView
+            block={block}
+            interactive={interactive}
+          />
+        );
       return (
         <ProfileMusicWidgetView block={block} size={size} profile={profile} />
       );

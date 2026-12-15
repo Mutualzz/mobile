@@ -1,6 +1,10 @@
 import { GifPickerContent } from "@components/Expression/GifPicker";
 import { StickerPickerContent } from "@components/Expression/StickerPickerContent";
-import { AppleMusicAttribution } from "@components/Profile/AppleMusicAttribution";
+import {
+  ProfileMusicSearchField,
+  ProfileMusicSearchResults,
+  useProfileMusicSearch,
+} from "@components/Profile/ProfileMusicSearch";
 import {
   ProfileDrawCanvas,
   renderStrokesToSvg,
@@ -8,8 +12,6 @@ import {
 import { PROFILE_DRAW_CANVAS_SIZE } from "@components/Profile/widgets/editor/drawCanvas.constants";
 import { parseDrawCanvasState } from "@components/Profile/widgets/editor/drawCanvas.utils";
 import { SheetPage } from "@components/Sheet/SheetPage";
-import { SheetRow } from "@components/Sheet/SheetRow";
-import { SheetSection } from "@components/Sheet/SheetSection";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import type {
@@ -17,26 +19,15 @@ import type {
   APIProfileMusicSearchTrack,
 } from "@mutualzz/types";
 import { resolveGifImageBlockSrc } from "@mutualzz/ui-core";
-import { InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
+import { Typography, useTheme } from "@mutualzz/ui-native";
 import type { Expression } from "@stores/objects/Expression";
-import { useQuery } from "@tanstack/react-query";
-import { useScaledProfileMusicSizes } from "@utils/accessibilityLayout";
 import type { GifResult } from "@utils/gifs";
-import { Image } from "expo-image";
-import {
-  ArrowLeftIcon,
-  MagnifyingGlassIcon,
-  MusicNotesIcon,
-} from "phosphor-react-native";
+import { ArrowLeftIcon } from "phosphor-react-native";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-const MIN_SEARCH_LENGTH = 3;
-const SEARCH_DEBOUNCE_MS = 350;
-const SEARCH_STALE_MS = 60_000;
 
 type DrawBlock = Extract<APIMobileProfileBlock, { type: "draw" }>;
 
@@ -197,130 +188,31 @@ export function useWidgetStickerPage() {
   );
 }
 
-function TrackArt({ image }: { image?: string | null }) {
-  const { theme } = useTheme();
-  const musicSizes = useScaledProfileMusicSizes();
-
-  return (
-    <View
-      style={[
-        styles.trackArt,
-        {
-          width: musicSizes.trackArt,
-          height: musicSizes.trackArt,
-          backgroundColor: theme.colors.background,
-        },
-      ]}
-    >
-      {image ? (
-        <Image
-          source={{ uri: image }}
-          style={styles.trackImage}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          recyclingKey={image}
-        />
-      ) : (
-        <MusicNotesIcon size={18} color={theme.typography.colors.muted} />
-      )}
-    </View>
-  );
-}
-
 const MusicSearchPage = ({
   onSelect,
 }: {
   onSelect: (track: APIProfileMusicSearchTrack) => void;
 }) => {
-  const { t } = useTranslation("settings");
-  const app = useAppStore();
   const page = useSheetPage();
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < MIN_SEARCH_LENGTH) {
-      setDebouncedQuery("");
-      return;
-    }
-    const timer = setTimeout(
-      () => setDebouncedQuery(trimmed),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const trimmedQuery = query.trim();
-  const isDebouncing =
-    trimmedQuery.length >= MIN_SEARCH_LENGTH && trimmedQuery !== debouncedQuery;
-
-  const { data, isFetching } = useQuery({
-    queryKey: ["profile-music-block-search", debouncedQuery],
-    enabled: debouncedQuery.length >= MIN_SEARCH_LENGTH,
-    staleTime: SEARCH_STALE_MS,
-    queryFn: () => app.profiles.searchMusic(debouncedQuery),
-  });
-
-  const tracks = data?.tracks ?? [];
-  const showResults = debouncedQuery.length >= MIN_SEARCH_LENGTH;
-  const busy = isDebouncing || isFetching;
-
-  const status =
-    trimmedQuery.length > 0 && trimmedQuery.length < MIN_SEARCH_LENGTH
-      ? t("profile.music.typeAtLeast", { min: MIN_SEARCH_LENGTH })
-      : showResults && busy
-        ? t("profile.music.searching")
-        : showResults && tracks.length === 0
-          ? t("profile.music.noTracksFound")
-          : null;
+  const search = useProfileMusicSearch();
 
   return (
     <SheetPage scrollable={false}>
       <View style={styles.searchBody}>
-        <InputDefault
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t("profile.inspector.songOrArtist")}
-          startDecorator={<MagnifyingGlassIcon size={16} />}
-          autoFocus
-          autoCorrect={false}
-        />
-        {status ? (
-          <Typography level="body-xs" textColor="muted">
-            {status}
-          </Typography>
-        ) : null}
+        <ProfileMusicSearchField search={search} autoFocus />
         <ScrollView
           style={styles.fill}
           contentContainerStyle={styles.results}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {showResults && !busy && tracks.length > 0 ? (
-            <>
-              <SheetSection>
-                {tracks.map((track) => (
-                  <SheetRow
-                    key={`${track.source}-${track.id}`}
-                    label={track.name}
-                    description={`${track.artists} · ${
-                      track.previewUrl
-                        ? t("profile.music.preview30s")
-                        : t("profile.music.noPreview")
-                    }`}
-                    start={<TrackArt image={track.image} />}
-                    disabled={!track.previewUrl}
-                    onPress={() => {
-                      onSelect(track);
-                      page.pop();
-                    }}
-                  />
-                ))}
-              </SheetSection>
-              <AppleMusicAttribution showBadge={false} />
-            </>
-          ) : null}
+          <ProfileMusicSearchResults
+            search={search}
+            onSelect={(track) => {
+              onSelect(track);
+              page.pop();
+            }}
+          />
         </ScrollView>
       </View>
     </SheetPage>
@@ -370,15 +262,5 @@ const styles = StyleSheet.create({
   results: {
     gap: 8,
     paddingBottom: 24,
-  },
-  trackArt: {
-    borderRadius: 8,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  trackImage: {
-    width: "100%",
-    height: "100%",
   },
 });

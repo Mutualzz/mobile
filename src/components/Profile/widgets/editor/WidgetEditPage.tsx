@@ -62,6 +62,7 @@ import Sortable from "react-native-sortables";
 import { SvgXml } from "react-native-svg";
 import { Image } from "expo-image";
 import { ChipGroup, FieldBody } from "./widgetEditFields";
+import { getSpotifyTrackId } from "@mutualzz/validators";
 import { WidgetStyleRow } from "./WidgetStylePage";
 import {
   WidgetDrawModal,
@@ -703,6 +704,7 @@ function MusicCards({
         audioHash: uploaded.hash,
         track: null,
         youtubeUrl: null,
+        spotifyUrl: null,
         previewUrl: null,
         trackUrl: null,
       });
@@ -723,9 +725,11 @@ function MusicCards({
     ? (block.title ?? t("profile.inspector.uploadedSong"))
     : block.track
       ? `${block.track.name} — ${block.track.artists}`
-      : block.title || block.artists
-        ? [block.title, block.artists].filter(Boolean).join(" — ")
-        : t("profile.inspector.noSongSelected");
+      : block.spotifyUrl && !block.youtubeUrl
+        ? t("profile.inspector.spotifyLinked")
+        : block.title || block.artists
+          ? [block.title, block.artists].filter(Boolean).join(" — ")
+          : t("profile.inspector.noSongSelected");
 
   return (
     <>
@@ -745,6 +749,7 @@ function MusicCards({
                 previewUrl: track.previewUrl ?? null,
                 trackUrl: track.trackUrl ?? null,
                 audioHash: null,
+                spotifyUrl: null,
                 title: null,
                 artists: null,
                 image: null,
@@ -783,7 +788,63 @@ function MusicCards({
           />
         </FieldBody>
       </SheetSection>
+
+      <SheetSection label={t("profile.inspector.spotifyLink")}>
+        <SpotifyLinkField
+          spotifyUrl={block.spotifyUrl ?? null}
+          onChange={(spotifyUrl) =>
+            update(
+              spotifyUrl
+                ? {
+                    spotifyUrl,
+                    track: null,
+                    audioHash: null,
+                    youtubeUrl: null,
+                    previewUrl: null,
+                    trackUrl: null,
+                  }
+                : { spotifyUrl: null },
+            )
+          }
+        />
+      </SheetSection>
     </>
+  );
+}
+
+function SpotifyLinkField({
+  spotifyUrl,
+  onChange,
+}: {
+  spotifyUrl: string | null;
+  onChange: (spotifyUrl: string | null) => void;
+}) {
+  const { t } = useTranslation("settings");
+  const [value, setValue] = useState(spotifyUrl ?? "");
+  const trimmed = value.trim();
+  const invalid = trimmed.length > 0 && !getSpotifyTrackId(trimmed);
+
+  return (
+    <FieldBody>
+      <Input
+        value={value}
+        onChangeText={(nextValue) => {
+          setValue(nextValue);
+          const trackId = getSpotifyTrackId(nextValue);
+          if (trackId) onChange(`https://open.spotify.com/track/${trackId}`);
+          else if (!nextValue.trim()) onChange(null);
+        }}
+        placeholder={t("profile.editor.urlPlaceholder")}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+      />
+      {invalid ? (
+        <Typography level="body-xs" color="danger">
+          {t("profile.inspector.spotifyLinkInvalid")}
+        </Typography>
+      ) : null}
+    </FieldBody>
   );
 }
 

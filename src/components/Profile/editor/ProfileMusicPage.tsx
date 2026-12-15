@@ -1,18 +1,17 @@
 import { Button } from "@components/Button";
 import { Paper } from "@components/Paper";
 import { AppleMusicAttribution } from "@components/Profile/AppleMusicAttribution";
+import {
+  ProfileMusicSearchField,
+  ProfileMusicSearchResults,
+  useProfileMusicSearch,
+} from "@components/Profile/ProfileMusicSearch";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SettingsSection } from "@components/UserSettings/SettingsField";
 import { useAppStore } from "@hooks/useStores";
 import type { APIProfileMusicSearchTrack } from "@mutualzz/types";
 import { formatColor } from "@mutualzz/ui-core";
-import {
-  CircularProgress,
-  Input,
-  Typography,
-  useTheme,
-} from "@mutualzz/ui-native";
-import { useQuery } from "@tanstack/react-query";
+import { Input, Typography, useTheme } from "@mutualzz/ui-native";
 import { getErrorMessage } from "@utils/errors";
 import {
   EMPTY_PROFILE_MUSIC_DRAFT,
@@ -22,13 +21,10 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
-import { MagnifyingGlassIcon, MusicNotesIcon } from "phosphor-react-native";
-import { useEffect, useState } from "react";
+import { MusicNotesIcon } from "phosphor-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
-
-const SEARCH_DEBOUNCE_MS = 650;
-const MIN_SEARCH_LENGTH = 3;
+import { StyleSheet, View } from "react-native";
 
 const TrackArtwork = ({
   image,
@@ -79,35 +75,9 @@ export const ProfileMusicPage = observer(({ value, onChange }: Props) => {
   const { t } = useTranslation("common");
   const { t: tSettings } = useTranslation("settings");
   const app = useAppStore();
-  const { theme } = useTheme();
   const [music, setMusic] = useState(value);
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [uploading, setUploading] = useState(false);
-
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < MIN_SEARCH_LENGTH) {
-      setDebouncedQuery("");
-      return;
-    }
-    const timer = setTimeout(
-      () => setDebouncedQuery(trimmed),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const trimmedQuery = query.trim();
-  const isDebouncing =
-    trimmedQuery.length >= MIN_SEARCH_LENGTH && trimmedQuery !== debouncedQuery;
-
-  const { data, isFetching } = useQuery({
-    queryKey: ["profile-music-search", debouncedQuery],
-    enabled: debouncedQuery.length >= MIN_SEARCH_LENGTH,
-    staleTime: 60_000,
-    queryFn: () => app.profiles.searchMusic(debouncedQuery, { limit: 8 }),
-  });
+  const search = useProfileMusicSearch();
 
   const apply = (patch: Partial<ProfileMusicDraft>) => {
     const next = { ...music, ...patch };
@@ -118,8 +88,7 @@ export const ProfileMusicPage = observer(({ value, onChange }: Props) => {
   const clearMusic = () => {
     setMusic(EMPTY_PROFILE_MUSIC_DRAFT);
     onChange(EMPTY_PROFILE_MUSIC_DRAFT);
-    setQuery("");
-    setDebouncedQuery("");
+    search.reset();
   };
 
   const selectTrack = (track: APIProfileMusicSearchTrack) => {
@@ -130,8 +99,6 @@ export const ProfileMusicPage = observer(({ value, onChange }: Props) => {
       trackSource: track.source,
       trackSelection: track,
     });
-    setQuery("");
-    setDebouncedQuery("");
   };
 
   const uploadMp3 = async () => {
@@ -177,11 +144,6 @@ export const ProfileMusicPage = observer(({ value, onChange }: Props) => {
 
   const selection = music.trackId ? music.trackSelection : null;
   const uploaded = !music.trackId && isProfileMusicAudioHash(music.url);
-  const showResults = debouncedQuery.length >= MIN_SEARCH_LENGTH;
-  const resultBorder = formatColor(theme.colors.neutral, {
-    alpha: 30,
-    format: "hexa",
-  });
 
   return (
     <SheetPage>
@@ -238,94 +200,8 @@ export const ProfileMusicPage = observer(({ value, onChange }: Props) => {
           </>
         ) : (
           <>
-            <Input
-              value={query}
-              onChangeText={setQuery}
-              placeholder={tSettings("profile.music.searchSongs")}
-              startDecorator={
-                <MagnifyingGlassIcon
-                  size={16}
-                  color={String(theme.typography.colors.muted)}
-                />
-              }
-              autoCapitalize="none"
-              returnKeyType="search"
-            />
-            {trimmedQuery.length > 0 &&
-            trimmedQuery.length < MIN_SEARCH_LENGTH ? (
-              <Typography level="body-xs" style={styles.faint}>
-                {tSettings("profile.music.typeAtLeast", {
-                  min: MIN_SEARCH_LENGTH,
-                })}
-              </Typography>
-            ) : null}
-            {showResults ? (
-              <View style={[styles.results, { borderColor: resultBorder }]}>
-                {isDebouncing || isFetching ? (
-                  <View style={styles.status}>
-                    {isFetching ? <CircularProgress size={14} /> : null}
-                    <Typography level="body-xs" style={styles.dimmed}>
-                      {isDebouncing
-                        ? tSettings("profile.music.waitingToType")
-                        : tSettings("profile.music.searching")}
-                    </Typography>
-                  </View>
-                ) : data?.tracks?.length ? (
-                  <>
-                    {data.tracks.map((track) => (
-                      <Pressable
-                        key={track.id}
-                        accessibilityRole="button"
-                        disabled={!track.previewUrl}
-                        onPress={() => selectTrack(track)}
-                        style={({ pressed }) => [
-                          styles.result,
-                          {
-                            opacity: track.previewUrl ? 1 : 0.45,
-                            backgroundColor: pressed
-                              ? formatColor(theme.colors.neutral, {
-                                  alpha: 10,
-                                  format: "hexa",
-                                })
-                              : undefined,
-                          },
-                        ]}
-                      >
-                        <TrackArtwork image={track.image} size={40} />
-                        <View style={styles.resultText}>
-                          <Typography
-                            level="body-sm"
-                            weight={600}
-                            numberOfLines={2}
-                          >
-                            {track.name}
-                          </Typography>
-                          {track.artists ? (
-                            <Typography
-                              level="body-xs"
-                              numberOfLines={1}
-                              style={styles.dimmed}
-                            >
-                              {track.artists}
-                            </Typography>
-                          ) : null}
-                          <Typography level="body-xs" style={styles.faint}>
-                            {track.previewUrl
-                              ? tSettings("profile.music.preview30s")
-                              : tSettings("profile.music.noPreview")}
-                          </Typography>
-                        </View>
-                      </Pressable>
-                    ))}
-                    <AppleMusicAttribution showBadge={false} />
-                  </>
-                ) : (
-                  <Typography level="body-xs" style={styles.dimmed}>
-                    {tSettings("profile.music.noTracksFound")}
-                  </Typography>
-                )}
-              </View>
-            ) : null}
+            <ProfileMusicSearchField search={search} />
+            <ProfileMusicSearchResults search={search} onSelect={selectTrack} />
 
             <Input
               value={music.url ?? ""}

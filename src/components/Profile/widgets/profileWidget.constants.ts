@@ -60,6 +60,7 @@ const WIDGET_DEFINITIONS: Record<ProfileBlockType, WidgetDefinition> = {
       !hasText(block.title) &&
       !hasText(block.previewUrl) &&
       !hasText(block.youtubeUrl) &&
+      !hasText(block.spotifyUrl) &&
       !hasText(block.audioHash),
   },
   links: {

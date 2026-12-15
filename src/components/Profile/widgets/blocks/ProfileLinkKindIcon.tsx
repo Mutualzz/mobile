@@ -8,6 +8,7 @@ import {
   InstagramLogoIcon,
   LinkIcon,
   LinkedinLogoIcon,
+  LinktreeLogoIcon,
   MusicNotesIcon,
   RedditLogoIcon,
   SoundcloudLogoIcon,
@@ -55,6 +56,8 @@ export function ProfileLinkKindIcon({ kind, size, color }: Props) {
       return <LinkedinLogoIcon weight="fill" size={size} color={color} />;
     case "reddit":
       return <RedditLogoIcon weight="fill" size={size} color={color} />;
+    case "linktree":
+      return <LinktreeLogoIcon weight="fill" size={size} color={color} />;
     case "website":
       return <GlobeIcon weight="fill" size={size} color={color} />;
     default:
