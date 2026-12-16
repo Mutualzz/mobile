@@ -20,6 +20,7 @@ import {
   CompassIcon,
   GavelIcon,
   HandshakeIcon,
+  HeartbeatIcon,
   type Icon,
   LifebuoyIcon,
   LinkBreakIcon,
@@ -45,7 +46,8 @@ interface StaffNavItem {
     | "nav.safetyReview"
     | "nav.linkSignals"
     | "nav.activity"
-    | "nav.changelogs";
+    | "nav.changelogs"
+    | "nav.status";
   icon: Icon;
   queue?: StaffQueue;
   developerOnly?: boolean;
@@ -136,6 +138,12 @@ const navGroups: StaffNavGroup[] = [
         href: "/staff/changelogs",
         labelKey: "nav.changelogs",
         icon: NewspaperIcon,
+        developerOnly: true,
+      },
+      {
+        href: "/staff/status" as Href,
+        labelKey: "nav.status",
+        icon: HeartbeatIcon,
         developerOnly: true,
       },
     ],

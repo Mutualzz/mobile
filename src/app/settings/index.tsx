@@ -13,7 +13,7 @@ import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import { Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
-import { LifebuoyIcon, SignOutIcon } from "phosphor-react-native";
+import { LifebuoyIcon, ShieldIcon, SignOutIcon } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 
@@ -73,6 +73,14 @@ const SettingsIndex = () => {
               caret
               onPress={() => navigate("/settings/support")}
             />
+            {account.isStaff && (
+              <SheetRow
+                label={t("staffPanel")}
+                start={<SettingsIconTile Icon={ShieldIcon} />}
+                caret
+                onPress={() => navigate("/staff")}
+              />
+            )}
             <SheetRow
               label={t("logOut")}
               start={<SettingsIconTile Icon={SignOutIcon} danger />}
