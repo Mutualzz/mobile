@@ -79,7 +79,7 @@ export const InlineTwemoji = ({
       style={{
         width: size,
         height: size,
-        transform: [{ translateY: 2 }],
+        transform: [{ translateY: Math.round(size * 0.09) }],
       }}
       resizeMode="contain"
       onError={() => {
