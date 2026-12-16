@@ -56,7 +56,7 @@ class AudioRouteModule : Module() {
 
     Function("reset") {
       active = false
-      val manager = audioManager ?: return@Function
+      val manager = audioManager ?: return@Function Unit
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         manager.clearCommunicationDevice()
       } else {
