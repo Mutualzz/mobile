@@ -1,14 +1,7 @@
-import {
-  Box,
-  Calendar,
-  TimePicker,
-  Typography,
-  useTheme,
-  type WeekdayIndex,
-} from "@mutualzz/ui-native";
-import { useCalendars } from "expo-localization";
-import { CaretDownIcon, CaretUpIcon } from "phosphor-react-native";
-import { useState } from "react";
+import { useSheetPage } from "@hooks/useSheet";
+import { DateTimePickerPage } from "@components/DateTimePickerPages";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
+import { CaretRightIcon } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
 
@@ -28,63 +21,42 @@ export const DateTimeField = ({
   disabled,
 }: Props) => {
   const { theme } = useTheme();
-  const { i18n } = useTranslation();
-  const [deviceCalendar] = useCalendars();
-  const [expanded, setExpanded] = useState(false);
+  const { t } = useTranslation("chat");
+  const page = useSheetPage();
 
-  const hourCycle =
-    deviceCalendar?.uses24hourClock == null
-      ? undefined
-      : deviceCalendar.uses24hourClock
-        ? "h23"
-        : "h12";
-  const weekStartsOn = deviceCalendar?.firstWeekday
-    ? (((deviceCalendar.firstWeekday - 1) % 7) as WeekdayIndex)
-    : undefined;
-  const CaretIcon = expanded ? CaretUpIcon : CaretDownIcon;
+  const openPicker = () =>
+    page.push(
+      <DateTimePickerPage value={value} onChange={onChange} min={min} />,
+      {
+        key: "date-time-picker",
+        title: t("composer.timestamp.dateTime"),
+        size: "tall",
+      },
+    );
 
   return (
-    <Box style={{ gap: 12 }}>
-      <Pressable
-        disabled={disabled}
-        onPress={() => setExpanded((previous) => !previous)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded, disabled }}
-        style={({ pressed }) => ({
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          padding: 10,
-          borderRadius: 8,
-          borderWidth: 1,
-          borderColor: `${theme.typography.colors.muted}40`,
-          backgroundColor: pressed ? theme.colors.surface : "transparent",
-        })}
+    <Pressable
+      disabled={disabled}
+      onPress={openPicker}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => ({
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: `${theme.typography.colors.muted}40`,
+        backgroundColor: pressed ? theme.colors.surface : "transparent",
+      })}
+    >
+      <Box
+        p={2.5}
+        gap={2}
+        style={{ flexDirection: "row", alignItems: "center" }}
       >
         <Typography level="body-sm" style={{ flex: 1 }}>
           {text}
         </Typography>
-        <CaretIcon size={16} color={theme.typography.colors.muted} />
-      </Pressable>
-      {expanded && (
-        <Box style={{ gap: 16 }}>
-          <Calendar
-            value={value}
-            onChange={onChange}
-            min={min}
-            locale={i18n.language}
-            weekStartsOn={weekStartsOn}
-          />
-          <TimePicker
-            value={value}
-            onChange={onChange}
-            min={min}
-            locale={i18n.language}
-            hourCycle={hourCycle}
-          />
-        </Box>
-      )}
-    </Box>
+        <CaretRightIcon size={16} color={theme.typography.colors.muted} />
+      </Box>
+    </Pressable>
   );
 };

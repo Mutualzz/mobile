@@ -1,3 +1,7 @@
+import {
+  DatePickerPage,
+  TimePickerPage,
+} from "@components/DateTimePickerPages";
 import { SheetFooter } from "@components/Sheet/SheetFooter";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -7,18 +11,12 @@ import {
   isValidCustomReminder,
   type MessageSchedulePreset,
 } from "@mutualzz/client";
-import {
-  Calendar,
-  TimePicker,
-  Typography,
-  type WeekdayIndex,
-} from "@mutualzz/ui-native";
+import { Typography } from "@mutualzz/ui-native";
 import dayjs from "dayjs";
-import { useCalendars } from "expo-localization";
 import type { TFunction } from "i18next";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -134,32 +132,35 @@ const PickTimeRootPage = ({ options }: { options: PickTimeOptions }) => {
   );
 };
 
-type CustomPicker = "date" | "time";
-
 const PickTimeCustomPage = ({ options }: { options: PickTimeOptions }) => {
   const page = useSheetPage();
-  const { t, i18n } = useTranslation("chat");
-  const [deviceCalendar] = useCalendars();
+  const { t } = useTranslation("chat");
   const [selected, setSelected] = useState(
     () => options.initial ?? new Date(Date.now() + HOUR_MS),
   );
-  const [openPicker, setOpenPicker] = useState<CustomPicker | null>(null);
   const [saving, setSaving] = useState(false);
   const isValid = isValidCustomReminder(selected);
   const now = new Date();
 
-  const hourCycle =
-    deviceCalendar?.uses24hourClock == null
-      ? undefined
-      : deviceCalendar.uses24hourClock
-        ? "h23"
-        : "h12";
-  const weekStartsOn = deviceCalendar?.firstWeekday
-    ? (((deviceCalendar.firstWeekday - 1) % 7) as WeekdayIndex)
-    : undefined;
+  const openDatePicker = () =>
+    page.push(
+      <DatePickerPage value={selected} onChange={setSelected} min={now} />,
+      {
+        key: `${options.key}-date`,
+        title: t("composer.timestamp.date"),
+        size: "tall",
+      },
+    );
 
-  const togglePicker = (picker: CustomPicker) =>
-    setOpenPicker((current) => (current === picker ? null : picker));
+  const openTimePicker = () =>
+    page.push(
+      <TimePickerPage value={selected} onChange={setSelected} min={now} />,
+      {
+        key: `${options.key}-time`,
+        title: t("composer.timestamp.time"),
+        size: "tall",
+      },
+    );
 
   const confirm = async () => {
     setSaving(true);
@@ -168,11 +169,8 @@ const PickTimeCustomPage = ({ options }: { options: PickTimeOptions }) => {
     if (succeeded) await page.close();
   };
 
-  const valueText = (text: string, picker: CustomPicker) => (
-    <Typography
-      level="body-sm"
-      textColor={openPicker === picker ? "primary" : "muted"}
-    >
+  const valueText = (text: string) => (
+    <Typography level="body-sm" textColor="muted">
       {text}
     </Typography>
   );
@@ -193,37 +191,17 @@ const PickTimeCustomPage = ({ options }: { options: PickTimeOptions }) => {
           <SheetRow
             label={t("composer.timestamp.date")}
             disabled={saving}
-            end={valueText(dayjs(selected).format("ddd, MMM D, YYYY"), "date")}
-            onPress={() => togglePicker("date")}
+            end={valueText(dayjs(selected).format("ddd, MMM D, YYYY"))}
+            caret
+            onPress={openDatePicker}
           />
-          {openPicker === "date" ? (
-            <View style={styles.picker}>
-              <Calendar
-                value={selected}
-                onChange={setSelected}
-                min={now}
-                locale={i18n.language}
-                weekStartsOn={weekStartsOn}
-              />
-            </View>
-          ) : null}
           <SheetRow
             label={t("composer.timestamp.time")}
             disabled={saving}
-            end={valueText(dayjs(selected).format("h:mm A"), "time")}
-            onPress={() => togglePicker("time")}
+            end={valueText(dayjs(selected).format("h:mm A"))}
+            caret
+            onPress={openTimePicker}
           />
-          {openPicker === "time" ? (
-            <View style={styles.picker}>
-              <TimePicker
-                value={selected}
-                onChange={setSelected}
-                min={now}
-                locale={i18n.language}
-                hourCycle={hourCycle}
-              />
-            </View>
-          ) : null}
         </SheetSection>
         {!isValid && options.customHint ? (
           <Typography level="body-xs" textColor="muted" style={styles.hint}>
@@ -250,9 +228,6 @@ export function usePickTimePage() {
 }
 
 const styles = StyleSheet.create({
-  picker: {
-    padding: 12,
-  },
   hint: {
     paddingHorizontal: 4,
   },
