@@ -145,6 +145,7 @@ export const SpaceOverviewSettings = observer(({ space }: Props) => {
                 }}
               />
               <Button
+                style={{ alignSelf: "center" }}
                 size="sm"
                 variant="plain"
                 color="danger"

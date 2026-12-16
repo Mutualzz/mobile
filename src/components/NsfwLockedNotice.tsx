@@ -39,6 +39,7 @@ export const NsfwLockedNotice = ({ kind, compact }: Props) => {
         {t("nsfwLock.body")}
       </Typography>
       <Button
+        style={{ alignSelf: "center" }}
         color="primary"
         onPress={() => navigate("/settings/privacy" as Href)}
       >

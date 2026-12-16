@@ -123,6 +123,7 @@ export default observer(function SupportTicketScreen() {
                   {t("support.ticketClosedHint")}
                 </Typography>
                 <Button
+                  style={{ alignSelf: "center" }}
                   size="sm"
                   variant="soft"
                   onPress={() =>

@@ -127,6 +127,7 @@ export const UserRolesPage = observer(
         </Typography>
         {canManageRoles ? (
           <Button
+            style={{ alignSelf: "center" }}
             color="info"
             size="sm"
             disabled={creatingRole}

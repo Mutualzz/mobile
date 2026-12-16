@@ -238,6 +238,7 @@ export const BridgeChannelList = observer(
               <Button
                 size="sm"
                 variant="soft"
+                style={{ alignSelf: "center" }}
                 onPress={() =>
                   navigate(
                     `/(tabs)/spaces/${spaceId}/settings/minecraft-bridge`,

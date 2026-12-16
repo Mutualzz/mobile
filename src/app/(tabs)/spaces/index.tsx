@@ -56,7 +56,11 @@ const SpacesIndex = () => {
           <Typography textColor="muted" style={{ textAlign: "center" }}>
             {t("sidebar.noSpaces")}
           </Typography>
-          <Button color="success" onPress={openJoinSpace}>
+          <Button
+            style={{ alignSelf: "center" }}
+            color="success"
+            onPress={openJoinSpace}
+          >
             {t("sidebar.createSpace")}
           </Button>
         </Box>

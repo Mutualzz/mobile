@@ -73,6 +73,7 @@ export const ScreenShareTile = observer(
                 color={theme.typography.colors.primary}
               />
               <Button
+                style={{ alignSelf: "center" }}
                 size="sm"
                 color="success"
                 disabled={
