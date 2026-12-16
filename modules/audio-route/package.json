@@ -1,0 +1,13 @@
+{
+  "name": "audio-route",
+  "version": "1.0.0",
+  "description": "Native Mutualzz voice audio output routing (speaker or earpiece)",
+  "main": "index.ts",
+  "types": "index.ts",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}
