@@ -264,6 +264,28 @@ export class CallStore {
     return (channel.recipientIds ?? []).map(String);
   }
 
+  async hangUp(channelId: Snowflake) {
+    const call = this.getCall(channelId);
+    const selfId = this.app.account?.id ? String(this.app.account.id) : null;
+    if (call && selfId) {
+      const outgoing = this.isOutgoing(channelId);
+      const isInitiator = String(call.initiatorId) === selfId;
+      const isParticipant =
+        isInitiator ||
+        call.accepted.includes(selfId) ||
+        call.ringing.includes(selfId);
+      const inThisCall =
+        this.app.voice.currentChannelId === String(channelId) &&
+        this.app.voice.connectionStatus !== "idle";
+      if (isInitiator && (call.status === "ringing" || outgoing)) {
+        await this.cancel(channelId);
+      } else if (isParticipant && (!isInitiator || !inThisCall)) {
+        await this.abandon(channelId);
+      }
+    }
+    await this.app.voice.leave();
+  }
+
   async startCall(channelId: Snowflake, options?: { silent?: boolean }) {
     const selfId = this.app.account?.id;
     const silent = options?.silent === true;

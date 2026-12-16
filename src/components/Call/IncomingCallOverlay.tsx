@@ -16,6 +16,7 @@ import {
   resolveNameStyle,
   UserDisplayName,
 } from "@components/User/UserDisplayName";
+import { requestDMCallSheet } from "@components/DMChannel/dmCallSheetRequest";
 
 export const IncomingCallOverlay = observer(() => {
   const app = useAppStore();
@@ -65,6 +66,7 @@ export const IncomingCallOverlay = observer(() => {
   };
 
   const accept = () => {
+    requestDMCallSheet(String(channelId));
     void app.calls.accept(channelId);
     void closeSheets();
     app.setDMDrawerOpen(false);

@@ -1,4 +1,6 @@
+import { useDMCallSheet } from "@components/DMChannel/DMCallSheetPage";
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
+import { requestDMCallSheet } from "@components/DMChannel/dmCallSheetRequest";
 import { ChatHeader, ChatHeaderAction } from "@components/Chat/ChatHeader";
 import { useChatPanels } from "@contexts/ChatPanels.context";
 import { ChannelType } from "@mutualzz/types";
@@ -32,6 +34,7 @@ export const DMChannelHeader = observer(function DMChannelHeader({
 }: Props) {
   const app = useAppStore();
   const { t } = useTranslation("chat");
+  const dmCallSheet = useDMCallSheet();
   const chatPanels = useChatPanels();
   const headerIconSize = useScaledSquareSize(32);
 
@@ -94,7 +97,11 @@ export const DMChannelHeader = observer(function DMChannelHeader({
                   : t("call.start")
             }
             onPress={() => {
-              if (inThisCall) return;
+              if (inThisCall) {
+                dmCallSheet.open(channel.id);
+                return;
+              }
+              requestDMCallSheet(String(channel.id));
               if (ringingForMe) {
                 void app.calls.accept(channel.id);
                 return;
@@ -110,6 +117,7 @@ export const DMChannelHeader = observer(function DMChannelHeader({
             }}
             onLongPress={() => {
               if (inThisCall || callActive) return;
+              requestDMCallSheet(String(channel.id));
               void app.calls.startCall(channel.id, { silent: true });
             }}
             icon={<PhoneIcon weight="fill" />}
