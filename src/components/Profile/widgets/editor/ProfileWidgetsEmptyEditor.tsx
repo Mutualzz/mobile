@@ -36,14 +36,24 @@ export function ProfileWidgetsEmptyEditor({
       </Typography>
       {onCopyFromMain && (
         <View style={{ alignItems: "center" }}>
-          <Button variant="soft" color="neutral" onPress={onCopyFromMain}>
+          <Button
+            style={{ alignSelf: "center" }}
+            variant="soft"
+            color="neutral"
+            onPress={onCopyFromMain}
+          >
             {t("profile.widgets.copyFromMain")}
           </Button>
         </View>
       )}
       {onCopyFromDesktop && (
         <View style={{ alignItems: "center" }}>
-          <Button variant="soft" color="neutral" onPress={onCopyFromDesktop}>
+          <Button
+            style={{ alignSelf: "center" }}
+            variant="soft"
+            color="neutral"
+            onPress={onCopyFromDesktop}
+          >
             {t("profile.widgets.copyFromDesktop")}
           </Button>
         </View>

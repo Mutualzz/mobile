@@ -15,6 +15,11 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { getCustomActivity, getNonCustomActivities } from "@mutualzz/client";
 
+const getHiddenActivityTypes = (block: MobileProfileActivityBlock) => [
+  ...(block.showPlaying === false ? ["playing"] : []),
+  ...(block.showListening === false ? ["listening"] : []),
+];
+
 interface Props {
   block: MobileProfileActivityBlock;
   size: ProfileBlockSize;
@@ -34,7 +39,10 @@ export const ProfileActivityWidgetView = observer(
       presence?.status === "dnd";
 
     const customActivity = presence ? getCustomActivity(presence) : null;
-    const otherActivities = presence ? getNonCustomActivities(presence) : [];
+    const hiddenTypes = getHiddenActivityTypes(block);
+    const otherActivities = (
+      presence ? getNonCustomActivities(presence) : []
+    ).filter((activity) => !hiddenTypes.includes(activity.type));
 
     const showCustom =
       Boolean(customActivity) && block.showCustomStatus !== false;
@@ -90,6 +98,7 @@ export const ProfileActivityWidgetView = observer(
             liveActivities={isActive ? otherActivities : []}
             isCompact={isCompact}
             showEmpty={!hasLiveContent}
+            hiddenTypes={hiddenTypes}
           />
         </Stack>
       </View>
@@ -114,7 +123,10 @@ export const ProfileActivityWidgetExpandedContent = observer(
       presence?.status === "dnd";
 
     const customActivity = presence ? getCustomActivity(presence) : null;
-    const otherActivities = presence ? getNonCustomActivities(presence) : [];
+    const hiddenTypes = getHiddenActivityTypes(block);
+    const otherActivities = (
+      presence ? getNonCustomActivities(presence) : []
+    ).filter((activity) => !hiddenTypes.includes(activity.type));
 
     const showCustom =
       Boolean(customActivity) && block.showCustomStatus !== false;
@@ -147,6 +159,7 @@ export const ProfileActivityWidgetExpandedContent = observer(
           userId={userId}
           liveActivities={isActive ? otherActivities : []}
           showEmpty={!hasLiveContent}
+          hiddenTypes={hiddenTypes}
         />
       </Stack>
     );

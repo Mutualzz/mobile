@@ -22,8 +22,32 @@ interface Props {
   contentPosition?: ImageContentPosition;
 }
 
+export interface ProfileImageFocus {
+  focusX: number;
+  focusY: number;
+  zoom: number;
+}
+
+const DEFAULT_FOCUS = 50;
+
+export const getProfileImageFocus = (block: {
+  focusX?: number;
+  focusY?: number;
+  zoom?: number;
+}): ProfileImageFocus => ({
+  focusX: block.focusX ?? DEFAULT_FOCUS,
+  focusY: block.focusY ?? DEFAULT_FOCUS,
+  zoom: block.zoom ?? 1,
+});
+
+export const isProfileImageFocusAdjusted = (focus: ProfileImageFocus) =>
+  focus.focusX !== DEFAULT_FOCUS ||
+  focus.focusY !== DEFAULT_FOCUS ||
+  focus.zoom !== 1;
+
 interface CroppedProps extends Props {
   crop?: ProfileImageCrop | null;
+  focus?: ProfileImageFocus | null;
   containerStyle?: StyleProp<ViewStyle>;
 }
 
@@ -62,22 +86,41 @@ export function ProfileBlockCroppedImage({
   uri,
   assetHash,
   crop,
+  focus,
   style,
   containerStyle,
   resizeMode = "cover",
 }: CroppedProps) {
-  const [layout, setLayout] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [layout, setLayout] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
 
   if (!crop || resizeMode === "contain") {
+    const focusPosition =
+      focus && resizeMode === "cover"
+        ? `${focus.focusX}% ${focus.focusY}%`
+        : null;
     return (
       <View style={[{ overflow: "hidden" }, containerStyle, style]}>
         <ProfileBlockImage
           uri={uri}
           assetHash={assetHash}
-          style={{ width: "100%", height: "100%" }}
+          style={[
+            { width: "100%", height: "100%" },
+            focus && focusPosition && focus.zoom > 1
+              ? {
+                  transformOrigin: focusPosition,
+                  transform: [{ scale: focus.zoom }],
+                }
+              : null,
+          ]}
           resizeMode={resizeMode}
+          contentPosition={
+            focus && focusPosition
+              ? { left: `${focus.focusX}%`, top: `${focus.focusY}%` }
+              : undefined
+          }
         />
       </View>
     );

@@ -250,9 +250,12 @@ export const useWidgetEntrance = (
   return enabled && entrance && !prefersReducedMotion ? entrance : undefined;
 };
 
+const ENTRANCE_BLUR_RADIUS = 8;
+
 export const useWidgetEntranceStyle = (entrance?: ProfileBlockEntrance) => {
   const progress = useSharedValue(entrance ? 0 : 1);
   const offset = entrance ? ENTRANCE_OFFSETS[entrance] : null;
+  const blurs = entrance === "blur";
 
   useEffect(() => {
     if (!entrance) return;
@@ -275,6 +278,9 @@ export const useWidgetEntranceStyle = (entrance?: ProfileBlockEntrance) => {
         { scale: 1 + (offset.scale - 1) * remaining },
         { rotateX: `${offset.rotateX * remaining}deg` },
       ],
+      ...(blurs
+        ? { filter: [{ blur: ENTRANCE_BLUR_RADIUS * remaining }] }
+        : {}),
     };
   });
 };

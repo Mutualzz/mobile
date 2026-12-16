@@ -1,3 +1,5 @@
+import { ProfileBackgroundImageFields } from "@components/Profile/editor/ProfileBackgroundImageFields";
+import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
@@ -464,8 +466,8 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
                 />
               </Box>
             ) : null}
-            <Input
-              type="color"
+            <ColorInput
+              pickerTitle={t("profile.editor.background")}
               value={(form.backgroundColor || "#1a1a2e") as ColorLike}
               onChange={(color: ColorLike) =>
                 patchForm({ backgroundColor: String(color) })
@@ -473,6 +475,21 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
               allowGradient
               showRandom
               fullWidth
+            />
+            {form.backgroundColor ? (
+              <Button
+                size="sm"
+                color="neutral"
+                variant="plain"
+                onPress={() => patchForm({ backgroundColor: "" })}
+              >
+                {t("profile.inspector.resetBackgroundColor")}
+              </Button>
+            ) : null}
+            <ProfileBackgroundImageFields
+              backgroundImage={form.backgroundImage}
+              backgroundImageFit={form.backgroundImageFit}
+              onChange={patchForm}
             />
           </SettingsSection>
 

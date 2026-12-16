@@ -1,4 +1,4 @@
-import { ProfileBlockImage } from "@components/Profile/shared/ProfileBlockImage";
+import MaskedView from "@react-native-masked-view/masked-view";
 import { usePrefersReducedMotion } from "@hooks/usePrefersReducedMotion";
 import type { ProfileBackgroundImageFit } from "@mutualzz/types";
 import type { UserProfile } from "@stores/objects/UserProfile";
@@ -12,14 +12,13 @@ import { angleToSkia, useTheme } from "@mutualzz/ui-native";
 import {
   Canvas,
   ImageShader,
-  Mask,
   Rect,
-  Image as SkiaImage,
   LinearGradient as SkiaLinearGradient,
   rect,
   useImage,
   vec,
 } from "@shopify/react-native-skia";
+import { Image as ExpoImage } from "expo-image";
 import { useMemo, useState } from "react";
 import {
   StyleSheet,
@@ -34,19 +33,68 @@ interface Props {
   backgroundColor?: string | null;
   backgroundImage?: string | null;
   backgroundImageFit?: ProfileBackgroundImageFit | null;
+  firstScreenHeight?: number;
   style?: StyleProp<ViewStyle>;
 }
 
-const FIT_WIDTH_FADE_START = 0.8;
+const FIT_WIDTH_FADE_START = 80;
 
-interface FittedImageProps {
+interface FitWidthImageProps {
   uri: string;
-  fit: Exclude<ProfileBackgroundImageFit, "fill">;
+  width: number;
+  minHeight: number;
+}
+
+function FitWidthBackgroundImage({
+  uri,
+  width,
+  minHeight,
+}: FitWidthImageProps) {
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+  const height = Math.max(aspectRatio ? width / aspectRatio : width, minHeight);
+
+  return (
+    <MaskedView
+      style={{ position: "absolute", top: 0, left: 0, width, height }}
+      maskElement={
+        <View
+          style={{
+            flex: 1,
+            experimental_backgroundImage: `linear-gradient(to bottom, black ${FIT_WIDTH_FADE_START}%, transparent)`,
+          }}
+        />
+      }
+    >
+      <ExpoImage
+        source={{ uri }}
+        style={{ width, height }}
+        contentFit="cover"
+        contentPosition="top center"
+        cachePolicy="memory-disk"
+        recyclingKey={uri}
+        onLoad={(event) => {
+          const { width: imageWidth, height: imageHeight } = event.source;
+          if (imageWidth > 0 && imageHeight > 0)
+            setAspectRatio(imageWidth / imageHeight);
+        }}
+      />
+    </MaskedView>
+  );
+}
+
+interface RepeatedImageProps {
+  uri: string;
+  fit: "tile" | "repeatDown";
   width: number;
   height: number;
 }
 
-function FittedBackgroundImage({ uri, fit, width, height }: FittedImageProps) {
+function RepeatedBackgroundImage({
+  uri,
+  fit,
+  width,
+  height,
+}: RepeatedImageProps) {
   const image = useImage(uri);
   if (!image || width <= 0 || height <= 0) return null;
 
@@ -56,44 +104,19 @@ function FittedBackgroundImage({ uri, fit, width, height }: FittedImageProps) {
 
   return (
     <Canvas style={StyleSheet.absoluteFill}>
-      {fit === "fitWidth" ? (
-        <Mask
-          mode="alpha"
-          mask={
-            <Rect x={0} y={0} width={width} height={scaledHeight}>
-              <SkiaLinearGradient
-                start={vec(0, 0)}
-                end={vec(0, scaledHeight)}
-                colors={["black", "black", "transparent"]}
-                positions={[0, FIT_WIDTH_FADE_START, 1]}
-              />
-            </Rect>
+      <Rect x={0} y={0} width={width} height={height}>
+        <ImageShader
+          image={image}
+          tx={fit === "tile" ? "repeat" : "clamp"}
+          ty="repeat"
+          fit="fill"
+          rect={
+            fit === "tile"
+              ? rect(0, 0, imageWidth, imageHeight)
+              : rect(0, 0, width, scaledHeight)
           }
-        >
-          <SkiaImage
-            image={image}
-            x={0}
-            y={0}
-            width={width}
-            height={scaledHeight}
-            fit="fill"
-          />
-        </Mask>
-      ) : (
-        <Rect x={0} y={0} width={width} height={height}>
-          <ImageShader
-            image={image}
-            tx={fit === "tile" ? "repeat" : "clamp"}
-            ty="repeat"
-            fit="fill"
-            rect={
-              fit === "tile"
-                ? rect(0, 0, imageWidth, imageHeight)
-                : rect(0, 0, width, scaledHeight)
-            }
-          />
-        </Rect>
-      )}
+        />
+      </Rect>
     </Canvas>
   );
 }
@@ -103,6 +126,7 @@ export function ProfileBackgroundLayer({
   backgroundColor,
   backgroundImage,
   backgroundImageFit,
+  firstScreenHeight = 0,
   style,
 }: Props) {
   const { theme } = useTheme();
@@ -189,20 +213,36 @@ export function ProfileBackgroundLayer({
         <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} />
       )}
 
-      {backgroundImageUrl && fit && fit !== "fill" ? (
-        <FittedBackgroundImage
-          uri={backgroundImageUrl}
-          fit={fit}
-          width={size.width}
-          height={size.height}
-        />
-      ) : backgroundImageUrl ? (
-        <ProfileBlockImage
-          uri={backgroundImageUrl}
-          assetHash={backgroundImageSource}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-        />
+      {backgroundImageUrl && size.width > 0 ? (
+        fit === "fitWidth" ? (
+          <FitWidthBackgroundImage
+            uri={backgroundImageUrl}
+            width={size.width}
+            minHeight={firstScreenHeight}
+          />
+        ) : fit === "tile" || fit === "repeatDown" ? (
+          <RepeatedBackgroundImage
+            uri={backgroundImageUrl}
+            fit={fit}
+            width={size.width}
+            height={size.height}
+          />
+        ) : (
+          <ExpoImage
+            source={{ uri: backgroundImageUrl }}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: size.width,
+              height: size.width,
+            }}
+            contentFit="cover"
+            contentPosition="top center"
+            cachePolicy="memory-disk"
+            recyclingKey={backgroundImageUrl}
+          />
+        )
       ) : null}
     </View>
   );

@@ -30,7 +30,11 @@ export function ProfileWidgetsEmptyViewer({ isSelf, onCustomize }: Props) {
           </Typography>
           {onCustomize ? (
             <View style={styles.buttonRow}>
-              <Button color="primary" onPress={onCustomize}>
+              <Button
+                style={{ alignSelf: "center" }}
+                color="primary"
+                onPress={onCustomize}
+              >
                 {t("profile.customizeProfile")}
               </Button>
             </View>

@@ -1,3 +1,5 @@
+import { ProfileBackgroundImageFields } from "@components/Profile/editor/ProfileBackgroundImageFields";
+import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
 import { MarkdownInput } from "@components/Markdown/MarkdownInput/MarkdownInput";
 import { ProfileBackgroundLayer } from "@components/Profile/shared/ProfileBackgroundLayer";
@@ -30,6 +32,7 @@ import {
   type APIProfileMusic,
   type APISpaceMemberProfileSnapshot,
   type APIProfileTheme,
+  type ProfileBackgroundImageFit,
   CDNRoutes,
   ImageFormat,
 } from "@mutualzz/types";
@@ -86,6 +89,7 @@ interface SpaceProfileForm {
   pronouns: string;
   backgroundColor: string;
   backgroundImage: string | null;
+  backgroundImageFit: ProfileBackgroundImageFit | null;
   pageFontFamily: string;
   theme: APIProfileTheme | null;
   displayNameStyle: APIDisplayNameStyle | null;
@@ -134,6 +138,7 @@ const formFromProfile = (
     pronouns?: string | null;
     backgroundColor?: string | null;
     backgroundImage?: string | null;
+    backgroundImageFit?: ProfileBackgroundImageFit | null;
     pageFontFamily?: string | null;
     theme?: APIProfileTheme | null;
     displayNameStyle?: APIDisplayNameStyle | null;
@@ -154,6 +159,7 @@ const formFromProfile = (
   pronouns: profile.pronouns ?? "",
   backgroundColor: profile.backgroundColor ?? "",
   backgroundImage: profile.backgroundImage ?? null,
+  backgroundImageFit: profile.backgroundImageFit ?? null,
   pageFontFamily: profile.pageFontFamily ?? "",
   theme: profile.theme ?? null,
   displayNameStyle: profile.displayNameStyle ?? null,
@@ -320,7 +326,8 @@ export const SpaceProfileEditor = observer(
         case "background":
           return (
             form.backgroundColor !== mainForm.backgroundColor ||
-            form.backgroundImage !== mainForm.backgroundImage
+            form.backgroundImage !== mainForm.backgroundImage ||
+            form.backgroundImageFit !== mainForm.backgroundImageFit
           );
         case "pageFont":
           return form.pageFontFamily !== mainForm.pageFontFamily;
@@ -359,6 +366,7 @@ export const SpaceProfileEditor = observer(
           return patchForm({
             backgroundColor: mainForm.backgroundColor,
             backgroundImage: mainForm.backgroundImage,
+            backgroundImageFit: mainForm.backgroundImageFit,
           });
         case "pageFont":
           return patchForm({ pageFontFamily: mainForm.pageFontFamily });
@@ -519,6 +527,9 @@ export const SpaceProfileEditor = observer(
           ? form.backgroundColor.trim() || null
           : null,
         backgroundImage: backgroundOverridden ? form.backgroundImage : null,
+        backgroundImageFit: backgroundOverridden
+          ? form.backgroundImageFit
+          : null,
         pageFontFamily: isOverridden("pageFont")
           ? form.pageFontFamily.trim() || null
           : null,
@@ -596,7 +607,7 @@ export const SpaceProfileEditor = observer(
         configured: true,
         backgroundColor: form.backgroundColor.trim() || null,
         backgroundImage: form.backgroundImage,
-        backgroundImageFit: mergedProfile.backgroundImageFit,
+        backgroundImageFit: form.backgroundImageFit,
         banner: form.banner,
         bio: form.bio.trim() || null,
         pronouns: form.pronouns.trim() || null,
@@ -766,10 +777,11 @@ export const SpaceProfileEditor = observer(
               profile={mainProfile}
               backgroundColor={form.backgroundColor || null}
               backgroundImage={form.backgroundImage}
+              backgroundImageFit={form.backgroundImageFit}
             />
           </Box>
-          <Input
-            type="color"
+          <ColorInput
+            pickerTitle={t("profile.editor.background")}
             value={(form.backgroundColor || "#1a1a2e") as ColorLike}
             onChange={(color: ColorLike) =>
               patchForm({ backgroundColor: String(color) })
@@ -777,6 +789,21 @@ export const SpaceProfileEditor = observer(
             allowGradient
             showRandom
             fullWidth
+          />
+          {form.backgroundColor ? (
+            <Button
+              size="sm"
+              color="neutral"
+              variant="plain"
+              onPress={() => patchForm({ backgroundColor: "" })}
+            >
+              {t("profile.inspector.resetBackgroundColor")}
+            </Button>
+          ) : null}
+          <ProfileBackgroundImageFields
+            backgroundImage={form.backgroundImage}
+            backgroundImageFit={form.backgroundImageFit}
+            onChange={patchForm}
           />
         </SettingsSection>
 

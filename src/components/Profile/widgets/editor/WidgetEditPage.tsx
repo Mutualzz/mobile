@@ -2,7 +2,16 @@ import { DateTimeField } from "@components/DateTimeField";
 import { IconButton } from "@components/IconButton";
 import dayjs from "dayjs";
 import { ProfileMarkdownField } from "@components/Profile/shared/ProfileMarkdownField";
-import { ProfileBlockCroppedImage } from "@components/Profile/shared/ProfileBlockImage";
+import {
+  getProfileImageFocus,
+  ProfileBlockCroppedImage,
+  type ProfileImageFocus,
+} from "@components/Profile/shared/ProfileBlockImage";
+import {
+  getWidgetTileHeight,
+  getWidgetTileWidth,
+} from "@components/Profile/widgets/profileWidget.constants";
+import { ImageFocusField } from "./ImageFocusField";
 import { ProfileBlockLoopingVideo } from "@components/Profile/shared/ProfileBlockLoopingVideo";
 import { ProfileStickerWidgetView } from "@components/Profile/widgets/blocks/ProfileStickerWidgetView";
 import { SheetPage } from "@components/Sheet/SheetPage";
@@ -22,6 +31,7 @@ import {
   type MobileProfileEmbedBlock,
   type MobileProfileGalleryBlock,
   type MobileProfileStickerBlock,
+  type ProfileBlockSize,
   type ProfileImageCrop,
   type ProfileLinkItem,
   type ProfileVisibility,
@@ -56,7 +66,7 @@ import {
 } from "phosphor-react-native";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import ImagePicker from "react-native-image-crop-picker";
 import Sortable from "react-native-sortables";
 import { SvgXml } from "react-native-svg";
@@ -156,6 +166,8 @@ const ContentCards = observer(
             src={block.src}
             objectFit={block.objectFit}
             crop={block.crop}
+            focus={getProfileImageFocus(block)}
+            size={block.size}
             profile={profile}
             update={update}
           />
@@ -175,6 +187,25 @@ const ContentCards = observer(
               onPress={() =>
                 update({
                   showCustomStatus: !(block.showCustomStatus ?? true),
+                })
+              }
+            />
+            <SheetRow
+              label={t("profile.inspector.activityTypes.playing")}
+              switchValue={block.showPlaying !== false}
+              onPress={() =>
+                update({
+                  showPlaying: block.showPlaying === false ? undefined : false,
+                })
+              }
+            />
+            <SheetRow
+              label={t("profile.inspector.activityTypes.listening")}
+              switchValue={block.showListening !== false}
+              onPress={() =>
+                update({
+                  showListening:
+                    block.showListening === false ? undefined : false,
                 })
               }
             />
@@ -469,19 +500,32 @@ function StickerCards({
   );
 }
 
+const RESET_IMAGE_FOCUS = {
+  focusX: undefined,
+  focusY: undefined,
+  zoom: undefined,
+};
+
+const FOCUS_PREVIEW_INSET = 32;
+
 function ImageCards({
   src,
   objectFit,
   crop,
+  focus,
+  size,
   profile,
   update,
 }: {
   src: string;
   objectFit?: "cover" | "contain";
   crop?: ProfileImageCrop | null;
+  focus: ProfileImageFocus;
+  size: ProfileBlockSize;
   profile: UserProfile;
   update: UpdateBlock;
 }) {
+  const { width: windowWidth } = useWindowDimensions();
   const { t } = useTranslation("settings");
   const app = useAppStore();
   const openGifs = useWidgetGifPage();
@@ -515,7 +559,7 @@ function ImageCards({
           type: image.mime,
           name: image.name,
         });
-        update({ src: result.hash, crop: null });
+        update({ src: result.hash, crop: null, ...RESET_IMAGE_FOCUS });
       } catch (uploadError) {
         setError(
           uploadError instanceof Error
@@ -567,10 +611,26 @@ function ImageCards({
     height: imagePreviewHeight,
     borderRadius: 8,
   };
+  const showFocusField =
+    !!previewUrl &&
+    !previewIsVideo &&
+    !canAdjustCrop &&
+    objectFit !== "contain";
+  const focusAspectRatio =
+    getWidgetTileWidth(size, windowWidth - FOCUS_PREVIEW_INSET) /
+    getWidgetTileHeight("image", size);
 
   return (
     <>
-      {previewUrl ? (
+      {previewUrl && showFocusField ? (
+        <ImageFocusField
+          uri={previewUrl}
+          assetHash={isProfileImageCdnHash(src) ? src : null}
+          focus={focus}
+          aspectRatio={focusAspectRatio}
+          onChange={update}
+        />
+      ) : previewUrl ? (
         <SheetSection label={t("profile.preview")}>
           <FieldBody>
             {previewIsVideo ? (
@@ -608,7 +668,9 @@ function ImageCards({
           icon={GifIcon}
           caret
           onPress={() =>
-            openGifs((gifSrc) => update({ src: gifSrc, crop: null }))
+            openGifs((gifSrc) =>
+              update({ src: gifSrc, crop: null, ...RESET_IMAGE_FOCUS }),
+            )
           }
         />
         {canAdjustCrop ? (
@@ -633,7 +695,9 @@ function ImageCards({
         <FieldBody>
           <Input
             value={src}
-            onChangeText={(next) => update({ src: next, crop: null })}
+            onChangeText={(next) =>
+              update({ src: next, crop: null, ...RESET_IMAGE_FOCUS })
+            }
             placeholder={t("profile.inspector.pasteImageUrl")}
             autoCapitalize="none"
           />

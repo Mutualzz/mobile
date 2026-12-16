@@ -1,4 +1,5 @@
 import {
+  getProfileImageFocus,
   ProfileBlockCroppedImage,
   ProfileBlockImage,
 } from "@components/Profile/shared/ProfileBlockImage";
@@ -24,12 +25,7 @@ function resolveBlockDisplayUrl(
   size: Sizes = 512,
 ) {
   return resolveProfileImageBlockUrl(src, (hash, animated) =>
-    profile.constructBlockImageUrl(
-      hash,
-      ImageFormat.WebP,
-      size,
-      animated,
-    ),
+    profile.constructBlockImageUrl(hash, ImageFormat.WebP, size, animated),
   );
 }
 
@@ -56,6 +52,7 @@ export function ProfileImageWidgetView({ block, profile }: Props) {
             uri={displayUrl}
             assetHash={assetHash}
             crop={block.crop}
+            focus={getProfileImageFocus(block)}
             containerStyle={{ width: "100%", height: "100%" }}
             resizeMode={resizeMode}
           />

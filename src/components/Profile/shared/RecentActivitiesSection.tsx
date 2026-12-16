@@ -86,6 +86,7 @@ interface Props {
   liveActivities?: PresenceActivity[];
   isCompact?: boolean;
   showEmpty?: boolean;
+  hiddenTypes?: string[];
 }
 
 export const RecentActivitiesSection = ({
@@ -93,6 +94,7 @@ export const RecentActivitiesSection = ({
   liveActivities = [],
   isCompact = false,
   showEmpty = false,
+  hiddenTypes,
 }: Props) => {
   const { t } = useTranslation("settings");
   const { t: tCommon } = useTranslation("common");
@@ -126,10 +128,12 @@ export const RecentActivitiesSection = ({
     () =>
       dedupeRecent(
         (data?.activities ?? []).filter(
-          (row) => !liveKeys.has(activityIdentity(row)),
+          (row) =>
+            !liveKeys.has(activityIdentity(row)) &&
+            !hiddenTypes?.includes(row.type),
         ),
       ),
-    [data?.activities, liveKeys],
+    [data?.activities, liveKeys, hiddenTypes],
   );
 
   const activitiesSignature = useMemo(

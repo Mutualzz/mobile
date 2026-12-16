@@ -36,11 +36,19 @@ export function ProfileNotFoundState({ onBack }: Props) {
         <Typography level="title-md" style={{ textAlign: "center" }}>
           {t("profile.viewer.userNotFoundTitle")}
         </Typography>
-        <Typography level="body-sm" textColor="muted" style={{ textAlign: "center" }}>
+        <Typography
+          level="body-sm"
+          textColor="muted"
+          style={{ textAlign: "center" }}
+        >
           {t("profile.viewer.userNotFoundDescription")}
         </Typography>
         {onBack ? (
-          <Button color="primary" onPress={onBack}>
+          <Button
+            style={{ alignSelf: "center" }}
+            color="primary"
+            onPress={onBack}
+          >
             {t("profile.viewer.userNotFoundAction")}
           </Button>
         ) : null}

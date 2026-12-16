@@ -52,7 +52,7 @@ import type { User } from "@stores/objects/User";
 import { useScaledProfileMetrics } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
 import { TrashIcon } from "phosphor-react-native";
-import { useMemo, useRef, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -101,6 +101,7 @@ export const UserProfileBody = observer(
     const scrollRef = useAnimatedRef<Animated.ScrollView>();
     const scrollOffset = useScrollOffset(scrollRef);
     const blurTargetRef = useRef<View | null>(null);
+    const [viewportHeight, setViewportHeight] = useState(0);
     const widgetViewport = useMemo(
       () => ({ scrollRef, scrollOffset, blurTarget: blurTargetRef }),
       [scrollRef, scrollOffset],
@@ -222,12 +223,6 @@ export const UserProfileBody = observer(
                     : null),
                 }}
               >
-                <WidgetBlurTarget targetRef={blurTargetRef}>
-                  {displayProfile && !profileRestricted ? (
-                    <ProfileBackgroundLayer profile={displayProfile} />
-                  ) : null}
-                </WidgetBlurTarget>
-
                 <WidgetViewportContext.Provider value={widgetViewport}>
                   <Animated.ScrollView
                     ref={scrollRef}
@@ -236,264 +231,286 @@ export const UserProfileBody = observer(
                     nestedScrollEnabled
                     keyboardShouldPersistTaps="handled"
                     scrollEventThrottle={16}
+                    onLayout={(event) => {
+                      const { height } = event.nativeEvent.layout;
+                      setViewportHeight((current) =>
+                        current === height ? current : height,
+                      );
+                    }}
                   >
-                    <View style={{ position: "relative", zIndex: 1 }}>
-                      <View style={{ marginBottom: avatarOverlap + 12 }}>
-                        <View
-                          style={{
-                            height: bannerHeight,
-                            backgroundColor: bannerUrl
-                              ? undefined
-                              : user.accentColor,
-                          }}
-                        >
-                          {bannerUrl && displayProfile && (
-                            <ProfileBlockImage
-                              uri={bannerUrl}
-                              assetHash={displayProfile.banner}
-                              style={{ width: "100%", height: "100%" }}
-                              resizeMode="cover"
-                              contentPosition={{
-                                top: `${headerBlock?.bannerFocusY ?? 50}%`,
-                              }}
-                            />
-                          )}
-                        </View>
-
-                        <View
-                          style={{
-                            position: "absolute",
-                            left: 16,
-                            right: 16,
-                            bottom: -avatarOverlap,
-                            flexDirection: "row",
-                            alignItems: "flex-end",
-                            gap: 12,
-                          }}
-                        >
-                          <Pressable
-                            disabled={!avatarAction}
-                            accessibilityRole={
-                              avatarAction ? "button" : undefined
-                            }
-                            accessibilityLabel={
-                              showAccountMenu
-                                ? t("customStatus.changeStatus")
-                                : avatarAction
-                                  ? displayName
-                                  : undefined
-                            }
-                            onPress={() => avatarAction?.()}
+                    <View style={{ minHeight: viewportHeight }}>
+                      <WidgetBlurTarget targetRef={blurTargetRef}>
+                        {displayProfile && !profileRestricted ? (
+                          <ProfileBackgroundLayer
+                            profile={displayProfile}
+                            firstScreenHeight={viewportHeight}
+                          />
+                        ) : null}
+                      </WidgetBlurTarget>
+                      <View style={{ position: "relative", zIndex: 1 }}>
+                        <View style={{ marginBottom: avatarOverlap + 12 }}>
+                          <View
+                            style={{
+                              height: bannerHeight,
+                              backgroundColor: bannerUrl
+                                ? undefined
+                                : user.accentColor,
+                            }}
                           >
-                            <UserAvatar
-                              user={user}
-                              member={viewMember}
-                              size={profileMetrics.avatarSize}
-                              badge
-                              showInvisible={showAccountMenu}
-                              cosmeticOverrides={cosmeticOverrides}
-                            />
-                          </Pressable>
+                            {bannerUrl && displayProfile && (
+                              <ProfileBlockImage
+                                uri={bannerUrl}
+                                assetHash={displayProfile.banner}
+                                style={{ width: "100%", height: "100%" }}
+                                resizeMode="cover"
+                                contentPosition={{
+                                  top: `${headerBlock?.bannerFocusY ?? 50}%`,
+                                }}
+                              />
+                            )}
+                          </View>
 
-                          {showAccountMenu && (
-                            <View
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                marginBottom: 4,
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 4,
-                                borderRadius: 10,
-                                backgroundColor: solidSurfaceColor(
-                                  theme.colors.surface,
-                                  theme.colors.neutral,
-                                ),
-                              }}
+                          <View
+                            style={{
+                              position: "absolute",
+                              left: 16,
+                              right: 16,
+                              bottom: -avatarOverlap,
+                              flexDirection: "row",
+                              alignItems: "flex-end",
+                              gap: 12,
+                            }}
+                          >
+                            <Pressable
+                              disabled={!avatarAction}
+                              accessibilityRole={
+                                avatarAction ? "button" : undefined
+                              }
+                              accessibilityLabel={
+                                showAccountMenu
+                                  ? t("customStatus.changeStatus")
+                                  : avatarAction
+                                    ? displayName
+                                    : undefined
+                              }
+                              onPress={() => avatarAction?.()}
                             >
-                              <Pressable
-                                accessibilityRole="button"
-                                onPress={openCustomStatusPage}
+                              <UserAvatar
+                                user={user}
+                                member={viewMember}
+                                size={profileMetrics.avatarSize}
+                                badge
+                                showInvisible={showAccountMenu}
+                                cosmeticOverrides={cosmeticOverrides}
+                              />
+                            </Pressable>
+
+                            {showAccountMenu && (
+                              <View
                                 style={{
                                   flex: 1,
                                   minWidth: 0,
-                                  paddingHorizontal: 12,
-                                  paddingVertical: 10,
+                                  marginBottom: 4,
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  borderRadius: 10,
+                                  backgroundColor: solidSurfaceColor(
+                                    theme.colors.surface,
+                                    theme.colors.neutral,
+                                  ),
                                 }}
                               >
-                                {hasCustomStatus ? (
-                                  <CustomStatusDisplay
-                                    text={customStatusText}
-                                    emoji={customStatusEmoji}
-                                    truncate="double"
-                                    emojiSize={16}
-                                  />
-                                ) : (
-                                  <Typography
-                                    level="body-sm"
-                                    textColor="muted"
-                                    truncate="double"
-                                  >
-                                    {t("customStatus.setPlaceholder")}
-                                  </Typography>
-                                )}
-                              </Pressable>
-                              {hasCustomStatus ? (
-                                <IconButton
-                                  variant="plain"
-                                  padding={8}
-                                  accessibilityLabel={t(
-                                    "customStatus.clearA11y",
-                                  )}
-                                  onPress={() =>
-                                    app.gateway.clearCustomStatus()
-                                  }
+                                <Pressable
+                                  accessibilityRole="button"
+                                  onPress={openCustomStatusPage}
+                                  style={{
+                                    flex: 1,
+                                    minWidth: 0,
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 10,
+                                  }}
                                 >
-                                  <TrashIcon
-                                    size={16}
-                                    color={theme.typography.colors.muted}
-                                  />
-                                </IconButton>
-                              ) : null}
-                            </View>
-                          )}
-                        </View>
-                      </View>
-
-                      <Box style={{ paddingHorizontal: 16, gap: 12 }}>
-                        <ProfileScrim>
-                          <Box>
-                            <Box
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 6,
-                                flexWrap: "wrap",
-                                minWidth: 0,
-                              }}
-                            >
-                              <UserDisplayName
-                                userId={user.id}
-                                nameStyle={
-                                  profileRestricted
-                                    ? null
-                                    : displayProfile?.displayNameStyle
-                                }
-                                level="title-md"
-                                truncate="single"
-                              >
-                                {displayName}
-                              </UserDisplayName>
-                              {shownPronouns && !profileRestricted ? (
-                                <>
-                                  <Typography level="body-sm" textColor="muted">
-                                    ·
-                                  </Typography>
-                                  <Typography
-                                    level="body-sm"
-                                    textColor="muted"
-                                    truncate="single"
+                                  {hasCustomStatus ? (
+                                    <CustomStatusDisplay
+                                      text={customStatusText}
+                                      emoji={customStatusEmoji}
+                                      truncate="double"
+                                      emojiSize={16}
+                                    />
+                                  ) : (
+                                    <Typography
+                                      level="body-sm"
+                                      textColor="muted"
+                                      truncate="double"
+                                    >
+                                      {t("customStatus.setPlaceholder")}
+                                    </Typography>
+                                  )}
+                                </Pressable>
+                                {hasCustomStatus ? (
+                                  <IconButton
+                                    variant="plain"
+                                    padding={8}
+                                    accessibilityLabel={t(
+                                      "customStatus.clearA11y",
+                                    )}
+                                    onPress={() =>
+                                      app.gateway.clearCustomStatus()
+                                    }
                                   >
-                                    {shownPronouns}
-                                  </Typography>
-                                </>
+                                    <TrashIcon
+                                      size={16}
+                                      color={theme.typography.colors.muted}
+                                    />
+                                  </IconButton>
+                                ) : null}
+                              </View>
+                            )}
+                          </View>
+                        </View>
+
+                        <Box style={{ paddingHorizontal: 16, gap: 12 }}>
+                          <ProfileScrim>
+                            <Box>
+                              <Box
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  flexWrap: "wrap",
+                                  minWidth: 0,
+                                }}
+                              >
+                                <UserDisplayName
+                                  userId={user.id}
+                                  nameStyle={
+                                    profileRestricted
+                                      ? null
+                                      : displayProfile?.displayNameStyle
+                                  }
+                                  level="title-md"
+                                  truncate="single"
+                                >
+                                  {displayName}
+                                </UserDisplayName>
+                                {shownPronouns && !profileRestricted ? (
+                                  <>
+                                    <Typography
+                                      level="body-sm"
+                                      textColor="muted"
+                                    >
+                                      ·
+                                    </Typography>
+                                    <Typography
+                                      level="body-sm"
+                                      textColor="muted"
+                                      truncate="single"
+                                    >
+                                      {shownPronouns}
+                                    </Typography>
+                                  </>
+                                ) : null}
+                              </Box>
+                              <Typography
+                                level="body-sm"
+                                truncate="single"
+                                style={{ opacity: 0.7 }}
+                              >
+                                @{user.username}
+                              </Typography>
+                              {spaceView.space && !profileRestricted ? (
+                                <ProfileViewSwitchLine
+                                  space={spaceView.space}
+                                  value={spaceView.view}
+                                  onChange={spaceView.setView}
+                                />
+                              ) : null}
+                              <UserBadges
+                                flags={user.flags}
+                                settings={
+                                  displayProfile
+                                    ? (displayProfile.badgeSettings ?? null)
+                                    : user.badgeSettings
+                                }
+                              />
+                              {!profileRestricted &&
+                              !isSelf &&
+                              hasCustomStatus ? (
+                                <CustomStatusDisplay
+                                  text={customStatusText}
+                                  emoji={customStatusEmoji}
+                                  level="body-sm"
+                                  textColor="muted"
+                                  truncate="double"
+                                />
                               ) : null}
                             </Box>
-                            <Typography
-                              level="body-sm"
-                              truncate="single"
-                              style={{ opacity: 0.7 }}
-                            >
-                              @{user.username}
-                            </Typography>
-                            {spaceView.space && !profileRestricted ? (
-                              <ProfileViewSwitchLine
-                                space={spaceView.space}
-                                value={spaceView.view}
-                                onChange={spaceView.setView}
-                              />
-                            ) : null}
-                            <UserBadges
-                              flags={user.flags}
-                              settings={
-                                displayProfile
-                                  ? (displayProfile.badgeSettings ?? null)
-                                  : user.badgeSettings
-                              }
-                            />
-                            {!profileRestricted &&
-                            !isSelf &&
-                            hasCustomStatus ? (
-                              <CustomStatusDisplay
-                                text={customStatusText}
-                                emoji={customStatusEmoji}
-                                level="body-sm"
-                                textColor="muted"
-                                truncate="double"
-                              />
-                            ) : null}
-                          </Box>
-                          {!profileRestricted && displayProfile?.bio ? (
-                            <Box style={{ marginTop: 8 }}>
-                              <ProfileMarkdownContent
-                                value={displayProfile.bio}
-                              />
-                            </Box>
-                          ) : null}
-                          {profileLoading ? (
-                            <Box style={{ marginTop: 8 }}>
-                              <Skeleton lines={2} />
-                            </Box>
-                          ) : null}
-                        </ProfileScrim>
-
-                        {member && !hasWidget("roles") ? (
-                          <UserRolesCard member={member} />
-                        ) : null}
-
-                        {!profileRestricted && !hasWidget("activity") && (
-                          <>
-                            {presence ? (
-                              <UserPresenceCard presence={presence} isCompact />
-                            ) : null}
-                            <RecentActivitiesSection
-                              userId={user.id}
-                              liveActivities={liveActivities}
-                              isCompact
-                            />
-                          </>
-                        )}
-
-                        {!profileRestricted && !hasWidget("connections") ? (
-                          <ProfileConnectionsRow userId={user.id} />
-                        ) : null}
-
-                        <Divider />
-
-                        {!profileRestricted &&
-                          displayProfile &&
-                          (displayProfile.mobileBlocks.some(
-                            isVisitorVisibleWidget,
-                          ) ? (
-                            <ProfileViewMemberContext.Provider
-                              value={viewMember}
-                            >
-                              <View style={styles.widgetGrid}>
-                                <ProfileWidgetGrid
-                                  blocks={displayProfile.mobileBlocks}
-                                  profile={displayProfile}
-                                  user={user}
+                            {!profileRestricted && displayProfile?.bio ? (
+                              <Box style={{ marginTop: 8 }}>
+                                <ProfileMarkdownContent
+                                  value={displayProfile.bio}
                                 />
-                              </View>
-                            </ProfileViewMemberContext.Provider>
-                          ) : (
-                            <ProfileWidgetsEmptyViewer
-                              isSelf={isSelf}
-                              onCustomize={onCustomizeWidgets}
-                            />
-                          ))}
-                      </Box>
-                      {cosmetics === "page" ? profileEffect : null}
+                              </Box>
+                            ) : null}
+                            {profileLoading ? (
+                              <Box style={{ marginTop: 8 }}>
+                                <Skeleton lines={2} />
+                              </Box>
+                            ) : null}
+                          </ProfileScrim>
+
+                          {member && !hasWidget("roles") ? (
+                            <UserRolesCard member={member} />
+                          ) : null}
+
+                          {!profileRestricted && !hasWidget("activity") && (
+                            <>
+                              {presence ? (
+                                <UserPresenceCard
+                                  presence={presence}
+                                  isCompact
+                                />
+                              ) : null}
+                              <RecentActivitiesSection
+                                userId={user.id}
+                                liveActivities={liveActivities}
+                                isCompact
+                              />
+                            </>
+                          )}
+
+                          {!profileRestricted && !hasWidget("connections") ? (
+                            <ProfileConnectionsRow userId={user.id} />
+                          ) : null}
+
+                          <Divider />
+
+                          {!profileRestricted &&
+                            displayProfile &&
+                            (displayProfile.mobileBlocks.some(
+                              isVisitorVisibleWidget,
+                            ) ? (
+                              <ProfileViewMemberContext.Provider
+                                value={viewMember}
+                              >
+                                <View style={styles.widgetGrid}>
+                                  <ProfileWidgetGrid
+                                    blocks={displayProfile.mobileBlocks}
+                                    profile={displayProfile}
+                                    user={user}
+                                  />
+                                </View>
+                              </ProfileViewMemberContext.Provider>
+                            ) : (
+                              <ProfileWidgetsEmptyViewer
+                                isSelf={isSelf}
+                                onCustomize={onCustomizeWidgets}
+                              />
+                            ))}
+                        </Box>
+                        {cosmetics === "page" ? profileEffect : null}
+                      </View>
                     </View>
                   </Animated.ScrollView>
                 </WidgetViewportContext.Provider>
