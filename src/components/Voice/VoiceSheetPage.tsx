@@ -8,6 +8,7 @@ import { VoiceCallTile } from "@components/Voice/VoiceCallTile";
 import { useCallPage } from "@components/Voice/streamViewerState";
 import { useVoiceParticipantPage } from "@components/Voice/VoiceParticipantPage";
 import { IconButton } from "@components/IconButton";
+import { VoiceOutputButton } from "@components/Voice/VoiceOutputButton";
 import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
 import {
   VoiceControl,
@@ -39,7 +40,7 @@ const VOICE_SHEET_KEY = "voice";
 const TILE_GAP = 10;
 const SINGLE_TILE_RATIO = 0.75;
 
-function stageTileSize(count: number, width: number) {
+export function stageTileSize(count: number, width: number) {
   if (count <= 1) {
     return { width, height: Math.round(width * SINGLE_TILE_RATIO) };
   }
@@ -251,7 +252,7 @@ export const VoiceSheetPage = observer(
   },
 );
 
-const VoiceHeaderClose = () => {
+export const VoiceHeaderClose = () => {
   const page = useSheetPage();
   const { t } = useTranslation("common");
 
@@ -289,6 +290,7 @@ const VoiceHeaderActions = observer(
 
     return (
       <View style={styles.headerActions}>
+        <VoiceOutputButton />
         <IconButton
           padding={11}
           accessibilityLabel={t("voice.invite")}

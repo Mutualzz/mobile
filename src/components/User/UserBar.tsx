@@ -1,3 +1,4 @@
+import { useDMCallSheet } from "@components/DMChannel/DMCallSheetPage";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { CustomStatusDisplay } from "@components/CustomStatus/CustomStatusDisplay";
@@ -42,6 +43,7 @@ export const UserBar = observer(() => {
   const openNoiseSuppression = useNoiseSuppressionPage();
   const openSpaceModerated = useSpaceModeratedPage();
   const openVoiceSheet = useVoiceSheet();
+  const dmCallSheet = useDMCallSheet();
 
   const selfVoiceState = account ? app.voiceStates.get(account.id) : undefined;
   const selfElapsed = useElapsedClock(
@@ -120,10 +122,7 @@ export const UserBar = observer(() => {
       return;
     }
 
-    app.channels.setActive(voiceChannel.id);
-    app.channels.setMostRecentChannelForSpace("@me", voiceChannel.id);
-    app.setDMDrawerOpen(false);
-    navigate(`/@me/${voiceChannel.id}`);
+    dmCallSheet.open(voiceChannel.id);
   };
 
   return (
@@ -301,10 +300,7 @@ export const UserBar = observer(() => {
                   openVoiceSheet(voiceChannel.id);
                   return;
                 }
-                if (app.channels.activeId !== voiceChannel.id) {
-                  app.channels.setActive(voiceChannel.id);
-                  navigate(`/@me/${voiceChannel.id}`);
-                }
+                dmCallSheet.open(voiceChannel.id);
               }}
               expand
               accessibilityLabel={
@@ -386,9 +382,10 @@ export const UserBar = observer(() => {
             badge
             showInvisible
             speaking={
-              app.voice.isUserSpeaking(account.id) &&
-              !app.voice.effectiveSelfMute &&
-              (!isPushToTalk || pushToTalkActive)
+              (app.voice.isUserSpeaking(account.id) &&
+                !app.voice.effectiveSelfMute &&
+                (!isPushToTalk || pushToTalkActive)) ||
+              app.voice.isUserPlayingSound(account.id)
             }
           />
           <Box style={{ flex: 1, minWidth: 0 }}>

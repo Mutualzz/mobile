@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { RTCView } from "react-native-webrtc";
 import { openCameraViewer } from "./streamViewerState";
+import { CameraFlipButton } from "./CameraFlipButton";
 import {
   resolveNameStyle,
   UserDisplayName,
@@ -57,8 +58,9 @@ export const VoiceCallTile = observer(
       : app.voice.getCameraStreamForUser(userId);
     const streamURL = cameraStream?.toURL?.() ?? null;
     const speaking =
-      app.voice.isUserSpeaking(userId) &&
-      !(isSelf && app.voice.effectiveSelfMute);
+      (app.voice.isUserSpeaking(userId) &&
+        !(isSelf && app.voice.effectiveSelfMute)) ||
+      app.voice.isUserPlayingSound(userId);
     const connecting = isSelf && app.voice.connectionStatus === "connecting";
     const muted = isSelf
       ? app.voice.effectiveSelfMute
@@ -168,6 +170,7 @@ export const VoiceCallTile = observer(
               </SolidPaper>
             ) : null}
           </Paper>
+          {isSelf && streamURL ? <CameraFlipButton /> : null}
           {speaking ? (
             <View
               pointerEvents="none"

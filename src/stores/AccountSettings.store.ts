@@ -41,6 +41,7 @@ export class AccountSettingsStore {
   favoriteEmojis = observable.array<string>([]);
   favoriteGifs = observable.array<string>([]);
   favoriteStickers = observable.array<string>([]);
+  favoriteSounds = observable.array<string>([]);
   whoCanDm: APIUserSettings["whoCanDm"] = "everyone";
   profileVisibility: APIUserSettings["profileVisibility"] = "everyone";
   convertEmoticons = DEFAULT_CLIENT_PREFERENCES.convertEmoticons;
@@ -129,6 +130,7 @@ export class AccountSettingsStore {
     this.favoriteEmojis.replace(settings.favoriteEmojis ?? []);
     this.favoriteGifs.replace(settings.favoriteGifs ?? []);
     this.favoriteStickers.replace(settings.favoriteStickers ?? []);
+    this.favoriteSounds.replace(settings.favoriteSounds ?? []);
     this.whoCanDm = settings.whoCanDm;
     this.profileVisibility = settings.profileVisibility;
     this.convertEmoticons = settings.convertEmoticons;
@@ -265,6 +267,9 @@ export class AccountSettingsStore {
     if (patch.favoriteStickers != undefined) {
       this.favoriteStickers.replace(patch.favoriteStickers);
     }
+    if (patch.favoriteSounds != undefined) {
+      this.favoriteSounds.replace(patch.favoriteSounds);
+    }
     if (patch.quickReactionEmojis != undefined) {
       this.quickReactionEmojis.replace(patch.quickReactionEmojis);
     }
@@ -273,6 +278,7 @@ export class AccountSettingsStore {
       favoriteEmojis: _favoriteEmojis,
       favoriteGifs: _favoriteGifs,
       favoriteStickers: _favoriteStickers,
+      favoriteSounds: _favoriteSounds,
       quickReactionEmojis: _quickReactionEmojis,
       spacePositions: _spacePositions,
       ...scalarPatch
@@ -351,6 +357,16 @@ export class AccountSettingsStore {
 
   isFavoriteSticker(id: string) {
     return this.favoriteStickers.includes(id);
+  }
+
+  toggleFavoriteSound(id: string) {
+    const index = this.favoriteSounds.indexOf(id);
+    if (index === -1) this.favoriteSounds.push(id);
+    else this.favoriteSounds.splice(index, 1);
+  }
+
+  isFavoriteSound(id: string) {
+    return this.favoriteSounds.includes(id);
   }
 
   getPendingOverrides(): AccountSettingsPatch | null {

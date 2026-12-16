@@ -29,6 +29,13 @@ export class Expression {
 
   createdAt: Date;
 
+  description: string | null;
+  tags: string | null;
+  volume: number | null;
+  emojiId: Snowflake | null;
+  emojiName: string | null;
+  durationMs: number | null;
+
   flags: BitField<ExpressionFlags>;
 
   constructor(
@@ -44,6 +51,12 @@ export class Expression {
     this.animated = data.animated;
     this.createdAt = new Date(data.createdAt);
     this.flags = BitField.fromString(expressionFlags, data.flags.toString());
+    this.description = data.description ?? null;
+    this.tags = data.tags ?? null;
+    this.volume = data.volume ?? null;
+    this.emojiId = data.emojiId ?? null;
+    this.emojiName = data.emojiName ?? null;
+    this.durationMs = data.durationMs ?? null;
 
     makeAutoObservable(this, {}, { autoBind: true });
   }
@@ -55,6 +68,10 @@ export class Expression {
 
   get author() {
     return this.app.users.get(this.authorId);
+  }
+
+  get soundUrl() {
+    return REST.makeCDNUrl(CDNRoutes.sound(this.id, this.assetHash));
   }
 
   get url() {
@@ -83,6 +100,12 @@ export class Expression {
     this.animated = data.animated;
     this.createdAt = new Date(data.createdAt);
     this.flags = BitField.fromString(expressionFlags, data.flags.toString());
+    this.description = data.description ?? null;
+    this.tags = data.tags ?? null;
+    this.volume = data.volume ?? null;
+    this.emojiId = data.emojiId ?? null;
+    this.emojiName = data.emojiName ?? null;
+    this.durationMs = data.durationMs ?? null;
   }
 
   delete() {
@@ -100,6 +123,12 @@ export class Expression {
       createdAt: this.createdAt,
       animated: this.animated,
       flags: this.flags.toBigInt(),
+      description: this.description,
+      tags: this.tags,
+      volume: this.volume,
+      emojiId: this.emojiId,
+      emojiName: this.emojiName,
+      durationMs: this.durationMs,
     };
   }
 }

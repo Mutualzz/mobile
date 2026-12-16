@@ -9,7 +9,12 @@ import {
   type HttpException,
 } from "@mutualzz/types";
 import { Typography, useTheme } from "@mutualzz/ui-native";
-import { sanitizeEmojiName, sanitizeStickerName } from "@mutualzz/validators";
+import {
+  sanitizeEmojiName,
+  sanitizeEmojiNameInput,
+  sanitizeStickerName,
+  sanitizeStickerNameInput,
+} from "@mutualzz/validators";
 import { useMutation } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
 import { XIcon } from "phosphor-react-native";
@@ -41,9 +46,15 @@ interface ExpressionUploadPageProps extends PickedImage {
 function sanitizeName(type: ExpressionType, value: string) {
   const sanitized =
     type === ExpressionType.Sticker
-      ? sanitizeStickerName(value)
-      : sanitizeEmojiName(value);
+      ? sanitizeStickerNameInput(value)
+      : sanitizeEmojiNameInput(value);
   return sanitized.slice(0, MAX_NAME_LENGTH);
+}
+
+function finalizeName(type: ExpressionType, value: string) {
+  return type === ExpressionType.Sticker
+    ? sanitizeStickerName(value)
+    : sanitizeEmojiName(value);
 }
 
 const ExpressionUploadPage = observer(
@@ -55,7 +66,7 @@ const ExpressionUploadPage = observer(
     const { theme } = useTheme();
     const isSticker = type === ExpressionType.Sticker;
     const [name, setName] = useState(() =>
-      sanitizeName(type, fileName.replace(/\.[^.]+$/, "")),
+      finalizeName(type, sanitizeName(type, fileName.replace(/\.[^.]+$/, ""))),
     );
     const [nameError, setNameError] = useState<string | null>(null);
 
@@ -69,7 +80,7 @@ const ExpressionUploadPage = observer(
           name: fileName,
         } as unknown as Blob);
         formData.append("type", String(type));
-        formData.append("name", name.trim());
+        formData.append("name", finalizeName(type, name));
         if (spaceId) formData.append("spaceId", spaceId);
         return app.rest.putFormData<APIExpression>("expressions", formData);
       },
@@ -90,7 +101,7 @@ const ExpressionUploadPage = observer(
     });
 
     const handleFinish = () => {
-      if (name.trim() === "") {
+      if (finalizeName(type, name) === "") {
         setNameError(t("expressions.nameEmpty"));
         return;
       }

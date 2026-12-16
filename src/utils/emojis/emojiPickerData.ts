@@ -106,3 +106,43 @@ export function searchEmojis(query: string): PickerEmoji[] {
         (emoji) => emoji.name.includes(q) || emoji.emoji.includes(q),
     ).slice(0, 60);
 }
+
+const normalizeUnified = (unified: string) =>
+    unified.toUpperCase().replace(/-FE0F/g, "");
+
+let emojisByUnified: Map<
+    string,
+    { emoji: PickerEmoji; skinTone: SkinTone }
+> | null = null;
+
+function getEmojisByUnified() {
+    if (!emojisByUnified) {
+        emojisByUnified = new Map();
+        for (const emoji of ALL_EMOJIS) {
+            emojisByUnified.set(normalizeUnified(emoji.unified), {
+                emoji,
+                skinTone: null,
+            });
+            for (const [tone, variation] of Object.entries(
+                emoji.skinVariations ?? {},
+            ))
+                emojisByUnified.set(normalizeUnified(variation.unified), {
+                    emoji,
+                    skinTone: tone as SkinTone,
+                });
+        }
+    }
+    return emojisByUnified;
+}
+
+export function findEmojiByUnified(unified: string) {
+    return getEmojisByUnified().get(normalizeUnified(unified)) ?? null;
+}
+
+export function findEmojiByNative(native: string) {
+    const unified = Array.from(native, (character) =>
+        character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0"),
+    ).join("-");
+
+    return findEmojiByUnified(unified);
+}

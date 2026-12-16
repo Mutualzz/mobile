@@ -76,7 +76,7 @@ import {
   type RefAttributes,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { View, type TextInput } from "react-native";
+import { Text, View, type TextInput } from "react-native";
 
 type MarkdownTextInputComponent = ForwardRefExoticComponent<
   MarkdownTextInputProps & RefAttributes<TextInput>
@@ -498,114 +498,138 @@ export const MarkdownInput = observer(
           />
         )}
 
-        <MarkdownTextInput
-          ref={inputRef}
-          nativeID={nativeID}
-          autoFocus={autoFocus}
-          multiline={!singleLine}
-          blurOnSubmit={singleLine}
-          returnKeyType={singleLine ? "done" : undefined}
-          onSubmitEditing={singleLine ? onSubmit : undefined}
-          allowFontScaling
-          maxFontSizeMultiplier={MAX_FONT_SCALE_MULTIPLIER}
-          value={value}
-          parser={parser}
-          markdownStyle={markdownStyle}
-          onChangeText={(rawNext) => {
-            const prevValue = value;
-            const next = singleLine ? rawNext.replace(/\n/g, " ") : rawNext;
+        <View style={{ flexGrow: 1, alignSelf: "stretch" }}>
+          <MarkdownTextInput
+            ref={inputRef}
+            accessibilityLabel={showPlaceholder ? placeholder : undefined}
+            nativeID={nativeID}
+            autoFocus={autoFocus}
+            multiline={!singleLine}
+            blurOnSubmit={singleLine}
+            returnKeyType={singleLine ? "done" : undefined}
+            onSubmitEditing={singleLine ? onSubmit : undefined}
+            allowFontScaling
+            maxFontSizeMultiplier={MAX_FONT_SCALE_MULTIPLIER}
+            value={value}
+            parser={parser}
+            markdownStyle={markdownStyle}
+            onChangeText={(rawNext) => {
+              const prevValue = value;
+              const next = singleLine ? rawNext.replace(/\n/g, " ") : rawNext;
 
-            let nextText = next;
-            let nextSel = selectionRef.current;
-            let nextEntities = shiftEntitiesForEdit(entities, prevValue, next);
-
-            const delta = nextText.length - value.length;
-
-            if (nextSel.start === nextSel.end && delta > 0) {
-              const caret = nextSel.start;
-              nextSel = {
-                start: caret + delta,
-                end: caret + delta,
-              };
-
-              const escaped =
-                delta === 1
-                  ? escapeEntityAtCaret(nextText, nextEntities, nextSel.start)
-                  : null;
-              if (escaped) {
-                nextText = escaped.text;
-                nextEntities = escaped.entities;
-                onChangeSelection(nextSel);
-                const escapedCaret = nextSel.start;
-                requestAnimationFrame(() => {
-                  inputRef.current?.setSelection(escapedCaret, escapedCaret);
-                });
-              }
-
-              const out = applyEmojiTransforms(nextText, nextSel, {
-                enableEmoticons,
-              });
-
-              if (out.didTransform) {
-                nextEntities = shiftEntitiesForEdit(
-                  nextEntities,
-                  nextText,
-                  out.text,
-                );
-                nextText = out.text;
-                nextSel = out.selection;
-                onChangeSelection(nextSel);
-              }
-
-              const converted = convertTypedPills(
-                nextText,
-                nextEntities,
-                nextSel.start,
-                delta === 1,
-                {
-                  timestamp: (raw) => formatTimestampLabel(raw, i18n.language),
-                  channel: (channelId) =>
-                    resolveRawPillLabel(app, `<#${channelId}>`),
-                  appLink: (url) => {
-                    const link = parseAppUrl(url);
-                    return link ? resolveAppLinkLabel(app, link) : null;
-                  },
-                },
+              let nextText = next;
+              let nextSel = selectionRef.current;
+              let nextEntities = shiftEntitiesForEdit(
+                entities,
+                prevValue,
+                next,
               );
-              if (converted) {
-                nextText = converted.text;
-                nextEntities = converted.entities;
-                nextSel = { start: converted.caret, end: converted.caret };
-                onChangeSelection(nextSel);
-                const caret = converted.caret;
-                requestAnimationFrame(() => {
-                  inputRef.current?.setSelection(caret, caret);
-                });
-              }
-            }
 
-            onChange(nextText);
-            onChangeEntities(nextEntities);
-          }}
-          selection={selection}
-          onSelectionChange={(e) => {
-            const { start, end } = e.nativeEvent.selection;
-            onChangeSelection({ start, end });
-          }}
-          placeholder={placeholder}
-          placeholderTextColor={
-            showPlaceholder ? theme.typography.colors.muted : undefined
-          }
-          style={{
-            flexGrow: 1,
-            alignSelf: "stretch",
-            width: "100%",
-            color: theme.typography.colors.primary,
-            ...metrics,
-          }}
-          autoCorrect
-          editable={editable}
-        />
+              const delta = nextText.length - value.length;
+
+              if (nextSel.start === nextSel.end && delta > 0) {
+                const caret = nextSel.start;
+                nextSel = {
+                  start: caret + delta,
+                  end: caret + delta,
+                };
+
+                const escaped =
+                  delta === 1
+                    ? escapeEntityAtCaret(nextText, nextEntities, nextSel.start)
+                    : null;
+                if (escaped) {
+                  nextText = escaped.text;
+                  nextEntities = escaped.entities;
+                  onChangeSelection(nextSel);
+                  const escapedCaret = nextSel.start;
+                  requestAnimationFrame(() => {
+                    inputRef.current?.setSelection(escapedCaret, escapedCaret);
+                  });
+                }
+
+                const out = applyEmojiTransforms(nextText, nextSel, {
+                  enableEmoticons,
+                });
+
+                if (out.didTransform) {
+                  nextEntities = shiftEntitiesForEdit(
+                    nextEntities,
+                    nextText,
+                    out.text,
+                  );
+                  nextText = out.text;
+                  nextSel = out.selection;
+                  onChangeSelection(nextSel);
+                }
+
+                const converted = convertTypedPills(
+                  nextText,
+                  nextEntities,
+                  nextSel.start,
+                  delta === 1,
+                  {
+                    timestamp: (raw) =>
+                      formatTimestampLabel(raw, i18n.language),
+                    channel: (channelId) =>
+                      resolveRawPillLabel(app, `<#${channelId}>`),
+                    appLink: (url) => {
+                      const link = parseAppUrl(url);
+                      return link ? resolveAppLinkLabel(app, link) : null;
+                    },
+                  },
+                );
+                if (converted) {
+                  nextText = converted.text;
+                  nextEntities = converted.entities;
+                  nextSel = { start: converted.caret, end: converted.caret };
+                  onChangeSelection(nextSel);
+                  const caret = converted.caret;
+                  requestAnimationFrame(() => {
+                    inputRef.current?.setSelection(caret, caret);
+                  });
+                }
+              }
+
+              onChange(nextText);
+              onChangeEntities(nextEntities);
+            }}
+            selection={selection}
+            onSelectionChange={(e) => {
+              const { start, end } = e.nativeEvent.selection;
+              onChangeSelection({ start, end });
+            }}
+            style={{
+              flexGrow: 1,
+              alignSelf: "stretch",
+              width: "100%",
+              color: theme.typography.colors.primary,
+              ...metrics,
+            }}
+            autoCorrect
+            editable={editable}
+          />
+
+          {showPlaceholder && (
+            <Text
+              pointerEvents="none"
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              allowFontScaling
+              maxFontSizeMultiplier={MAX_FONT_SCALE_MULTIPLIER}
+              style={{
+                ...metrics,
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                color: theme.typography.colors.muted,
+              }}
+            >
+              {placeholder}
+            </Text>
+          )}
+        </View>
 
         {startAdornment && (
           <View

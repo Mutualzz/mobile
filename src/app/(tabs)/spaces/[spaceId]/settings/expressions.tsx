@@ -1,17 +1,23 @@
-import { SpaceEmojisSettings } from "@components/SpaceSettings/SpaceEmojisSettings";
-import { SpaceStickersSettings } from "@components/SpaceSettings/SpaceStickersSettings";
+import { ExpressionsSettingsList } from "@components/Expressions/ExpressionsSettingsList";
 import { SpaceSettingsScreen } from "@components/SpaceSettings/SpaceSettingsScreen";
 import { useRequireSpaceSettingsAccess } from "@hooks/useSpaceFromRoute";
 import { spacePageTitleKeys } from "@mutualzz/i18n";
+import { ExpressionType } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { Pressable, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
 
-type Tab = "emojis" | "stickers";
+type Tab = "emojis" | "stickers" | "sounds";
 
-const tabs: Tab[] = ["emojis", "stickers"];
+const tabs: Tab[] = ["emojis", "stickers", "sounds"];
+
+const TAB_TYPES: Record<Tab, ExpressionType> = {
+  emojis: ExpressionType.Emoji,
+  stickers: ExpressionType.Sticker,
+  sounds: ExpressionType.Sound,
+};
 
 const SpaceExpressionsSettingsPage = () => {
   const { t } = useTranslation("space");
@@ -65,11 +71,11 @@ const SpaceExpressionsSettingsPage = () => {
           })}
         </Box>
 
-        {currentTab === "emojis" ? (
-          <SpaceEmojisSettings space={space} />
-        ) : (
-          <SpaceStickersSettings space={space} />
-        )}
+        <ExpressionsSettingsList
+          key={currentTab}
+          type={TAB_TYPES[currentTab]}
+          space={space}
+        />
       </ScrollView>
     </SpaceSettingsScreen>
   );

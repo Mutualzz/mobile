@@ -103,6 +103,8 @@ interface FormatFrame {
 const isTypographyElement = (node: ReactNode) =>
   isValidElement(node) && node.type === Typography;
 
+const DEFAULT_INLINE_EMOJI_SIZE = 22;
+
 const createTextRunBuilder = (
   textProps: {
     level: TypographyLevel;
@@ -695,9 +697,12 @@ export const renderInline = (
   const hasInlineEmoji = tokens.some(
     (token) => token.type === "emoji" || token.type === "customEmoji",
   );
+  const textEmojiSize = Math.round(
+    theme.typography.levels[level].fontSize * 1.2,
+  );
   const inlineEmojiSize = singleLine
-    ? Math.round(theme.typography.levels[level].fontSize * 1.2)
-    : undefined;
+    ? textEmojiSize
+    : Math.max(DEFAULT_INLINE_EMOJI_SIZE, textEmojiSize);
 
   const textProps = singleLine
     ? {

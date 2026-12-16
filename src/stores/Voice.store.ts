@@ -3,8 +3,13 @@ import { Logger } from "@mutualzz/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { makeAutoObservable, observable, reaction, runInAction } from "mobx";
 import { makePersistable } from "mobx-persist-store";
-import type { Snowflake, VoiceState as ApiVoiceState } from "@mutualzz/types";
-import { ImageFormat } from "@mutualzz/types";
+import type {
+  Snowflake,
+  VoiceChannelEffectSendPayload,
+  VoiceState as ApiVoiceState,
+} from "@mutualzz/types";
+import { CDNRoutes, ImageFormat } from "@mutualzz/types";
+import { REST } from "@stores/REST.store";
 import type { AppStore } from "@stores/App.store";
 import { Space } from "@stores/objects/Space";
 import { VoiceState } from "@stores/objects/VoiceState";
@@ -42,6 +47,14 @@ import { resolveVoiceLiveActivityIcon } from "@utils/voiceLiveActivityIcon";
 import { getVoiceLiveActivityThemeColors } from "@utils/voiceLiveActivityTheme";
 import { ensureVoiceMicPermission } from "@utils/voicePermissions";
 import { AppState, Platform, type AppStateStatus } from "react-native";
+import { createAudioPlayer, type AudioPlayer } from "expo-audio";
+import {
+  addHeadsetListener,
+  isAudioRouteAvailable,
+  isHeadsetConnected,
+  resetAudioRoute,
+  setSpeakerOn,
+} from "audio-route";
 import type { MediaStream } from "react-native-webrtc";
 import { mediaDevices } from "react-native-webrtc";
 import i18n from "../i18n";
@@ -106,6 +119,16 @@ function deserializeVolumeMap(value: unknown) {
   return observable.map<string, number>(parseVolumeMap(value));
 }
 
+const SOUNDBOARD_RECENT_PLAYS_LIMIT = 100;
+const SOUNDBOARD_MAX_PLAY_MS = 10_000;
+
+interface SoundboardPlayback {
+  player: AudioPlayer;
+  senderId: string;
+  soundVolume: number;
+  started: boolean;
+}
+
 function serializeMutedUsers(value: unknown) {
   if (!(value instanceof Map)) return [];
   return Array.from(value.entries())
@@ -151,6 +174,14 @@ export class VoiceStore {
   speakingUsers = observable.map<string, boolean>();
   userVoiceVolumeByUser = observable.map<string, number>();
   userVoiceMutedByUser = observable.map<string, boolean>();
+  soundboardVolume = 100;
+  speakerOn = true;
+  headsetConnected = isHeadsetConnected();
+  readonly audioRouteAvailable = isAudioRouteAvailable();
+  soundboardMutedByUser = observable.map<string, boolean>();
+  soundboardRecentPlays = observable.array<string>([]);
+  private soundboardPlaybacks = new Set<SoundboardPlayback>();
+  private soundboardPlayingUsers = observable.map<string, number>();
   voiceInputSensitivity = DEFAULT_VOICE_INPUT_SENSITIVITY;
   voiceInputSensitivityAuto = true;
   voiceInputMode: VoiceInputMode = "voice_activity";
@@ -368,6 +399,19 @@ export class VoiceStore {
       { autoBind: true },
     );
 
+    addHeadsetListener((connected) =>
+      runInAction(() => {
+        this.headsetConnected = connected;
+      }),
+    );
+
+    reaction(
+      () => this.effectiveSelfDeaf || this.connectionStatus !== "connected",
+      (shouldStop) => {
+        if (shouldStop) this.stopSoundboardSounds();
+      },
+    );
+
     reaction(
       () => this.cameraLive,
       () => {
@@ -423,6 +467,14 @@ export class VoiceStore {
           deserialize: deserializeMutedUsers,
         },
         "callPlayerCorner",
+        "soundboardVolume",
+        "soundboardRecentPlays",
+        "speakerOn",
+        {
+          key: "soundboardMutedByUser",
+          serialize: serializeMutedUsers,
+          deserialize: deserializeMutedUsers,
+        },
       ],
       storage: AsyncStorage,
     });
@@ -702,6 +754,139 @@ export class VoiceStore {
       }
     });
     this.syncUserAudioMix(userId);
+  }
+
+  toggleSpeaker() {
+    this.setSpeakerOutput(!this.speakerOn);
+  }
+
+  setSpeakerOutput(speakerOn: boolean) {
+    this.speakerOn = speakerOn;
+    if (this.connectionStatus === "connected") setSpeakerOn(speakerOn);
+  }
+
+  isUserPlayingSound(userId: string) {
+    return this.soundboardPlayingUsers.has(userId);
+  }
+
+  private markSoundPlaying(userId: string, playing: boolean) {
+    const count =
+      (this.soundboardPlayingUsers.get(userId) ?? 0) + (playing ? 1 : -1);
+    if (count > 0) this.soundboardPlayingUsers.set(userId, count);
+    else this.soundboardPlayingUsers.delete(userId);
+  }
+
+  setSoundboardVolume(volume: number) {
+    this.soundboardVolume = Math.min(Math.max(Math.round(volume), 0), 100);
+    for (const playback of this.soundboardPlaybacks)
+      playback.player.volume = Math.min(
+        playback.soundVolume * (this.soundboardVolume / 100),
+        1,
+      );
+  }
+
+  playSoundboardSound(payload: VoiceChannelEffectSendPayload) {
+    if (this.connectionStatus !== "connected") return;
+    if (String(this.currentChannelId) !== String(payload.channelId)) return;
+    if (this.effectiveSelfDeaf) return;
+    const senderId = String(payload.userId);
+    if (this.isUserSoundboardMuted(senderId)) return;
+    if (this.soundboardVolume <= 0) return;
+
+    const soundVolume = Math.min(Math.max(payload.sound.volume ?? 1, 0), 1);
+    const player = createAudioPlayer(
+      REST.makeCDNUrl(
+        CDNRoutes.sound(payload.sound.id, payload.sound.assetHash),
+      ),
+    );
+    player.volume = Math.min(soundVolume * (this.soundboardVolume / 100), 1);
+    const playback: SoundboardPlayback = {
+      player,
+      senderId,
+      soundVolume,
+      started: false,
+    };
+    this.soundboardPlaybacks.add(playback);
+
+    const subscription = player.addListener(
+      "playbackStatusUpdate",
+      (status) => {
+        if (!this.soundboardPlaybacks.has(playback)) return;
+        if (status.playing && !playback.started) {
+          runInAction(() => {
+            playback.started = true;
+            this.markSoundPlaying(senderId, true);
+          });
+        }
+        if (status.didJustFinish) release();
+      },
+    );
+    const timeout = setTimeout(() => release(), SOUNDBOARD_MAX_PLAY_MS);
+    const release = () => {
+      clearTimeout(timeout);
+      subscription.remove();
+      this.releaseSoundboardPlayback(playback);
+    };
+
+    try {
+      player.play();
+    } catch (error) {
+      release();
+      this.logger.warn("Soundboard sound failed to play", error);
+    }
+  }
+
+  private releaseSoundboardPlayback(playback: SoundboardPlayback) {
+    if (!this.soundboardPlaybacks.delete(playback)) return;
+    if (playback.started) this.markSoundPlaying(playback.senderId, false);
+    try {
+      playback.player.pause();
+      playback.player.remove();
+    } catch {
+      return;
+    }
+  }
+
+  stopSoundboardSounds() {
+    for (const playback of [...this.soundboardPlaybacks])
+      this.releaseSoundboardPlayback(playback);
+    this.soundboardPlayingUsers.clear();
+  }
+
+  isUserSoundboardMuted(userId: string) {
+    return this.soundboardMutedByUser.get(userId) ?? false;
+  }
+
+  toggleUserSoundboardMuted(userId: string) {
+    if (this.isUserSoundboardMuted(userId)) {
+      this.soundboardMutedByUser.delete(userId);
+      return;
+    }
+    this.soundboardMutedByUser.set(userId, true);
+    for (const playback of [...this.soundboardPlaybacks])
+      if (playback.senderId === userId)
+        this.releaseSoundboardPlayback(playback);
+  }
+
+  recordSoundboardPlay(soundId: string) {
+    this.soundboardRecentPlays.push(soundId);
+    if (this.soundboardRecentPlays.length > SOUNDBOARD_RECENT_PLAYS_LIMIT)
+      this.soundboardRecentPlays.splice(
+        0,
+        this.soundboardRecentPlays.length - SOUNDBOARD_RECENT_PLAYS_LIMIT,
+      );
+  }
+
+  get frequentSoundIds() {
+    const scores = new Map<string, number>();
+    const total = this.soundboardRecentPlays.length;
+    this.soundboardRecentPlays.forEach((soundId, index) => {
+      const recencyWeight = 1 + (index + 1) / total;
+      scores.set(soundId, (scores.get(soundId) ?? 0) + recencyWeight);
+    });
+    return [...scores.entries()]
+      .sort((first, second) => second[1] - first[1])
+      .map(([soundId]) => soundId);
   }
 
   isUserVoiceMuted(userId: string) {
@@ -1704,6 +1889,7 @@ export class VoiceStore {
       });
       this.applySessionVoiceFlags();
       this.applyVoiceSettings();
+      setSpeakerOn(this.speakerOn);
       this.clearJoinTimeout();
       this.startKeepAlive();
       void this.activateVoicePresenceUi().catch((error) => {
@@ -2100,6 +2286,8 @@ export class VoiceStore {
     } catch (error) {
       this.logger.warn("stopAndroidVoiceForegroundService failed", error);
     }
+
+    resetAudioRoute();
 
     try {
       await deactivateVoiceAudioSession();

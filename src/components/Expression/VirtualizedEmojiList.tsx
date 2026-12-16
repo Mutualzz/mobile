@@ -25,6 +25,8 @@ const EmojiCellButton = memo(
     skinTone,
     onSelectEmoji,
     onSelectCustomEmoji,
+    onLongPressCustomEmoji,
+    onLongPressEmoji,
     cellSize,
     imageSize,
   }: {
@@ -32,6 +34,8 @@ const EmojiCellButton = memo(
     skinTone: SkinTone;
     onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
     onSelectCustomEmoji: (expression: Expression) => void;
+    onLongPressCustomEmoji?: (expression: Expression) => void;
+    onLongPressEmoji?: (emoji: PickerEmoji, skinTone: SkinTone) => void;
     cellSize: number;
     imageSize: number;
   }) => {
@@ -55,6 +59,11 @@ const EmojiCellButton = memo(
       return (
         <Pressable
           onPress={() => onSelectCustomEmoji(cell.emoji)}
+          onLongPress={
+            onLongPressCustomEmoji
+              ? () => onLongPressCustomEmoji(cell.emoji)
+              : undefined
+          }
           style={cellStyle}
           hitSlop={hitSlop}
           accessibilityRole="button"
@@ -78,13 +87,15 @@ const EmojiCellButton = memo(
       (skinTone && cell.emoji.skinVariations?.[skinTone]?.unified) ??
       cell.emoji.unified;
 
+    const cellSkinTone = cell.skinTone !== undefined ? cell.skinTone : skinTone;
+
     return (
       <Pressable
-        onPress={() =>
-          onSelectEmoji(
-            cell.emoji,
-            cell.skinTone !== undefined ? cell.skinTone : skinTone,
-          )
+        onPress={() => onSelectEmoji(cell.emoji, cellSkinTone)}
+        onLongPress={
+          onLongPressEmoji
+            ? () => onLongPressEmoji(cell.emoji, cellSkinTone)
+            : undefined
         }
         style={cellStyle}
         hitSlop={hitSlop}
@@ -103,6 +114,8 @@ const EmojiRow = memo(
     skinTone,
     onSelectEmoji,
     onSelectCustomEmoji,
+    onLongPressCustomEmoji,
+    onLongPressEmoji,
     cellSize,
     imageSize,
   }: {
@@ -110,6 +123,8 @@ const EmojiRow = memo(
     skinTone: SkinTone;
     onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
     onSelectCustomEmoji: (expression: Expression) => void;
+    onLongPressCustomEmoji?: (expression: Expression) => void;
+    onLongPressEmoji?: (emoji: PickerEmoji, skinTone: SkinTone) => void;
     cellSize: number;
     imageSize: number;
   }) => (
@@ -131,6 +146,8 @@ const EmojiRow = memo(
           skinTone={skinTone}
           onSelectEmoji={onSelectEmoji}
           onSelectCustomEmoji={onSelectCustomEmoji}
+          onLongPressCustomEmoji={onLongPressCustomEmoji}
+          onLongPressEmoji={onLongPressEmoji}
           cellSize={cellSize}
           imageSize={imageSize}
         />
@@ -190,6 +207,8 @@ interface Props {
   skinTone: SkinTone;
   onSelectEmoji: (emoji: PickerEmoji, skinTone: SkinTone) => void;
   onSelectCustomEmoji: (expression: Expression) => void;
+  onLongPressCustomEmoji?: (expression: Expression) => void;
+  onLongPressEmoji?: (emoji: PickerEmoji, skinTone: SkinTone) => void;
   listRef?: Ref<FlashListRef<EmojiListItem>>;
   ListEmptyComponent?: ReactNode;
   contentPaddingBottom?: number;
@@ -202,6 +221,8 @@ export const VirtualizedEmojiList = ({
   skinTone,
   onSelectEmoji,
   onSelectCustomEmoji,
+  onLongPressCustomEmoji,
+  onLongPressEmoji,
   listRef,
   ListEmptyComponent,
   contentPaddingBottom = 16,
@@ -220,12 +241,22 @@ export const VirtualizedEmojiList = ({
           skinTone={skinTone}
           onSelectEmoji={onSelectEmoji}
           onSelectCustomEmoji={onSelectCustomEmoji}
+          onLongPressCustomEmoji={onLongPressCustomEmoji}
+          onLongPressEmoji={onLongPressEmoji}
           cellSize={cellSize}
           imageSize={imageSize}
         />
       );
     },
-    [cellSize, imageSize, onSelectCustomEmoji, onSelectEmoji, skinTone],
+    [
+      cellSize,
+      imageSize,
+      onLongPressCustomEmoji,
+      onLongPressEmoji,
+      onSelectCustomEmoji,
+      onSelectEmoji,
+      skinTone,
+    ],
   );
 
   const getItemType = useCallback((item: EmojiListItem) => item.type, []);

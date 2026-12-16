@@ -122,8 +122,9 @@ const StripTile = observer(({ tile }: { tile: ViewerTile }) => {
   const isScreen = tile.kind === "screen";
   const speaking =
     !isScreen &&
-    app.voice.isUserSpeaking(tile.userId) &&
-    !(isSelf && app.voice.effectiveSelfMute);
+    ((app.voice.isUserSpeaking(tile.userId) &&
+      !(isSelf && app.voice.effectiveSelfMute)) ||
+      app.voice.isUserPlayingSound(tile.userId));
 
   const focusTile = () => {
     if (!isScreen) {

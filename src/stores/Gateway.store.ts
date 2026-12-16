@@ -13,6 +13,7 @@ import type {
   APIMessageReactionRemoveEmojiEvent,
   APIMessageReactionRemoveEvent,
   APIExpression,
+  VoiceChannelEffectSendPayload,
   GatewayReadyPayload,
   GatewayThreadMembersUpdatePayload,
   APICall,
@@ -1586,6 +1587,10 @@ export class GatewayStore {
       this.onExpressionCreate,
     );
     this.dispatchHandlers.set(
+      GatewayDispatchEvents.ExpressionUpdate,
+      this.onExpressionUpdate,
+    );
+    this.dispatchHandlers.set(
       GatewayDispatchEvents.ExpressionDelete,
       this.onExpressionDelete,
     );
@@ -1773,6 +1778,10 @@ export class GatewayStore {
     this.dispatchHandlers.set(
       GatewayDispatchEvents.VoiceStateUpdate,
       this.onVoiceStateUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.VoiceChannelEffectSend,
+      this.onVoiceChannelEffectSend,
     );
     this.dispatchHandlers.set(
       GatewayDispatchEvents.CallCreate,
@@ -3021,6 +3030,21 @@ export class GatewayStore {
 
       space.addExpression(payload);
 
+      return;
+    }
+
+    this.app.expressions.add(payload);
+  };
+
+  private onVoiceChannelEffectSend = (
+    payload: VoiceChannelEffectSendPayload,
+  ) => {
+    this.app.voice.playSoundboardSound(payload);
+  };
+
+  private onExpressionUpdate = (payload: APIExpression) => {
+    if (payload.spaceId) {
+      this.app.spaces.get(payload.spaceId)?.updateExpression(payload);
       return;
     }
 

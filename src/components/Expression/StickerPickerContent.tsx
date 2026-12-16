@@ -1,18 +1,21 @@
 import { VirtualizedEmojiList } from "@components/Expression/VirtualizedEmojiList";
+import { StickerActionsPage } from "@components/Expression/ExpressionActionsPages";
 import {
   buildEmojiPickerList,
   buildEmojiSearchList,
   getGridColumnCount,
   type EmojiCell,
 } from "@components/Expression/emojiListModel";
+import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
+import { useTopExpressions } from "@hooks/useTopExpressions";
 import { ExpressionType } from "@mutualzz/types";
 import { Box, Input, Typography } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import type { Expression } from "@stores/objects/Expression";
 import { canUseSticker } from "@utils/expressions";
 import { observer } from "mobx-react-lite";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useWindowDimensions } from "react-native";
 
@@ -52,8 +55,7 @@ export const StickerPickerContent = observer(
         stickers: Array.from(space.expressions.values()).filter(
           (expression) =>
             expression.type === ExpressionType.Sticker &&
-            (profileMode ||
-              canUseSticker(meId, expression, me, channel)),
+            (profileMode || canUseSticker(meId, expression, me, channel)),
         ),
       }))
       .filter((group) => group.stickers.length > 0);
@@ -69,6 +71,32 @@ export const StickerPickerContent = observer(
         )
       : [];
 
+    const topSpace =
+      !profileMode && channel?.spaceId ? app.spaces.get(channel.spaceId) : null;
+    const { stickers: topStickerIds } = useTopExpressions(topSpace?.id);
+    const topStickers = topStickerIds
+      .map((stickerId) =>
+        allStickers.find((sticker) => sticker.id === stickerId),
+      )
+      .filter((sticker): sticker is Expression => !!sticker)
+      .slice(0, columns * 2);
+
+    const favoriteStickers = (app.settings?.favoriteStickers ?? [])
+      .map((stickerId) =>
+        allStickers.find((sticker) => sticker.id === stickerId),
+      )
+      .filter((sticker): sticker is Expression => !!sticker);
+
+    const { push } = useSheetPage();
+    const openStickerActions = useCallback(
+      (sticker: Expression) =>
+        push(<StickerActionsPage sticker={sticker} />, {
+          key: `sticker-actions-${sticker.id}`,
+          title: sticker.name,
+        }),
+      [push],
+    );
+
     const { items } = useMemo(() => {
       const toCells = (stickers: Expression[]): EmojiCell[] =>
         stickers.map((sticker) => ({
@@ -83,6 +111,20 @@ export const StickerPickerContent = observer(
       return buildEmojiPickerList(
         [
           {
+            sectionId: "favorites",
+            title: t("picker.favorites"),
+            cells: toCells(favoriteStickers),
+          },
+          ...(topSpace
+            ? [
+                {
+                  sectionId: "top",
+                  title: t("picker.topStickers", { space: topSpace.name }),
+                  cells: toCells(topStickers),
+                },
+              ]
+            : []),
+          {
             sectionId: "my-stickers",
             title: t("picker.yourStickers"),
             cells: toCells(myStickers),
@@ -96,7 +138,17 @@ export const StickerPickerContent = observer(
         ],
         columns,
       );
-    }, [columns, myStickers, search.trim(), searchResults, spaceStickerGroups, t]);
+    }, [
+      columns,
+      favoriteStickers,
+      myStickers,
+      search.trim(),
+      searchResults,
+      spaceStickerGroups,
+      t,
+      topSpace,
+      topStickers,
+    ]);
 
     const emptyLabel =
       allStickers.length === 0 && !search.trim() ? (
@@ -137,6 +189,7 @@ export const StickerPickerContent = observer(
             return;
           }}
           onSelectCustomEmoji={onSelectSticker}
+          onLongPressCustomEmoji={openStickerActions}
           ListEmptyComponent={emptyLabel}
           cellSize={STICKER_CELL_SIZE}
           imageSize={STICKER_IMAGE_SIZE}

@@ -7,7 +7,14 @@ import {
   getEmojiColumnCount,
   type EmojiCell,
 } from "@components/Expression/emojiListModel";
+import {
+  EmojiActionsPage,
+  emojiActionsTitle,
+  type EmojiActionsTarget,
+} from "@components/Expression/ExpressionActionsPages";
 import { useRecentEmojis } from "@hooks/useRecentEmojis";
+import { useSheetPage } from "@hooks/useSheet";
+import { useTopExpressions } from "@hooks/useTopExpressions";
 import { useAppStore } from "@hooks/useStores";
 import { ExpressionType } from "@mutualzz/types";
 import { Box, Input, Typography, useTheme } from "@mutualzz/ui-native";
@@ -16,6 +23,8 @@ import type { Expression } from "@stores/objects/Expression";
 import { canUseCustomEmoji } from "@utils/expressions";
 import {
   ALL_EMOJIS,
+  findEmojiByNative,
+  findEmojiByUnified,
   PICKER_CATEGORIES,
   searchEmojis,
   type PickerEmoji,
@@ -23,7 +32,13 @@ import {
 } from "@utils/emojis/emojiPickerData";
 import { unifiedToEmoji } from "@utils/emojis/unified";
 import { useScaledSquareSize } from "@utils/accessibilityLayout";
-import { ClockIcon, HashIcon, StarIcon, UserIcon } from "phosphor-react-native";
+import {
+  ClockIcon,
+  HashIcon,
+  StarIcon,
+  TrendUpIcon,
+  UserIcon,
+} from "phosphor-react-native";
 import type { FlashListRef } from "@shopify/flash-list";
 import type { EmojiListItem } from "@components/Expression/emojiListModel";
 import { pickerCategoryKeys } from "@mutualzz/i18n";
@@ -165,7 +180,7 @@ export const EmojiPickerContent = observer(
 
             const [unified, skinToneKey] = key.split(":");
             const tone = (skinToneKey || null) as SkinTone;
-            const emoji = ALL_EMOJIS.find((entry) => entry.unified === unified);
+            const emoji = findEmojiByUnified(unified)?.emoji;
             if (!emoji) return null;
             const resolvedUnified =
               (tone && emoji.skinVariations?.[tone]?.unified) || emoji.unified;
@@ -179,6 +194,32 @@ export const EmojiPickerContent = observer(
           .filter(Boolean),
       [allCustom, favoriteEmojiKeys],
     );
+
+    const topSpace = channel?.spaceId ? app.spaces.get(channel.spaceId) : null;
+    const { emojis: topEmojis } = useTopExpressions(topSpace?.id);
+    const topEmojiItems = useMemo(
+      () =>
+        topEmojis.map((topEmoji) => {
+          if (topEmoji.type === "expression") {
+            const emoji = allCustom.find((entry) => entry.id === topEmoji.id);
+            return emoji ? { kind: "custom" as const, emoji } : null;
+          }
+          const found = findEmojiByNative(topEmoji.value);
+          if (!found) return null;
+          const unified =
+            (found.skinTone &&
+              found.emoji.skinVariations?.[found.skinTone]?.unified) ||
+            found.emoji.unified;
+          return {
+            kind: "standard" as const,
+            emoji: found.emoji,
+            unified,
+            skinTone: found.skinTone,
+          };
+        }),
+      [allCustom, topEmojis],
+    );
+    const topEmojiCount = topEmojiItems.filter(Boolean).length;
 
     const toCells = useCallback(
       (
@@ -281,6 +322,15 @@ export const EmojiPickerContent = observer(
             title: t("picker.recentlyUsed"),
             cells: toCells(recentItems),
           },
+          ...(topSpace
+            ? [
+                {
+                  sectionId: "top",
+                  title: t("picker.topEmojis", { space: topSpace.name }),
+                  cells: toCells(topEmojiItems),
+                },
+              ]
+            : []),
           {
             sectionId: "my-emojis",
             title: t("picker.yourEmojis"),
@@ -320,6 +370,8 @@ export const EmojiPickerContent = observer(
       standardSearchResults,
       t,
       toCells,
+      topEmojiItems,
+      topSpace,
     ]);
 
     const sidebarItems = useMemo(
@@ -329,6 +381,15 @@ export const EmojiPickerContent = observer(
           : []),
         ...(recentItems.length > 0
           ? [{ id: "recent", label: t("picker.recent"), Icon: ClockIcon }]
+          : []),
+        ...(topSpace && topEmojiCount > 0
+          ? [
+              {
+                id: "top",
+                label: t("picker.topEmojis", { space: topSpace.name }),
+                Icon: TrendUpIcon,
+              },
+            ]
           : []),
         ...(myEmojis.length > 0
           ? [{ id: "my-emojis", label: t("picker.yours"), Icon: UserIcon }]
@@ -350,6 +411,8 @@ export const EmojiPickerContent = observer(
         recentItems.length,
         spaceEmojiGroups,
         t,
+        topEmojiCount,
+        topSpace,
       ],
     );
 
@@ -368,6 +431,28 @@ export const EmojiPickerContent = observer(
       addRecentStandard(emoji.unified, resolvedTone);
       onSelectEmoji(emoji, resolvedTone);
     };
+
+    const { push } = useSheetPage();
+    const openEmojiActions = useCallback(
+      (target: EmojiActionsTarget) =>
+        push(<EmojiActionsPage target={target} />, {
+          key:
+            target.kind === "custom"
+              ? `emoji-actions-${target.emoji.id}`
+              : `emoji-actions-${target.emoji.unified}-${target.skinTone ?? ""}`,
+          title: emojiActionsTitle(target),
+        }),
+      [push],
+    );
+    const handleLongPressEmoji = useCallback(
+      (emoji: PickerEmoji, tone: SkinTone) =>
+        openEmojiActions({ kind: "standard", emoji, skinTone: tone }),
+      [openEmojiActions],
+    );
+    const handleLongPressCustomEmoji = useCallback(
+      (emoji: Expression) => openEmojiActions({ kind: "custom", emoji }),
+      [openEmojiActions],
+    );
 
     const handleSelectCustomEmoji = (emoji: Expression) => {
       addRecentCustom(emoji.id, emoji.name, emoji.url, emoji.animated);
@@ -514,6 +599,8 @@ export const EmojiPickerContent = observer(
           skinTone={skinTone}
           onSelectEmoji={handleSelectEmoji}
           onSelectCustomEmoji={handleSelectCustomEmoji}
+          onLongPressEmoji={handleLongPressEmoji}
+          onLongPressCustomEmoji={handleLongPressCustomEmoji}
         />
       </Box>
     );

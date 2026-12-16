@@ -171,6 +171,15 @@ export const AppVoiceVideoSettings = observer(() => {
             formatValueLabel={(value) => `${value}%`}
             onChange={(value) => voice.setSpeakerVolume(value)}
           />
+          <SettingsSliderRow
+            title={t("voice.soundboardVolume")}
+            value={voice.soundboardVolume}
+            min={0}
+            max={100}
+            step={1}
+            formatValueLabel={(value) => `${value}%`}
+            onChange={(value) => voice.setSoundboardVolume(value)}
+          />
           <Typography level="body-xs" textColor="muted">
             {t("voice.perUserVolumeDescription")}
           </Typography>
@@ -304,6 +313,7 @@ export const AppVoiceVideoSettings = observer(() => {
             ) : (
               <Button
                 color="neutral"
+                style={{ alignSelf: "center" }}
                 onPress={() => {
                   if (!voice.currentCameraDeviceId && fallbackCameraId) {
                     voice.setCameraDeviceId(fallbackCameraId);

@@ -1,9 +1,15 @@
+import { ExpressionsSettingsList } from "@components/Expressions/ExpressionsSettingsList";
 import { SettingsScroll } from "@components/UserSettings/SettingsField";
 import { SettingsTabsScreen } from "@components/UserSettings/SettingsTabsScreen";
-import { UserEmojisTab } from "@components/UserSettings/UserEmojisTab";
-import { UserStickersTab } from "@components/UserSettings/UserStickersTab";
+import { ExpressionType } from "@mutualzz/types";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
+
+const TABS = [
+  { id: "emojis", type: ExpressionType.Emoji },
+  { id: "stickers", type: ExpressionType.Sticker },
+  { id: "sounds", type: ExpressionType.Sound },
+] as const;
 
 const ExpressionsSettings = () => {
   const { t } = useTranslation("settings");
@@ -11,26 +17,15 @@ const ExpressionsSettings = () => {
   return (
     <SettingsTabsScreen
       title={t("pages.expressions")}
-      tabs={[
-        {
-          id: "emojis",
-          label: t("expressions.emojis"),
-          render: () => (
-            <SettingsScroll>
-              <UserEmojisTab />
-            </SettingsScroll>
-          ),
-        },
-        {
-          id: "stickers",
-          label: t("expressions.stickers"),
-          render: () => (
-            <SettingsScroll>
-              <UserStickersTab />
-            </SettingsScroll>
-          ),
-        },
-      ]}
+      tabs={TABS.map((tab) => ({
+        id: tab.id,
+        label: t(`expressions.${tab.id}`),
+        render: () => (
+          <SettingsScroll>
+            <ExpressionsSettingsList type={tab.type} />
+          </SettingsScroll>
+        ),
+      }))}
     />
   );
 };

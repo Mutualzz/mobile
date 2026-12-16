@@ -28,6 +28,11 @@ export const UserVoiceControlsSection = observer(
           switchValue={muted}
           onPress={() => app.voice.toggleUserVoiceMuted(userId)}
         />
+        <SheetRow
+          label={t("voice.controls.muteSoundboard")}
+          switchValue={app.voice.isUserSoundboardMuted(userId)}
+          onPress={() => app.voice.toggleUserSoundboardMuted(userId)}
+        />
         <Box style={styles.sliderRow}>
           <Box style={[styles.sliderLabel, muted ? styles.disabled : null]}>
             <Typography level="body-md">
