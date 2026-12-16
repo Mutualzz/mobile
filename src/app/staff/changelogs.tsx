@@ -7,7 +7,7 @@ import { StaffHeader } from "@components/Staff/StaffHeader";
 import { useRequireStaffAccess } from "@hooks/useRequireStaffAccess";
 import { useAppStore } from "@hooks/useStores";
 import type { APIChangelog } from "@mutualzz/types";
-import { Box, Input, Typography } from "@mutualzz/ui-native";
+import { Box, Input, Typography, useTheme } from "@mutualzz/ui-native";
 import {
   useInfiniteQuery,
   useMutation,
@@ -16,11 +16,26 @@ import {
 import dayjs from "dayjs";
 import { useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
+import { ImageIcon, XIcon } from "phosphor-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView } from "react-native";
+import ImagePicker from "react-native-image-crop-picker";
 
 const PAGE_LIMIT = 25;
+
+interface ChangelogImage {
+  uri: string;
+  mime: string;
+  name: string;
+}
+
+const extensionForMime = (mime: string) => {
+  if (mime.includes("png")) return "png";
+  if (mime.includes("gif")) return "gif";
+  if (mime.includes("webp")) return "webp";
+  return "jpg";
+};
 
 const PREVIEW_CHANGELOG_ID = "changelog-preview";
 
@@ -57,11 +72,12 @@ const StaffChangelogsScreen = () => {
   const app = useAppStore();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { theme } = useTheme();
   const isDeveloper = !!app.account?.isDeveloper;
 
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [image, setImage] = useState<ChangelogImage | null>(null);
   const [desktopVersion, setDesktopVersion] = useState("");
   const [desktopRustVersion, setDesktopRustVersion] = useState("");
   const [mobileVersion, setMobileVersion] = useState("");
@@ -93,20 +109,42 @@ const StaffChangelogsScreen = () => {
 
   const changelogs = data?.pages.flat() ?? [];
 
+  const chooseImage = () => {
+    ImagePicker.openPicker({ mediaType: "photo" })
+      .then((picked) => {
+        const mime = picked.mime ?? "image/jpeg";
+        setImage({
+          uri: picked.path,
+          mime,
+          name: picked.filename ?? `changelog.${extensionForMime(mime)}`,
+        });
+      })
+      .catch(() => undefined);
+  };
+
   const publishMutation = useMutation({
-    mutationFn: () =>
-      app.rest.post<APIChangelog>("/staff/changelogs", {
-        title: title.trim(),
-        body: body.trim(),
-        imageUrl: imageUrl.trim() || null,
-        desktopVersion: desktopVersion.trim() || null,
-        desktopRustVersion: desktopRustVersion.trim() || null,
-        mobileVersion: mobileVersion.trim() || null,
-      }),
+    mutationFn: () => {
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("body", body.trim());
+      if (desktopVersion.trim())
+        formData.append("desktopVersion", desktopVersion.trim());
+      if (desktopRustVersion.trim())
+        formData.append("desktopRustVersion", desktopRustVersion.trim());
+      if (mobileVersion.trim())
+        formData.append("mobileVersion", mobileVersion.trim());
+      if (image)
+        formData.append("image", {
+          uri: image.uri,
+          type: image.mime,
+          name: image.name,
+        } as unknown as Blob);
+      return app.rest.postFormData<APIChangelog>("/staff/changelogs", formData);
+    },
     onSuccess: async () => {
       setTitle("");
       setBody("");
-      setImageUrl("");
+      setImage(null);
       setDesktopVersion("");
       setDesktopRustVersion("");
       setMobileVersion("");
@@ -160,12 +198,45 @@ const StaffChangelogsScreen = () => {
             multiline
             style={{ minHeight: 120, textAlignVertical: "top" }}
           />
-          <Input
-            value={imageUrl}
-            onChangeText={setImageUrl}
-            placeholder={t("changelogs.imageUrlPlaceholder")}
-            autoCapitalize="none"
-          />
+          <Typography level="body-xs" textColor="muted">
+            {t("changelogs.imageLabel")}
+          </Typography>
+          <Box flexDirection="row" alignItems="center" gap={1}>
+            <Button
+              size="sm"
+              variant="soft"
+              color="neutral"
+              startDecorator={
+                <ImageIcon size={16} color={theme.typography.colors.primary} />
+              }
+              onPress={chooseImage}
+            >
+              {t("changelogs.chooseImage")}
+            </Button>
+            {image ? (
+              <>
+                <Typography
+                  level="body-sm"
+                  textColor="muted"
+                  truncate="single"
+                  style={{ flexShrink: 1, minWidth: 0 }}
+                >
+                  {image.name}
+                </Typography>
+                <Button
+                  size="sm"
+                  variant="plain"
+                  color="neutral"
+                  startDecorator={
+                    <XIcon size={16} color={theme.typography.colors.primary} />
+                  }
+                  onPress={() => setImage(null)}
+                >
+                  {t("changelogs.removeImage")}
+                </Button>
+              </>
+            ) : null}
+          </Box>
           <Typography level="body-xs" textColor="muted">
             {t("changelogs.desktopVersion")}
           </Typography>
@@ -207,7 +278,7 @@ const StaffChangelogsScreen = () => {
                   buildPreviewChangelog({
                     title,
                     body,
-                    imageUrl,
+                    imageUrl: image?.uri ?? null,
                     desktopVersion,
                     desktopRustVersion,
                     mobileVersion,
