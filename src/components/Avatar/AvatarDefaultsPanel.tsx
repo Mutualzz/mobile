@@ -1,3 +1,4 @@
+import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
 import { REST } from "@stores/REST.store";
 import { CDNRoutes, ImageFormat } from "@mutualzz/types";
@@ -7,13 +8,7 @@ import {
   dynamicElevation,
   randomColor,
 } from "@mutualzz/ui-core";
-import {
-  Box,
-  InputColor,
-  Switch,
-  Typography,
-  useTheme,
-} from "@mutualzz/ui-native";
+import { Box, Switch, Typography, useTheme } from "@mutualzz/ui-native";
 import { useScaledAvatarEditorSizes } from "@utils/accessibilityLayout";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -111,7 +106,8 @@ export function AvatarDefaultsPanel({ saving, onSave }: Props) {
         />
       </Box>
       {customColor !== null && (
-        <InputColor
+        <ColorInput
+          pickerTitle={t("profile.avatar.presets.customColor")}
           value={customColor}
           onChange={(color) => setCustomColor(color)}
           fullWidth

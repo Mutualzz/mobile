@@ -1,3 +1,4 @@
+import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
 import { SpaceProfilePreview } from "@components/Space/SpaceProfilePreview";
 import { SettingsDraft } from "@contexts/SettingsDrafts.context";
@@ -9,7 +10,7 @@ import type {
   HttpException,
 } from "@mutualzz/types";
 import type { ColorLike } from "@mutualzz/ui-core";
-import { Box, InputColor, Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Space } from "@stores/objects/Space";
 import { useMutation } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
@@ -163,7 +164,8 @@ export const SpaceProfileSettings = observer(({ space }: Props) => {
           <Typography level="body-sm" weight={600}>
             {t("profile.bannerColor")}
           </Typography>
-          <InputColor
+          <ColorInput
+            pickerTitle={t("profile.bannerColor")}
             value={(bannerColor ?? theme.colors.primary) as ColorLike}
             onChange={(color) => {
               const hex = String(color);

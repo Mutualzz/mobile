@@ -1,3 +1,4 @@
+import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
 import { IconButton } from "@components/IconButton";
 import { frameCardRadius } from "@components/Cosmetics/cosmeticDraw";
@@ -29,7 +30,7 @@ import {
   MAX_COSMETIC_IMAGE_BYTES,
 } from "@mutualzz/types";
 import { type ColorLike, createColor, formatColor } from "@mutualzz/ui-core";
-import { Box, Input, Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import {
   ADDABLE_COSMETIC_LAYER_TYPES,
   type AddableCosmeticLayerType,
@@ -293,8 +294,8 @@ const ColorField = ({
 }) => (
   <Box gap={1}>
     <FieldLabel>{label}</FieldLabel>
-    <Input
-      type="color"
+    <ColorInput
+      pickerTitle={label}
       value={value as ColorLike}
       showRandom
       fullWidth
@@ -319,8 +320,8 @@ const ColorStopsField = ({
         {stops.map((stop, stopIndex) => (
           <Box key={stopIndex} flexDirection="row" alignItems="center" gap={1}>
             <Box flex={1} minWidth={0}>
-              <Input
-                type="color"
+              <ColorInput
+                pickerTitle={t("cosmeticCreator.layers.colors")}
                 value={stop as ColorLike}
                 showRandom
                 fullWidth

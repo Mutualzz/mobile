@@ -1,3 +1,4 @@
+import { ColorInput } from "@components/ColorInput";
 import { IconButton } from "@components/IconButton";
 import { TextAnimation } from "@components/Markdown/components/TextAnimation";
 import { TextEffect } from "@components/Markdown/components/TextEffect";
@@ -18,7 +19,7 @@ import {
   type MarkdownTextAnimation,
 } from "@mutualzz/types";
 import type { ColorLike } from "@mutualzz/ui-core";
-import { Box, InputColor, Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import {
   MARKDOWN_COLOR_PRESETS,
   resolveMarkdownTextColor,
@@ -167,10 +168,9 @@ export const FormattingToolbar = observer(
                 />
               ))}
             </Box>
-            <InputColor
+            <ColorInput
               value={(selectedColor ?? customColor) as ColorLike}
               allowGradient={false}
-              allowAlpha={false}
               fullWidth
               onChange={(value) => {
                 const next = String(value);

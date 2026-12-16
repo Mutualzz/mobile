@@ -1,3 +1,4 @@
+import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
 import { Paper } from "@components/Paper";
 import {
@@ -16,7 +17,7 @@ import {
   type DisplayNameEffect,
 } from "@mutualzz/types";
 import type { ColorLike } from "@mutualzz/ui-core";
-import { Input, Typography, useTheme } from "@mutualzz/ui-native";
+import { Typography, useTheme } from "@mutualzz/ui-native";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -142,8 +143,8 @@ export const ProfileNameStylePage = observer(
             <Typography level="body-xs" textColor="muted">
               {t("profile.inspector.appearance.nameColorDescription")}
             </Typography>
-            <Input
-              type="color"
+            <ColorInput
+              pickerTitle={t("profile.inspector.appearance.nameColor")}
               value={(style?.color ?? "#ffffff") as ColorLike}
               onChange={(color: ColorLike) => {
                 if (typeof color !== "string" || !color) return;
@@ -196,8 +197,8 @@ export const ProfileNameStylePage = observer(
               <Typography level="body-xs" textColor="muted">
                 {t("profile.inspector.appearance.effectColorDescription")}
               </Typography>
-              <Input
-                type="color"
+              <ColorInput
+                pickerTitle={t("profile.inspector.appearance.effectColor")}
                 value={(style?.effectColor ?? "#ffffff") as ColorLike}
                 onChange={(effectColor: ColorLike) => {
                   if (typeof effectColor !== "string" || !effectColor) return;

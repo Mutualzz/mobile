@@ -1,3 +1,4 @@
+import { ColorInput } from "@components/ColorInput";
 import {
   useProfileFontLabel,
   ProfileFontPickerPage,
@@ -35,7 +36,7 @@ import {
   supportsProfileBlockTextAlign,
   type ColorLike,
 } from "@mutualzz/ui-core";
-import { Input, Slider, Typography } from "@mutualzz/ui-native";
+import { Slider, Typography } from "@mutualzz/ui-native";
 import type { UserProfile } from "@stores/objects/UserProfile";
 import { observer } from "mobx-react-lite";
 import {
@@ -115,8 +116,8 @@ function BackgroundColorCard({
         <Typography level="body-xs" textColor="muted">
           {t("profile.inspector.blockBackgroundColorDescription")}
         </Typography>
-        <Input
-          type="color"
+        <ColorInput
+          pickerTitle={t("profile.inspector.backgroundColor")}
           value={
             (block.backgroundColor || DEFAULT_BLOCK_BACKGROUND) as ColorLike
           }
@@ -313,8 +314,8 @@ const WidgetStylePage = observer(
                   }
                 />
                 {textEffectUsesColor ? (
-                  <Input
-                    type="color"
+                  <ColorInput
+                    pickerTitle={t("profile.inspector.blockStyle.textEffect")}
                     value={(current.textEffectColor ?? "#ffffff") as ColorLike}
                     onChange={(color: ColorLike) => {
                       const textEffectColor = colorString(color);
@@ -397,8 +398,8 @@ const WidgetStylePage = observer(
                   <Typography level="body-xs" textColor="muted">
                     {t("profile.inspector.blockStyle.borderColor")}
                   </Typography>
-                  <Input
-                    type="color"
+                  <ColorInput
+                    pickerTitle={t("profile.inspector.blockStyle.borderColor")}
                     value={(current.borderColor ?? "#ffffff") as ColorLike}
                     onChange={(color: ColorLike) => {
                       const borderColor = colorString(color);
@@ -435,8 +436,8 @@ const WidgetStylePage = observer(
                   <Typography level="body-xs" textColor="muted">
                     {t("profile.inspector.blockStyle.shadowColor")}
                   </Typography>
-                  <Input
-                    type="color"
+                  <ColorInput
+                    pickerTitle={t("profile.inspector.blockStyle.shadowColor")}
                     value={
                       (current.shadowColor ??
                         (current.shadow === "glow"

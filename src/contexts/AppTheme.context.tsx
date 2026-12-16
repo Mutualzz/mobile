@@ -12,6 +12,10 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useMemo, useRef, type PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
 import { useColorScheme } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { configureRecentColorsStorage } from "@mutualzz/ui-core";
+
+void configureRecentColorsStorage(AsyncStorage);
 
 export const AppTheme = observer(({ children }: PropsWithChildren) => {
   const app = useAppStore();
@@ -27,12 +31,23 @@ export const AppTheme = observer(({ children }: PropsWithChildren) => {
       openColorPicker: t("a11y.openColorPicker"),
       randomColor: t("a11y.randomColor"),
       randomColorHint: t("a11y.randomColorHint"),
-      removeColorStop: t("a11y.removeColorStop"),
+      removeColorStop: t("colorPicker.removeColor"),
       previousMonth: t("datePicker.previousMonth"),
       nextMonth: t("datePicker.nextMonth"),
       hours: t("datePicker.hours"),
       minutes: t("datePicker.minutes"),
       dayPeriod: t("datePicker.dayPeriod"),
+      colorSolid: t("colorPicker.solid"),
+      colorGradient: t("colorPicker.gradient"),
+      colorStop: t("colorPicker.colorStop"),
+      addColorStop: t("colorPicker.addColor"),
+      stopPosition: t("colorPicker.position"),
+      gradientAngle: t("colorPicker.angle"),
+      themeColors: t("colorPicker.theme"),
+      recentColors: t("colorPicker.recent"),
+      hue: t("colorPicker.hue"),
+      saturation: t("colorPicker.saturation"),
+      changeColorFormat: t("colorPicker.changeFormat"),
     }),
     [t],
   );
