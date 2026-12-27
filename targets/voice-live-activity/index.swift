@@ -5,11 +5,10 @@ import SwiftUI
 struct MutualzzWidgetsBundle: WidgetBundle {
   var body: some Widget {
     VoiceChannelLiveActivityWidget()
-    MutualzzUnreadWidget()
-    MutualzzFriendsWidget()
-    MutualzzPinnedSpaceWidget()
-    MutualzzPinnedDmWidget()
-    MutualzzVoiceRosterWidget()
+    MutualzzInboxWidget()
+    MutualzzSpaceWidget()
+    MutualzzPeopleWidget()
+    MutualzzUpNextWidget()
     if #available(iOS 18.0, *) {
       VoiceMuteControlWidget()
       VoiceDeafenControlWidget()

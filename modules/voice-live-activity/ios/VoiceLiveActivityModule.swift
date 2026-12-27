@@ -8,20 +8,27 @@ import WidgetKit
 
 private let log = Logger(subsystem: "com.mutualzz.app", category: "VoiceLiveActivity")
 private let widgetSnapshotKey = "mutualzz.widget.snapshot"
+private let widgetCredentialsKey = "mutualzz.widget.credentials"
+private let upNextCacheKey = "mutualzz.widget.upNext"
+private let inboxCacheKey = "mutualzz.widget.inbox"
+private let spaceCacheKeyPrefix = "mutualzz.widget.space."
 private let pendingWidgetActionKey = "mutualzz.widget.pendingAction"
 private let widgetActionDarwinName = "com.mutualzz.app.widgetAction" as CFString
 private let screenBroadcastStartedName = "com.mutualzz.app.screenBroadcastStarted" as CFString
 private let screenBroadcastStoppedName = "com.mutualzz.app.screenBroadcastStopped" as CFString
 private let screenBroadcastStopRequestName = "com.mutualzz.app.screenBroadcastStopRequest" as CFString
 private let widgetKinds = [
-  "MutualzzUnread",
-  "MutualzzFriends",
-  "MutualzzPinnedSpace",
   "MutualzzPinnedDm",
-  "MutualzzVoiceRoster",
 ]
 
 struct VoiceLiveActivityPropsRecord: Record {
+  @Field var title: String = "Voice"
+  @Field var channelEmoji: String = ""
+  @Field var channelIconFileName: String = ""
+  @Field var channelIconRounded: Bool = false
+  @Field var audioOutput: String = ""
+  @Field var canShareScreen: Bool = false
+  @Field var sharingScreen: Bool = false
   @Field var channelName: String = "Voice"
   @Field var spaceName: String = ""
   @Field var muted: Bool = false
@@ -84,6 +91,26 @@ public class VoiceLiveActivityModule: Module {
       for kind in widgetKinds {
         WidgetCenter.shared.reloadTimelines(ofKind: kind)
       }
+    }
+
+    Function("reloadWidget") { (kind: String) in
+      WidgetCenter.shared.reloadTimelines(ofKind: kind)
+    }
+
+    Function("writeWidgetCredentials") { (json: String) in
+      let defaults = VoiceLiveActivityAppBridge.defaults
+      if json.isEmpty {
+        defaults?.removeObject(forKey: widgetCredentialsKey)
+        defaults?.removeObject(forKey: upNextCacheKey)
+        defaults?.removeObject(forKey: inboxCacheKey)
+        let savedKeys = defaults.map { Array($0.dictionaryRepresentation().keys) } ?? []
+        for key in savedKeys where key.hasPrefix(spaceCacheKeyPrefix) {
+          defaults?.removeObject(forKey: key)
+        }
+      } else {
+        defaults?.set(json, forKey: widgetCredentialsKey)
+      }
+      defaults?.synchronize()
     }
 
     AsyncFunction("start") { (props: VoiceLiveActivityPropsRecord, deepLinkUrl: String) -> String in
@@ -269,6 +296,13 @@ private func contentState(
   from props: VoiceLiveActivityPropsRecord
 ) -> VoiceChannelAttributes.ContentState {
   VoiceChannelAttributes.ContentState(
+    title: props.title,
+    channelEmoji: props.channelEmoji,
+    channelIconFileName: props.channelIconFileName,
+    channelIconRounded: props.channelIconRounded,
+    audioOutput: props.audioOutput,
+    canShareScreen: props.canShareScreen,
+    sharingScreen: props.sharingScreen,
     channelName: props.channelName,
     spaceName: props.spaceName,
     muted: props.muted,

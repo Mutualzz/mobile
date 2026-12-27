@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import WidgetKit
 
 @available(iOS 17.0, *)
 struct SpaceEntity: AppEntity {
@@ -8,9 +9,6 @@ struct SpaceEntity: AppEntity {
 
   var id: String
   var name: String
-  var unreadCount: Int
-  var mentionCount: Int
-  var deepLink: String
 
   var displayRepresentation: DisplayRepresentation {
     DisplayRepresentation(title: "\(name)")
@@ -20,29 +18,12 @@ struct SpaceEntity: AppEntity {
 @available(iOS 17.0, *)
 struct SpaceEntityQuery: EntityQuery {
   func entities(for identifiers: [SpaceEntity.ID]) async throws -> [SpaceEntity] {
-    let spaces = WidgetSnapshotStore.load()?.spaces ?? []
-    return spaces
-      .filter { identifiers.contains($0.id) }
-      .map {
-        SpaceEntity(
-          id: $0.id,
-          name: $0.name,
-          unreadCount: $0.unreadCount,
-          mentionCount: $0.mentionCount,
-          deepLink: $0.deepLink
-        )
-      }
+    try await suggestedEntities().filter { identifiers.contains($0.id) }
   }
 
   func suggestedEntities() async throws -> [SpaceEntity] {
     (WidgetSnapshotStore.load()?.spaces ?? []).map {
-      SpaceEntity(
-        id: $0.id,
-        name: $0.name,
-        unreadCount: $0.unreadCount,
-        mentionCount: $0.mentionCount,
-        deepLink: $0.deepLink
-      )
+      SpaceEntity(id: $0.id, name: $0.name)
     }
   }
 }
@@ -95,8 +76,8 @@ struct DmEntityQuery: EntityQuery {
 
 @available(iOS 17.0, *)
 struct PinnedSpaceIntent: WidgetConfigurationIntent {
-  static var title: LocalizedStringResource = "Pinned Space"
-  static var description = IntentDescription("Choose a Mutualzz space to pin")
+  static var title: LocalizedStringResource = "Space"
+  static var description = IntentDescription("Choose the space to show")
 
   @Parameter(title: "Space")
   var space: SpaceEntity?
@@ -104,24 +85,79 @@ struct PinnedSpaceIntent: WidgetConfigurationIntent {
 
 @available(iOS 17.0, *)
 struct PinnedDmIntent: WidgetConfigurationIntent {
-  static var title: LocalizedStringResource = "Pinned DM"
-  static var description = IntentDescription("Choose a DM to pin")
+  static var title: LocalizedStringResource = "People"
+  static var description = IntentDescription("Choose the chats to show")
 
-  @Parameter(title: "Conversation")
+  @Parameter(title: "First Chat")
   var dm: DmEntity?
+
+  @Parameter(title: "Second Chat (Medium)")
+  var secondDm: DmEntity?
+
+  @Parameter(title: "Third Chat (Medium)")
+  var thirdDm: DmEntity?
+
+  @Parameter(title: "Fourth Chat (Medium)")
+  var fourthDm: DmEntity?
+
+  @Parameter(title: "Show Message Text", default: true)
+  var showMessageText: Bool
+}
+
+@available(iOS 17.0, *)
+struct UpNextIntent: WidgetConfigurationIntent {
+  static var title: LocalizedStringResource = "Up Next"
+  static var description = IntentDescription("Your upcoming events and reminders")
+
+  @Parameter(title: "Show Message Text", default: true)
+  var showMessageText: Bool
+}
+
+@available(iOS 17.0, *)
+struct InboxIntent: WidgetConfigurationIntent {
+  static var title: LocalizedStringResource = "Inbox"
+  static var description = IntentDescription("Your unread messages and mentions")
+
+  @Parameter(title: "Show Message Text", default: true)
+  var showMessageText: Bool
+}
+
+@available(iOS 17.0, *)
+struct MarkInboxItemReadIntent: AppIntent {
+  static var title: LocalizedStringResource = "Mark as Read"
+  static var openAppWhenRun = false
+  static var isDiscoverable = false
+
+  @Parameter(title: "Channel")
+  var channelId: String
+
+  @Parameter(title: "Message")
+  var messageId: String
+
+  init() {}
+
+  init(channelId: String, messageId: String) {
+    self.channelId = channelId
+    self.messageId = messageId
+  }
+
+  func perform() async throws -> some IntentResult {
+    await InboxStore.markRead(channelId: channelId, messageId: messageId)
+    return .result()
+  }
 }
 
 @available(iOS 17.0, *)
 struct MarkTopUnreadIntent: AppIntent {
   static var title: LocalizedStringResource = "Mark Top Unread as Read"
-  static var description = IntentDescription("Mark the top unread Mutualzz channel as read")
+  static var description = IntentDescription("Mark the latest unread Mutualzz conversation as read")
   static var openAppWhenRun = false
   static var isDiscoverable = true
 
   func perform() async throws -> some IntentResult {
-    let channelId = WidgetSnapshotStore.load()?.unread.topChannelId ?? ""
-    guard !channelId.isEmpty else { return .result() }
-    WidgetSnapshotStore.postWidgetAction("markRead:\(channelId)")
+    guard let item = await InboxStore.load()?.items.first else { return .result() }
+    await InboxStore.markRead(channelId: item.channelId, messageId: item.messageId)
+    WidgetCenter.shared.reloadTimelines(ofKind: InboxStore.kind)
     return .result()
   }
 }

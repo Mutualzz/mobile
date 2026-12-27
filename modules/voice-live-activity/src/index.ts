@@ -4,7 +4,32 @@ import {
 } from "expo-modules-core";
 import { Platform } from "react-native";
 
+export type VoiceAudioOutput =
+  | "speaker"
+  | "phone"
+  | "headset"
+  | "bluetooth"
+  | "";
+
+const VOICE_ACTIONS = [
+  "mute",
+  "deafen",
+  "disconnect",
+  "speaker",
+  "startScreenShare",
+  "stopScreenShare",
+] as const;
+
+export type VoiceLiveActivityAction = (typeof VOICE_ACTIONS)[number];
+
 export type VoiceLiveActivityProps = {
+  title: string;
+  channelEmoji: string;
+  channelIconFileName: string;
+  channelIconRounded: boolean;
+  audioOutput: VoiceAudioOutput;
+  canShareScreen: boolean;
+  sharingScreen: boolean;
   channelName: string;
   spaceName: string;
   muted: boolean;
@@ -24,6 +49,8 @@ type NativeModule = {
   isModuleAvailable(): boolean;
   writeWidgetSnapshot?(json: string): void;
   reloadWidgets?(): void;
+  reloadWidget?(kind: string): void;
+  writeWidgetCredentials?(json: string): void;
   start(props: VoiceLiveActivityProps, deepLinkUrl: string): Promise<string>;
   update(props: VoiceLiveActivityProps): Promise<void>;
   end(): Promise<void>;
@@ -108,7 +135,7 @@ export async function endNativeVoiceLiveActivity() {
 }
 
 export function addVoiceLiveActivityActionListener(
-  listener: (action: "mute" | "deafen" | "disconnect") => void,
+  listener: (action: VoiceLiveActivityAction) => void,
 ) {
   if (!native || typeof native.addListener !== "function") {
     return noopSubscription;
@@ -116,13 +143,8 @@ export function addVoiceLiveActivityActionListener(
 
   try {
     return native.addListener("onVoiceLiveActivityAction", (event) => {
-      if (
-        event.action === "mute" ||
-        event.action === "deafen" ||
-        event.action === "disconnect"
-      ) {
-        listener(event.action);
-      }
+      const action = VOICE_ACTIONS.find((name) => name === event.action);
+      if (action) listener(action);
     });
   } catch {
     return noopSubscription;
@@ -144,6 +166,26 @@ export function reloadNativeWidgets() {
     const reload = native?.reloadWidgets;
     if (typeof reload !== "function") return;
     reload.call(native);
+  } catch {
+    return;
+  }
+}
+
+export function reloadNativeWidget(kind: string) {
+  try {
+    const reload = native?.reloadWidget;
+    if (typeof reload !== "function") return;
+    reload.call(native, kind);
+  } catch {
+    return;
+  }
+}
+
+export function writeNativeWidgetCredentials(json: string) {
+  try {
+    const write = native?.writeWidgetCredentials;
+    if (typeof write !== "function") return;
+    write.call(native, json);
   } catch {
     return;
   }

@@ -15,39 +15,40 @@ struct VoiceChannelLiveActivityWidget: Widget {
         )
     } dynamicIsland: { context in
       DynamicIsland {
-        DynamicIslandExpandedRegion(.leading) {
-          VoiceChannelIslandIdentityView(state: context.state)
-        }
-        DynamicIslandExpandedRegion(.center) {
-          EmptyView()
-        }
-        DynamicIslandExpandedRegion(.trailing) {
-          VoiceParticipantAvatarStack(state: context.state, size: 28, maxVisible: 3)
-            .padding(.trailing, 2)
-        }
         DynamicIslandExpandedRegion(.bottom) {
-          VoiceChannelBottomControlsView(state: context.state)
-            .padding(.horizontal, 6)
-            .padding(.bottom, 2)
+          VoiceActivityContent(state: context.state, palette: .island)
+            .padding(.horizontal, 4)
         }
       } compactLeading: {
-        VoiceChannelSpaceIcon(state: context.state, size: 20)
+        VoiceChannelSpaceIcon(state: context.state, size: 24)
       } compactTrailing: {
-        HStack(spacing: 6) {
-          Image(systemName: micSymbol(state: context.state))
-            .foregroundStyle(muteColor(state: context.state))
-          HeadphonesIcon(
-            deafened: context.state.deafened,
-            color: deafenColor(state: context.state),
-            size: 14
-          )
-        }
+        VoiceStatusIcon(state: context.state)
       } minimal: {
-        VoiceChannelSpaceIcon(state: context.state, size: 16)
+        VoiceChannelSpaceIcon(state: context.state, size: 22)
       }
       .widgetURL(URL(string: context.attributes.deepLinkUrl))
       .keylineTint(Color(hex: context.state.accentColor) ?? .purple)
     }
+  }
+}
+
+private struct VoiceActivityPalette {
+  let foreground: Color
+  let background: Color
+  let danger: Color
+
+  static let island = VoiceActivityPalette(
+    foreground: .white,
+    background: .black,
+    danger: Color(red: 0.8, green: 0.27, blue: 0.27)
+  )
+
+  static func themed(_ state: VoiceChannelAttributes.ContentState) -> VoiceActivityPalette {
+    VoiceActivityPalette(
+      foreground: Color(hex: state.textColor) ?? .white,
+      background: Color(hex: state.backgroundColor) ?? .black,
+      danger: Color(hex: state.dangerColor) ?? .red
+    )
   }
 }
 
@@ -56,122 +57,199 @@ private struct VoiceChannelBannerView: View {
   let state: VoiceChannelAttributes.ContentState
 
   var body: some View {
-    VStack(spacing: 10) {
-      HStack(spacing: 12) {
-        VoiceChannelIdentityView(state: state)
+    VoiceActivityContent(state: state, palette: .themed(state))
+      .padding(14)
+  }
+}
+
+@available(iOS 16.2, *)
+private struct VoiceActivityContent: View {
+  let state: VoiceChannelAttributes.ContentState
+  let palette: VoiceActivityPalette
+
+  var body: some View {
+    VStack(spacing: 12) {
+      HStack(spacing: 10) {
+        VoiceChannelSpaceIcon(state: state, size: 40)
+        VoiceChannelTitle(state: state, color: palette.foreground)
           .frame(maxWidth: .infinity, alignment: .leading)
+        VoiceParticipantAvatarStack(state: state, size: 28, maxVisible: 3)
           .layoutPriority(1)
-        VoiceParticipantAvatarStack(state: state, size: 30, maxVisible: 3)
-          .layoutPriority(2)
       }
-      VoiceChannelBottomControlsView(state: state)
-    }
-    .padding(12)
-  }
-}
-
-@available(iOS 16.2, *)
-private struct VoiceChannelIdentityView: View {
-  let state: VoiceChannelAttributes.ContentState
-
-  var body: some View {
-    HStack(spacing: 10) {
-      VoiceChannelSpaceIcon(state: state, size: 36)
-      VoiceChannelTitleStack(state: state)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      VoiceActivityControls(state: state, palette: palette)
     }
   }
 }
 
 @available(iOS 16.2, *)
-private struct VoiceChannelIslandIdentityView: View {
+private struct VoiceChannelTitle: View {
   let state: VoiceChannelAttributes.ContentState
+  let color: Color
 
   var body: some View {
-    HStack(alignment: .center, spacing: 8) {
-      VoiceChannelSpaceIcon(state: state, size: 28)
-      VoiceChannelTitleStack(state: state)
-    }
-    .padding(.leading, 4)
-  }
-}
-
-@available(iOS 16.2, *)
-private struct VoiceChannelTitleStack: View {
-  let state: VoiceChannelAttributes.ContentState
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(state.spaceName.isEmpty ? "Voice" : state.spaceName)
-        .font(.system(size: 15, weight: .bold))
-        .foregroundStyle(Color(hex: state.textColor) ?? .white)
+    HStack(spacing: 5) {
+      if !state.channelEmoji.isEmpty {
+        Text(state.channelEmoji)
+          .font(.system(size: 16))
+      } else if let icon = VoiceLiveActivityBridge.loadIcon(fileName: state.channelIconFileName) {
+        Image(uiImage: icon)
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .frame(width: 20, height: 20)
+          .clipShape(RoundedRectangle(cornerRadius: state.channelIconRounded ? 10 : 0))
+      }
+      Text(state.title)
+        .font(.system(size: 17, weight: .semibold))
+        .foregroundStyle(color)
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .truncationMode(.tail)
-      Text(state.channelName)
-        .font(.system(size: 12))
-        .foregroundStyle(Color(hex: state.mutedTextColor) ?? .gray)
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
         .truncationMode(.tail)
     }
   }
 }
 
 @available(iOS 16.2, *)
-private struct VoiceChannelBottomControlsView: View {
+private struct VoiceActivityControls: View {
   let state: VoiceChannelAttributes.ContentState
+  let palette: VoiceActivityPalette
+
+  private var isMuted: Bool { state.muted || state.deafened }
+
+  private var outputLabel: String {
+    switch state.audioOutput {
+    case "bluetooth", "headset": return "Audio output, headset"
+    case "phone": return "Audio output, phone"
+    default: return "Audio output, speaker"
+    }
+  }
+
+  @ViewBuilder
+  private var outputIcon: some View {
+    if state.audioOutput == "bluetooth" {
+      HStack(spacing: 1) {
+        Image(systemName: "speaker.fill")
+        BluetoothRune()
+          .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+          .frame(width: 8, height: 15)
+      }
+    } else if state.audioOutput == "headset" {
+      Image(systemName: "headphones")
+    } else {
+      Image(systemName: "speaker.wave.2.fill")
+    }
+  }
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 0) {
       Button(intent: VoiceMuteIntent()) {
-        VoiceControlCircle(
-          size: 36,
-          active: state.muted || state.deafened,
-          accent: Color(hex: state.accentColor) ?? .cyan,
-          danger: Color(hex: state.dangerColor) ?? .red,
-          text: Color(hex: state.textColor) ?? .white
-        ) {
+        circle(isOn: isMuted, onColor: palette.danger) {
           Image(systemName: micSymbol(state: state))
-            .font(.system(size: 15, weight: .semibold))
         }
       }
       .buttonStyle(.plain)
+      .accessibilityLabel(isMuted ? "Unmute" : "Mute")
+
+      Spacer(minLength: 4)
 
       Button(intent: VoiceDeafenIntent()) {
-        VoiceControlCircle(
-          size: 36,
-          active: state.deafened,
-          accent: Color(hex: state.accentColor) ?? .cyan,
-          danger: Color(hex: state.dangerColor) ?? .red,
-          text: Color(hex: state.textColor) ?? .white
-        ) {
+        circle(isOn: state.deafened, onColor: palette.danger) {
           HeadphonesIcon(
             deafened: state.deafened,
-            color: state.deafened
-              ? (Color(hex: state.textColor) ?? .white)
-              : (Color(hex: state.accentColor) ?? .cyan),
-            size: 15
+            color: state.deafened ? palette.danger : palette.foreground,
+            size: 19
           )
         }
       }
       .buttonStyle(.plain)
+      .accessibilityLabel(state.deafened ? "Undeafen" : "Deafen")
 
-      Spacer(minLength: 0)
+      if !state.audioOutput.isEmpty {
+        Spacer(minLength: 4)
+        Button(intent: VoiceSpeakerIntent()) {
+          circle(isOn: state.audioOutput != "phone", onColor: palette.background) {
+            outputIcon
+          }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(outputLabel)
+      }
+
+      if state.sharingScreen {
+        Spacer(minLength: 4)
+        Button(intent: VoiceStopScreenShareIntent()) {
+          circle(isOn: true, onColor: palette.background) {
+            Image(systemName: "iphone.and.arrow.forward")
+          }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stop sharing your screen")
+      } else if state.canShareScreen {
+        Spacer(minLength: 4)
+        Button(intent: VoiceStartScreenShareIntent()) {
+          circle(isOn: false, onColor: palette.background) {
+            Image(systemName: "iphone.and.arrow.forward")
+          }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share your screen")
+      }
+
+      Spacer(minLength: 4)
 
       Button(intent: VoiceDisconnectIntent()) {
-        VoiceControlCircle(
-          size: 36,
-          active: true,
-          accent: Color(hex: state.accentColor) ?? .cyan,
-          danger: Color(hex: state.dangerColor) ?? .red,
-          text: Color(hex: state.textColor) ?? .white
-        ) {
-          Image(systemName: "phone.down.fill")
-            .font(.system(size: 14, weight: .semibold))
-        }
+        Image(systemName: "phone.down.fill")
+          .font(.system(size: 18, weight: .semibold))
+          .foregroundStyle(.white)
+          .frame(width: controlDiameter, height: controlDiameter)
+          .background(Circle().fill(palette.danger))
       }
       .buttonStyle(.plain)
+      .accessibilityLabel("Leave voice")
+    }
+  }
+
+  private func circle<Icon: View>(
+    isOn: Bool,
+    onColor: Color,
+    @ViewBuilder icon: () -> Icon
+  ) -> some View {
+    icon()
+      .font(.system(size: 18, weight: .semibold))
+      .foregroundStyle(isOn ? onColor : palette.foreground)
+      .frame(width: controlDiameter, height: controlDiameter)
+      .background(
+        Circle().fill(isOn ? palette.foreground : palette.foreground.opacity(0.13))
+      )
+  }
+}
+
+private let controlDiameter: CGFloat = 46
+
+private struct BluetoothRune: Shape {
+  func path(in rect: CGRect) -> Path {
+    let upper = rect.minY + rect.height * 0.27
+    let lower = rect.minY + rect.height * 0.73
+    var path = Path()
+    path.move(to: CGPoint(x: rect.minX, y: upper))
+    path.addLine(to: CGPoint(x: rect.maxX, y: lower))
+    path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+    path.addLine(to: CGPoint(x: rect.midX, y: rect.minY))
+    path.addLine(to: CGPoint(x: rect.maxX, y: upper))
+    path.addLine(to: CGPoint(x: rect.minX, y: lower))
+    return path
+  }
+}
+
+@available(iOS 16.2, *)
+private struct VoiceStatusIcon: View {
+  let state: VoiceChannelAttributes.ContentState
+
+  var body: some View {
+    if state.deafened {
+      HeadphonesIcon(deafened: true, color: VoiceActivityPalette.island.danger, size: 15)
+    } else {
+      Image(systemName: micSymbol(state: state))
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(state.muted ? VoiceActivityPalette.island.danger : .white)
     }
   }
 }
@@ -247,33 +325,6 @@ private struct VoiceParticipantAvatar: View {
 }
 
 @available(iOS 16.2, *)
-private struct VoiceControlCircle<Content: View>: View {
-  var size: CGFloat = 40
-  let active: Bool
-  let accent: Color
-  let danger: Color
-  let text: Color
-  @ViewBuilder let content: () -> Content
-
-  var body: some View {
-    content()
-      .foregroundStyle(active ? text : accent)
-      .frame(width: size, height: size)
-      .background(
-        Circle()
-          .fill(active ? danger.opacity(0.85) : accent.opacity(0.18))
-      )
-      .overlay(
-        Circle()
-          .strokeBorder(
-            active ? danger.opacity(0.95) : accent.opacity(0.45),
-            lineWidth: 1
-          )
-      )
-  }
-}
-
-@available(iOS 16.2, *)
 private struct VoiceChannelSpaceIcon: View {
   let state: VoiceChannelAttributes.ContentState
   let size: CGFloat
@@ -331,20 +382,4 @@ private struct HeadphonesIcon: View {
 @available(iOS 16.2, *)
 private func micSymbol(state: VoiceChannelAttributes.ContentState) -> String {
   state.muted || state.deafened ? "mic.slash.fill" : "mic.fill"
-}
-
-@available(iOS 16.2, *)
-private func muteColor(state: VoiceChannelAttributes.ContentState) -> Color {
-  if state.muted || state.deafened {
-    return Color(hex: state.dangerColor) ?? .red
-  }
-  return Color(hex: state.accentColor) ?? .cyan
-}
-
-@available(iOS 16.2, *)
-private func deafenColor(state: VoiceChannelAttributes.ContentState) -> Color {
-  if state.deafened {
-    return Color(hex: state.dangerColor) ?? .red
-  }
-  return Color(hex: state.accentColor) ?? .cyan
 }

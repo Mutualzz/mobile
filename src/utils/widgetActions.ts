@@ -1,8 +1,6 @@
-import { ChannelType } from "@mutualzz/types";
 import { Linking, Platform } from "react-native";
 import type { AppStore } from "@stores/App.store";
 import { addWidgetActionListener, noopSubscription } from "voice-live-activity";
-import { publishWidgetSnapshot } from "@utils/widgetSnapshot";
 
 export function bindWidgetActionHandlers(app: AppStore) {
   if (Platform.OS !== "ios") {
@@ -23,29 +21,9 @@ export function bindWidgetActionHandlers(app: AppStore) {
           );
         });
         if (!snapshotChannel) return;
-        const isDm =
-          snapshotChannel.type === ChannelType.DM ||
-          snapshotChannel.type === ChannelType.GroupDM;
         void Linking.openURL(
-          isDm
-            ? `com.mutualzz.app://@me/${snapshotChannel.id}`
-            : `com.mutualzz.app://spaces/channel/${snapshotChannel.id}`,
+          `com.mutualzz.app:///widget?channelId=${snapshotChannel.id}`,
         );
-        return;
-      }
-
-      if (action.startsWith("markRead:")) {
-        const channelId = action.slice("markRead:".length);
-        if (!channelId) return;
-        const readState = app.readStates.get(channelId);
-        const ack = readState?.ack?.();
-        if (ack && typeof ack.finally === "function") {
-          void ack.finally(() => {
-            publishWidgetSnapshot(app);
-          });
-        } else {
-          publishWidgetSnapshot(app);
-        }
       }
     });
   } catch {

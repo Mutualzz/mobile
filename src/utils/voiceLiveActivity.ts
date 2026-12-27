@@ -14,6 +14,9 @@ interface VoiceLiveActivityHandlers {
   toggleMute: () => void;
   toggleDeaf: () => void;
   disconnect: () => void;
+  toggleSpeaker: () => void;
+  startScreenShare: () => void;
+  stopScreenShare: () => void;
 }
 
 const logger = new Logger({ tag: "VoiceLiveActivity" });
@@ -41,13 +44,21 @@ function ensureInteractionListener() {
     }
     if (action === "disconnect") {
       handlers.disconnect();
+      return;
     }
+    if (action === "speaker") {
+      handlers.toggleSpeaker();
+      return;
+    }
+    if (action === "startScreenShare") {
+      handlers.startScreenShare();
+      return;
+    }
+    handlers.stopScreenShare();
   });
 }
 
-export function bindVoiceLiveActivityHandlers(
-  next: VoiceLiveActivityHandlers,
-) {
+export function bindVoiceLiveActivityHandlers(next: VoiceLiveActivityHandlers) {
   handlers = next;
   ensureInteractionListener();
 }
