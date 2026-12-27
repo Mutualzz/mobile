@@ -112,7 +112,6 @@ const ProfileStepForm = observer(
           displayNameStyle: form.displayNameStyle,
           badgeSettings: form.badgeSettings,
           blocks: form.blocks,
-          mobileBlocks: profile.mobileBlocks,
         });
         if (savedProfile) editor.load(formFromProfile(savedProfile));
         return !!savedProfile;

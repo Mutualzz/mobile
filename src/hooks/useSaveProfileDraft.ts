@@ -2,6 +2,7 @@ import {
   prepareMobileBlocksForSave,
   validateMobileBlocksForSave,
 } from "@components/Profile/widgets/editor/profileWidgetEditor.utils";
+import { applyMobileWidgets } from "@components/Profile/widgets/profileWidgetModel";
 import { useAppStore } from "@hooks/useStores";
 import { getErrorMessage } from "@utils/errors";
 import { findCustomEmojiByLabel } from "@utils/expressions";
@@ -40,6 +41,10 @@ export const useSaveProfileDraft = () => {
       const expandedBio = expandCustomEmojiShortcodes(form.bio.trim(), (name) =>
         findCustomEmojiByLabel(app.expressions.all, name, account.id),
       );
+      const { blocks, mobileLayout } = applyMobileWidgets(
+        form.blocks,
+        prepareMobileBlocksForSave(form.mobileBlocks),
+      );
       const musicChanged = !sameProfileMusicDraft(
         form.music,
         createProfileMusicDraft(profile.profileMusic),
@@ -60,8 +65,8 @@ export const useSaveProfileDraft = () => {
         typingText: form.typingText,
         badgeSettings: form.badgeSettings,
         ...(musicChanged ? buildProfileMusicSaveFields(form.music) : {}),
-        blocks: form.blocks,
-        mobileBlocks: prepareMobileBlocksForSave(form.mobileBlocks),
+        blocks,
+        mobileLayout,
       });
 
       if (savedProfile) editor.load(formFromProfile(savedProfile));

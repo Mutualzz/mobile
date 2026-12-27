@@ -1,6 +1,6 @@
 import { ChannelName } from "@components/Channel/ChannelName";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { ChatHeaderBackButton } from "@components/Chat/ChatHeader";
 import { KeyboardAwareView } from "@components/Keyboard/KeyboardAwareView";
 import { NativeBaseline } from "@components/NativeBaseline/NativeBaseline";
@@ -83,11 +83,7 @@ const ResultIcon = observer(({ result }: { result: QuickSwitcherResult }) => {
         },
       ]}
     >
-      <ChannelIcon
-        type={channel.type}
-        isForumPost={channel.isForumPost}
-        size={18}
-      />
+      <ChannelInlineIcon channel={channel} size={18} />
     </View>
   );
 });

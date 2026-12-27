@@ -6,7 +6,13 @@ import { MemberListPanel } from "@components/MemberList/MemberListPanel";
 import { ChatPanels } from "@components/Navigation/ChatPanels";
 import { SpaceLockdownOverlay } from "@components/Space/SpaceLockdownOverlay";
 import { SpaceLockdownGuard } from "@components/Space/SpaceLockdownGuard";
+import { spaceSettingsHref } from "@components/Space/sheet/SpaceSettingsNavContent";
 import { SpacesSidebar } from "@components/Space/SpacesSidebar";
+import { SpaceOnboardingFlow } from "@components/SpaceOnboarding/SpaceOnboardingFlow";
+import { onboardingPreview } from "@components/SpaceOnboarding/onboardingPreview";
+import { getLiveOnboardingSession } from "@components/SpaceOnboarding/onboardingSession";
+import { useTrackGuideChannelView } from "@components/SpaceGuide/useSpaceGuide";
+import { useSpaceOnboardingGate } from "@components/SpaceOnboarding/useSpaceOnboarding";
 import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
@@ -30,6 +36,13 @@ const SpacesDrawerLayout = () => {
   const router = useRouter();
   const navigation = useNavigation();
   const activeSpace = app.spaces.active;
+  const onboardingGate = useSpaceOnboardingGate(activeSpace);
+  const onboardingSession = activeSpace
+    ? (onboardingGate.preview?.session ??
+      getLiveOnboardingSession(activeSpace.id))
+    : null;
+  const showOnboarding =
+    !!activeSpace && !!onboardingGate.onboarding && !!onboardingSession;
   const pathname = usePathname();
   const openVoiceSheet = useVoiceSheet();
   const { spaceId, channelId, bridgeId, voice } = useLocalSearchParams<{
@@ -38,6 +51,10 @@ const SpacesDrawerLayout = () => {
     bridgeId?: string;
     voice?: string;
   }>();
+  useTrackGuideChannelView(
+    activeSpace,
+    showOnboarding ? null : (channelId ?? null),
+  );
   const onBridgeRoute = pathname.includes("/bridges/") || Boolean(bridgeId);
   const lastSyncedChannelIdRef = useRef<string | undefined>(undefined);
   const syncedSpaceIdRef = useRef<string | undefined>(undefined);
@@ -99,7 +116,6 @@ const SpacesDrawerLayout = () => {
         (bridgeId ? app.bridgeChat.spaceIdByBridge.get(bridgeId) : undefined);
       if (bridgeSpaceId) {
         app.spaces.setActive(bridgeSpaceId);
-        app.spaces.setSidebarTab(bridgeSpaceId, "bridges");
       }
       return;
     }
@@ -238,6 +254,26 @@ const SpacesDrawerLayout = () => {
     app.setChatPanel("spaces", routePanel);
   }, [app, panelRouteKey, routePanel]);
 
+  const activeSpaceId = activeSpace?.id;
+  useEffect(() => {
+    if (
+      onboardingPreview.active &&
+      onboardingPreview.active.spaceId !== activeSpaceId
+    )
+      onboardingPreview.cancel();
+  }, [activeSpaceId]);
+
+  const exitOnboardingPreview = useCallback(() => {
+    if (!activeSpaceId) return;
+    onboardingPreview.exit();
+    navigate(spaceSettingsHref(activeSpaceId, "onboarding"));
+  }, [activeSpaceId, navigate]);
+
+  const onboardingSpaceId = showOnboarding ? activeSpace?.id : undefined;
+  useEffect(() => {
+    if (onboardingSpaceId) app.setChatPanel("spaces", "chat");
+  }, [app, onboardingSpaceId]);
+
   const handlePanelChange = useCallback(
     (panel: ChatPanel) => {
       if (panel !== "chat" || bridgeId) return;
@@ -263,7 +299,9 @@ const SpacesDrawerLayout = () => {
       scope="spaces"
       initialPanel={routePanel}
       onPanelChange={handlePanelChange}
-      rightEnabled={Boolean(membersChannel) && !activeSpace?.isNsfwLocked}
+      rightEnabled={
+        Boolean(membersChannel) && !activeSpace?.isNsfwLocked && !showOnboarding
+      }
       onRightPanelPrefetch={prefetchMembers}
       rightPanel={
         membersChannel ? (
@@ -286,6 +324,18 @@ const SpacesDrawerLayout = () => {
           <Box style={{ flex: 1, position: "relative" }}>
             {activeSpace?.isNsfwLocked ? (
               <NsfwLockedNotice kind="space" compact />
+            ) : showOnboarding &&
+              activeSpace &&
+              onboardingGate.onboarding &&
+              onboardingSession ? (
+              <SpaceOnboardingFlow
+                space={activeSpace}
+                onboarding={onboardingGate.onboarding}
+                session={onboardingSession}
+                preview={!!onboardingGate.preview}
+                showSplash={false}
+                onExitPreview={exitOnboardingPreview}
+              />
             ) : (
               <ChannelList />
             )}
@@ -305,6 +355,17 @@ const SpacesDrawerLayout = () => {
               app.bridgeChat.spaceIdByBridge.get(bridgeId) ??
               activeSpace?.id
             }
+          />
+        ) : showOnboarding &&
+          activeSpace &&
+          onboardingGate.onboarding &&
+          onboardingSession ? (
+          <SpaceOnboardingFlow
+            space={activeSpace}
+            onboarding={onboardingGate.onboarding}
+            session={onboardingSession}
+            preview={!!onboardingGate.preview}
+            onExitPreview={exitOnboardingPreview}
           />
         ) : (
           <ChannelContentPane />

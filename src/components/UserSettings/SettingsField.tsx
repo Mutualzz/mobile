@@ -1,7 +1,14 @@
 import { Button } from "@components/Button";
 import { IconButton } from "@components/IconButton";
 import { Paper } from "@components/Paper";
-import { Box, Divider, Slider, Switch, Typography } from "@mutualzz/ui-native";
+import {
+  Box,
+  Divider,
+  Radio,
+  Slider,
+  Switch,
+  Typography,
+} from "@mutualzz/ui-native";
 import {
   Pressable,
   ScrollView,
@@ -314,6 +321,47 @@ export function SettingsToggleRow({
         <Switch checked={checked} disabled={disabled} onChange={onChange} />
       </Box>
     </Box>
+  );
+}
+
+export function SettingsRadioRow({
+  title,
+  description,
+  selected,
+  disabled,
+  onSelect,
+}: {
+  title: string;
+  description?: ReactNode;
+  selected: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onSelect}
+      style={{ opacity: disabled ? 0.5 : 1 }}
+    >
+      <Box
+        flexDirection="row"
+        justifyContent="space-between"
+        alignItems="center"
+        gap={1}
+      >
+        <SettingsRowText title={title} description={description} />
+        <Radio
+          checked={selected}
+          disabled={disabled}
+          color={selected ? "primary" : "neutral"}
+          variant="outlined"
+          size="sm"
+          onChange={() => onSelect()}
+        />
+      </Box>
+    </Pressable>
   );
 }
 

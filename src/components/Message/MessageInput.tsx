@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { useExpressionPickerSheet } from "@components/Expression/ExpressionPicker";
 import { TimestampPickerPage } from "@components/Expression/TimestampPickerPage";
@@ -11,6 +12,7 @@ import {
   FileIcon,
   ImagesIcon,
   CalendarPlusIcon,
+  ChatsCircleIcon,
   ClockIcon,
   FileArrowUpIcon,
   PaperPlaneTiltIcon,
@@ -21,6 +23,10 @@ import {
   TextAaIcon,
   XIcon,
 } from "phosphor-react-native";
+import {
+  timedOutUntilIn,
+  verificationBlockIn,
+} from "@components/Message/TimeoutNotice";
 import { useAppStore } from "@hooks/useStores";
 import { useComposerSafePadding } from "@hooks/useKeyboardOffset";
 import {
@@ -39,7 +45,11 @@ import type { Message } from "@stores/objects/Message";
 import type { Expression } from "@stores/objects/Expression";
 import type { GifResult } from "@utils/gifs";
 import { resolveGifSendUrl } from "@utils/gifs";
-import { formatRestError, getRetryAfterSeconds } from "@mutualzz/client";
+import {
+  formatRestError,
+  getRetryAfterSeconds,
+  isAutoModBlockError,
+} from "@mutualzz/client";
 import { expandCustomEmojiShortcodes } from "@utils/markdown/composerQueries";
 import {
   findCustomEmojiByLabel,
@@ -69,6 +79,7 @@ import {
   GatewayOpcodes,
   MessageType,
 } from "@mutualzz/types";
+import { useCreateThreadPage } from "@components/Thread/CreateThreadPage";
 import { observer } from "mobx-react-lite";
 import { useEffect, useRef, useState } from "react";
 import Animated, {
@@ -79,7 +90,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
-import { Image, Keyboard, Pressable, type View } from "react-native";
+import { Image, Keyboard, Pressable, type View, Platform } from "react-native";
 import { recordSendFlight } from "@utils/sendFlight";
 import {
   schedulePresetLabel,
@@ -103,6 +114,7 @@ import {
   UPLOAD_QUOTA_QUERY_KEY,
   useUploadQuota,
 } from "@hooks/useUploadQuota";
+import { canPreviewImage, withJxlType } from "@utils/jxl";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 
@@ -113,6 +125,7 @@ const ACCEPTED_FILE_TYPES = [
   "image/png",
   "image/gif",
   "image/webp",
+  "image/jxl",
   "video/mp4",
   "video/webm",
   "audio/mpeg",
@@ -122,6 +135,10 @@ const ACCEPTED_FILE_TYPES = [
   "text/plain",
 ];
 const ACCEPTED_FILE_TYPE_SET = new Set(ACCEPTED_FILE_TYPES);
+const PICKER_FILE_TYPES =
+  Platform.OS === "android"
+    ? [...ACCEPTED_FILE_TYPES, "application/octet-stream"]
+    : ACCEPTED_FILE_TYPES;
 const MAX_ATTACHMENT_SIZE = 100 * 1024 * 1024;
 
 interface PickedAttachment {
@@ -140,6 +157,7 @@ function extensionForAttachmentMime(mime: string, isVideo: boolean) {
   if (mime.includes("png")) return "png";
   if (mime.includes("gif")) return "gif";
   if (mime.includes("webp")) return "webp";
+  if (mime.includes("jxl")) return "jxl";
   if (mime.includes("heic") || mime.includes("heif")) return "heic";
   return "jpg";
 }
@@ -208,6 +226,7 @@ interface ComposerPlusPageProps extends UploadSourcePageProps {
   canAttachFiles: boolean;
   scheduleOptions: () => PickTimeOptions;
   onInsertTimestamp: (raw: string) => void;
+  threadParent?: Channel;
 }
 
 const ComposerPlusPage = ({
@@ -216,10 +235,12 @@ const ComposerPlusPage = ({
   onPickFiles,
   scheduleOptions,
   onInsertTimestamp,
+  threadParent,
 }: ComposerPlusPageProps) => {
   const { t } = useTranslation("chat");
   const page = useSheetPage();
   const openPickTime = usePickTimePage();
+  const openCreateThread = useCreateThreadPage();
 
   const openUploadSources = () =>
     page.push(
@@ -243,6 +264,14 @@ const ComposerPlusPage = ({
               icon={FileArrowUpIcon}
               caret
               onPress={openUploadSources}
+            />
+          ) : null}
+          {threadParent ? (
+            <SheetRow
+              label={t("threads.create")}
+              icon={ChatsCircleIcon}
+              caret
+              onPress={() => openCreateThread(threadParent)}
             />
           ) : null}
           <SheetRow
@@ -316,21 +345,13 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
   }, [editingMessageId]);
 
   const draftLoadedRef = useRef(false);
-  const draftStateRef = useRef({
-    content: "",
-    entities: [] as MentionEntity[],
-    stickers: [] as Expression[],
-    attachments: [] as PickedAttachment[],
-    editing: false,
-  });
-
-  draftStateRef.current = {
+  const draftStateRef = useLatestRef({
     content,
     entities,
     stickers,
     attachments,
     editing: !!editingMessage,
-  };
+  });
 
   const persistDraft = (accountId: string, channelId: string) => {
     const current = draftStateRef.current;
@@ -681,7 +702,7 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
         const name = resolvePickedAttachmentName(a.fileName, type, isVideo);
         return {
           uri: a.uri,
-          type,
+          type: withJxlType(type, name),
           name,
           size: a.fileSize ?? undefined,
           spoiler: false,
@@ -696,7 +717,7 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
     if (attachments.length >= MAX_ATTACHMENTS) return;
 
     const result = await DocumentPicker.getDocumentAsync({
-      type: ACCEPTED_FILE_TYPES,
+      type: PICKER_FILE_TYPES,
       multiple: true,
       copyToCacheDirectory: true,
     });
@@ -704,19 +725,18 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
     if (result.canceled) return;
 
     const next = result.assets
-      .filter(
-        (asset) =>
-          !!asset.mimeType &&
-          ACCEPTED_FILE_TYPE_SET.has(asset.mimeType) &&
-          (asset.size ?? 0) <= MAX_ATTACHMENT_SIZE,
-      )
       .map((asset) => ({
         uri: asset.uri,
-        type: asset.mimeType ?? "application/octet-stream",
+        type: withJxlType(asset.mimeType ?? "", asset.name),
         name: asset.name,
         size: asset.size ?? undefined,
         spoiler: false,
-      }));
+      }))
+      .filter(
+        (file) =>
+          ACCEPTED_FILE_TYPE_SET.has(file.type) &&
+          (file.size ?? 0) <= MAX_ATTACHMENT_SIZE,
+      );
 
     setAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
   };
@@ -837,6 +857,11 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
       if (retryAfterSeconds) channel.startSlowmode(retryAfterSeconds);
       else if (slowmodeApplies) channel.clearSlowmode();
 
+      if (isAutoModBlockError(e)) {
+        msg.delete();
+        return;
+      }
+
       const error = formatRestError(e, t("unknownError"));
 
       msg.fail(error);
@@ -915,6 +940,10 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
 
   const openSchedulePicker = () => openPickTime(scheduleOptions());
 
+  const canCreateThread =
+    channel.type === ChannelType.Text &&
+    !!channel.space?.members.me?.canCreateThread(channel);
+
   const openPlusSheet = () =>
     openSheetPage(
       <ComposerPlusPage
@@ -923,6 +952,7 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
         onPickFiles={() => void pickFiles()}
         scheduleOptions={scheduleOptions}
         onInsertTimestamp={insertTimestamp}
+        threadParent={canCreateThread ? channel : undefined}
       />,
       {
         key: `composer-plus-${channel.id}`,
@@ -1020,6 +1050,18 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
 
   const placeholder = (() => {
     if (denySendingMessages) {
+      const timedOutUntil = isDM ? null : timedOutUntilIn(app, channel);
+      if (timedOutUntil)
+        return t("composer.placeholder.timedOut", {
+          date: dayjs(timedOutUntil).format("MMM D, YYYY h:mm A"),
+        });
+      const verificationBlock = isDM ? null : verificationBlockIn(app, channel);
+      if (verificationBlock)
+        return verificationBlock.reason === "rules"
+          ? t("composer.placeholder.acceptRules")
+          : verificationBlock.reason === "email"
+            ? t("composer.placeholder.verifyEmail")
+            : t("composer.placeholder.verificationWait");
       return isDM
         ? t("composer.placeholder.blocked")
         : t("composer.placeholder.noPermission");
@@ -1221,27 +1263,25 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
               const isSpoiler = file.spoiler ?? false;
               const previewSize = feedSizes.sticker;
               const canMarkSpoiler = isImage || isVideo;
+              const hasPreview = canPreviewImage(file.type) || isVideo;
 
               return (
                 <Box
                   key={`${file.uri}-${index}`}
                   style={{
                     position: "relative",
-                    width: isImage || isVideo ? previewSize : undefined,
-                    height: isImage || isVideo ? previewSize : undefined,
-                    maxWidth:
-                      isImage || isVideo
-                        ? undefined
-                        : scaledLayoutSize(160, fontScale, 1.75),
-                    paddingVertical:
-                      isImage || isVideo
-                        ? 0
-                        : scaledLayoutSize(6, fontScale, 1.35),
-                    paddingHorizontal:
-                      isImage || isVideo
-                        ? 0
-                        : scaledLayoutSize(10, fontScale, 1.35),
-                    borderRadius: isImage || isVideo ? 10 : 999,
+                    width: hasPreview ? previewSize : undefined,
+                    height: hasPreview ? previewSize : undefined,
+                    maxWidth: hasPreview
+                      ? undefined
+                      : scaledLayoutSize(160, fontScale, 1.75),
+                    paddingVertical: hasPreview
+                      ? 0
+                      : scaledLayoutSize(6, fontScale, 1.35),
+                    paddingHorizontal: hasPreview
+                      ? 0
+                      : scaledLayoutSize(10, fontScale, 1.35),
+                    borderRadius: hasPreview ? 10 : 999,
                     overflow: "hidden",
                     backgroundColor: theme.colors.surface,
                     alignItems: "center",
@@ -1250,7 +1290,7 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
                     gap: 6,
                   }}
                 >
-                  {isImage || isVideo ? (
+                  {hasPreview ? (
                     <>
                       <Image
                         source={{ uri: file.uri }}
@@ -1283,11 +1323,22 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
                     </>
                   ) : (
                     <>
-                      <FileIcon
-                        size={14}
-                        weight="fill"
-                        color={theme.colors.info}
-                      />
+                      {canMarkSpoiler ? (
+                        <IconButton
+                          padding={2}
+                          color={isSpoiler ? "warning" : undefined}
+                          onPress={() => toggleAttachmentSpoiler(index)}
+                          accessibilityLabel={t("composer.markAsSpoiler")}
+                        >
+                          <EyeSlashIcon size={12} weight="fill" />
+                        </IconButton>
+                      ) : (
+                        <FileIcon
+                          size={14}
+                          weight="fill"
+                          color={theme.colors.info}
+                        />
+                      )}
                       <Typography
                         level="body-xs"
                         truncate="single"
@@ -1299,7 +1350,7 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
                       </Typography>
                     </>
                   )}
-                  {canMarkSpoiler && (
+                  {canMarkSpoiler && hasPreview && (
                     <IconButton
                       padding={4}
                       color={isSpoiler ? "warning" : undefined}

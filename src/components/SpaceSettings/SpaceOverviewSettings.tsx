@@ -1,20 +1,28 @@
 import { NsfwFlagToggle } from "@components/Space/NsfwFlagToggle";
 import { SettingsDraft } from "@contexts/SettingsDrafts.context";
-import { MarkdownInput } from "@components/Markdown/MarkdownInput/MarkdownInput";
 import { Button } from "@components/Button";
-import { Paper } from "@components/Paper";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
-import { SettingsCard } from "@components/UserSettings/SettingsField";
-import { SpaceLanguageField } from "./profile/SpaceLanguageField";
+import {
+  SettingsCard,
+  SettingsRadioRow,
+  SettingsSection,
+  SettingsSelectRow,
+  SettingsToggleRow,
+} from "@components/UserSettings/SettingsField";
+import { ChannelName } from "@components/Channel/ChannelName";
+import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
+import { systemChannelFlags as systemChannelFlagBits } from "@mutualzz/bitfield";
 import { useAppStore } from "@hooks/useStores";
-import type { APISpace, HttpException } from "@mutualzz/types";
+import {
+  type APISpace,
+  DEFAULT_NOTIFICATION_LEVEL,
+  type HttpException,
+  NotificationLevel,
+} from "@mutualzz/types";
 import { Box, InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
 import type { Space } from "@stores/objects/Space";
-import type { Selection } from "@utils/markdown/types";
-import {
-  useScaledDescriptionMinHeight,
-  useScaledSquareSize,
-} from "@utils/accessibilityLayout";
+import { useScaledSquareSize } from "@utils/accessibilityLayout";
 import { CameraIcon, TrashIcon } from "phosphor-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { observer } from "mobx-react-lite";
@@ -26,6 +34,8 @@ import { useTranslation } from "react-i18next";
 interface Props {
   space: Space;
 }
+
+const NO_SYSTEM_CHANNEL = "none";
 
 function extensionForMime(mime: string) {
   if (mime.includes("png")) return "png";
@@ -41,15 +51,16 @@ export const SpaceOverviewSettings = observer(({ space }: Props) => {
   const app = useAppStore();
   const { theme } = useTheme();
   const spaceIconSize = useScaledSquareSize(80);
-  const descriptionMinHeight = useScaledDescriptionMinHeight(100);
 
   const [name, setName] = useState(space.name);
-  const [description, setDescription] = useState(space.description ?? "");
-  const [locale, setLocale] = useState(space.locale);
-  const [descriptionSelection, setDescriptionSelection] = useState<Selection>({
-    start: 0,
-    end: 0,
-  });
+  const [systemChannelId, setSystemChannelId] = useState(space.systemChannelId);
+  const [systemChannelFlags, setSystemChannelFlags] = useState(
+    space.systemChannelFlags,
+  );
+  const [defaultNotificationLevel, setDefaultNotificationLevel] = useState(
+    space.defaultNotificationLevel,
+  );
+  const openOptions = useSettingsOptionSheet();
   const [imageFile, setImageFile] = useState<string | null>(null);
   const [imageMime, setImageMime] = useState("image/jpeg");
   const [removeIcon, setRemoveIcon] = useState(false);
@@ -57,16 +68,58 @@ export const SpaceOverviewSettings = observer(({ space }: Props) => {
 
   const hasChanges =
     name.trim() !== space.name ||
-    (description ?? "") !== (space.description ?? "") ||
     imageFile !== null ||
     removeIcon ||
-    locale !== space.locale;
+    systemChannelId !== space.systemChannelId ||
+    systemChannelFlags !== space.systemChannelFlags ||
+    defaultNotificationLevel !== space.defaultNotificationLevel;
+
+  const textChannels = space.channels.filter(
+    (channel) => channel.isTextChannel,
+  );
+  const systemChannel = systemChannelId
+    ? textChannels.find((channel) => channel.id === systemChannelId)
+    : undefined;
+
+  const isFlagOn = (flag: keyof typeof systemChannelFlagBits) =>
+    (systemChannelFlags & systemChannelFlagBits[flag]) !== 0;
+
+  const setFlag = (flag: keyof typeof systemChannelFlagBits, on: boolean) =>
+    setSystemChannelFlags((current) =>
+      on
+        ? current | systemChannelFlagBits[flag]
+        : current & ~systemChannelFlagBits[flag],
+    );
+
+  const openSystemChannelPicker = () =>
+    openOptions({
+      key: `system-channel-${space.id}`,
+      title: t("systemMessages.channel"),
+      caption: t("systemMessages.channelDescription"),
+      options: [
+        { value: NO_SYSTEM_CHANNEL, label: t("systemMessages.none") },
+        ...textChannels.map((channel) => ({
+          value: channel.id,
+          label: `#${markdownToPlainText(channel.name)}`,
+          labelNode: (
+            <ChannelName
+              hash
+              name={channel.name}
+              spaceId={channel.spaceId}
+              level="body-md"
+            />
+          ),
+        })),
+      ],
+      selected: systemChannelId ?? NO_SYSTEM_CHANNEL,
+      onSelect: (value) =>
+        setSystemChannelId(value === NO_SYSTEM_CHANNEL ? null : value),
+    });
 
   const { mutate: saveProfile, isPending: saving } = useMutation({
     mutationFn: async () => {
       const formData = new FormData();
       formData.append("name", name.trim());
-      formData.append("description", description);
 
       if (removeIcon) {
         formData.append("icon", "");
@@ -78,13 +131,27 @@ export const SpaceOverviewSettings = observer(({ space }: Props) => {
         } as unknown as Blob);
       }
 
-      if (locale !== space.locale) formData.append("locale", locale ?? "");
+      if (systemChannelId !== space.systemChannelId)
+        formData.append("systemChannelId", systemChannelId ?? "");
+
+      if (systemChannelFlags !== space.systemChannelFlags)
+        formData.append("systemChannelFlags", String(systemChannelFlags));
+
+      if (defaultNotificationLevel !== space.defaultNotificationLevel)
+        formData.append(
+          "defaultNotificationLevel",
+          String(defaultNotificationLevel),
+        );
 
       return app.rest.patchFormData<APISpace>(`/spaces/${space.id}`, formData);
     },
     onSuccess: (updated) => {
       space.update(updated);
-      setLocale(updated.locale ?? null);
+      setSystemChannelId(updated.systemChannelId ?? null);
+      setSystemChannelFlags(updated.systemChannelFlags ?? 0);
+      setDefaultNotificationLevel(
+        updated.defaultNotificationLevel ?? DEFAULT_NOTIFICATION_LEVEL,
+      );
       setImageFile(null);
       setImageMime("image/jpeg");
       setRemoveIcon(false);
@@ -244,44 +311,66 @@ export const SpaceOverviewSettings = observer(({ space }: Props) => {
         />
       </Box>
 
-      <Box style={{ gap: 8 }}>
-        <Typography level="body-sm" weight={600}>
-          {t("profile.description")}
-        </Typography>
-        <Paper
-          style={{
-            padding: 8,
-            borderRadius: 12,
-            minHeight: descriptionMinHeight,
-          }}
-          elevation={app.settings?.preferEmbossed ? 2 : 0}
-        >
-          <MarkdownInput
-            paddingLeft={14}
-            paddingRight={14}
-            paddingTop={12}
-            paddingBottom={12}
-            value={description}
-            onChange={setDescription}
-            selection={descriptionSelection}
-            onChangeSelection={setDescriptionSelection}
-            placeholder={t("profile.descriptionPlaceholder")}
-            editable={!saving}
-            enableMentions={false}
-            enableEmoticons={false}
-            enableEmojiAutocomplete={false}
-            elevation={0}
-          />
-        </Paper>
-      </Box>
-
       <SettingsCard>
-        <SpaceLanguageField
-          locale={locale}
-          onChange={setLocale}
+        <SettingsSelectRow
+          title={t("systemMessages.channel")}
+          description={t("systemMessages.channelDescription")}
+          value={
+            systemChannel
+              ? `#${markdownToPlainText(systemChannel.name)}`
+              : t("systemMessages.none")
+          }
+          valueNode={
+            systemChannel ? (
+              <ChannelName
+                hash
+                name={systemChannel.name}
+                spaceId={systemChannel.spaceId}
+                level="body-sm"
+              />
+            ) : undefined
+          }
           disabled={saving}
+          onPress={openSystemChannelPicker}
+        />
+        <SettingsToggleRow
+          title={t("systemMessages.joinMessages")}
+          checked={!isFlagOn("SuppressJoinNotifications")}
+          disabled={saving || !systemChannelId}
+          onChange={(checked) => setFlag("SuppressJoinNotifications", !checked)}
+        />
+        <SettingsToggleRow
+          title={t("systemMessages.waveButton")}
+          description={t("systemMessages.waveButtonDescription")}
+          checked={!isFlagOn("SuppressJoinNotificationReplies")}
+          disabled={
+            saving || !systemChannelId || isFlagOn("SuppressJoinNotifications")
+          }
+          onChange={(checked) =>
+            setFlag("SuppressJoinNotificationReplies", !checked)
+          }
         />
       </SettingsCard>
+
+      <SettingsSection
+        title={t("defaultNotifications.title")}
+        description={t("defaultNotifications.description")}
+      >
+        <SettingsRadioRow
+          title={t("defaultNotifications.all")}
+          selected={defaultNotificationLevel === NotificationLevel.All}
+          disabled={saving}
+          onSelect={() => setDefaultNotificationLevel(NotificationLevel.All)}
+        />
+        <SettingsRadioRow
+          title={t("defaultNotifications.mentions")}
+          selected={defaultNotificationLevel === NotificationLevel.Mentions}
+          disabled={saving}
+          onSelect={() =>
+            setDefaultNotificationLevel(NotificationLevel.Mentions)
+          }
+        />
+      </SettingsSection>
 
       <NsfwFlagToggle kind="space" space={space} />
 
@@ -298,8 +387,9 @@ export const SpaceOverviewSettings = observer(({ space }: Props) => {
         onSave={() => saveProfile()}
         onReset={() => {
           setName(space.name);
-          setDescription(space.description ?? "");
-          setLocale(space.locale);
+          setSystemChannelId(space.systemChannelId);
+          setSystemChannelFlags(space.systemChannelFlags);
+          setDefaultNotificationLevel(space.defaultNotificationLevel);
           clearImage();
           setRemoveIcon(false);
           setError(null);

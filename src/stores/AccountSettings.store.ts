@@ -37,6 +37,7 @@ export class AccountSettingsStore {
   pushMentions = true;
   shareActivity = true;
   shareRecentActivity = true;
+  shareSpaceInsights = true;
   spacePositions: ObservableOrderedSet<string>;
   favoriteEmojis = observable.array<string>([]);
   favoriteGifs = observable.array<string>([]);
@@ -71,6 +72,7 @@ export class AccountSettingsStore {
   showRoleColorsInMessages =
     DEFAULT_CLIENT_PREFERENCES.showRoleColorsInMessages;
   showRoleIcons = DEFAULT_CLIENT_PREFERENCES.showRoleIcons;
+  profileEditorTourSeen = DEFAULT_CLIENT_PREFERENCES.profileEditorTourSeen;
   lastSeenChangelogId: Snowflake | null = null;
   onboardingStep: OnboardingStep | null = null;
   nsfwEnabled = false;
@@ -127,6 +129,7 @@ export class AccountSettingsStore {
     this.pushMentions = settings.pushMentions ?? true;
     this.shareActivity = settings.shareActivity ?? true;
     this.shareRecentActivity = settings.shareRecentActivity ?? true;
+    this.shareSpaceInsights = settings.shareSpaceInsights ?? true;
     this.favoriteEmojis.replace(settings.favoriteEmojis ?? []);
     this.favoriteGifs.replace(settings.favoriteGifs ?? []);
     this.favoriteStickers.replace(settings.favoriteStickers ?? []);
@@ -156,6 +159,7 @@ export class AccountSettingsStore {
     this.defaultMemberListVisible = settings.defaultMemberListVisible;
     this.showRoleColorsInMessages = settings.showRoleColorsInMessages;
     this.showRoleIcons = settings.showRoleIcons;
+    this.profileEditorTourSeen = settings.profileEditorTourSeen;
     this.lastSeenChangelogId = settings.lastSeenChangelogId ?? null;
   }
 
@@ -334,6 +338,10 @@ export class AccountSettingsStore {
 
   setShareRecentActivity(value: boolean) {
     this.shareRecentActivity = value;
+  }
+
+  setShareSpaceInsights(value: boolean) {
+    this.shareSpaceInsights = value;
   }
 
   toggleFavoriteEmoji(unified: string, skinTone: string | null = null) {

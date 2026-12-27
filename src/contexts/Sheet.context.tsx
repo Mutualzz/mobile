@@ -1,8 +1,11 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import type {
   SheetApi,
   SheetPageEntry,
   SheetPageOptions,
   SheetPageScope,
+  SheetPageSize,
+  SheetPresentation,
   SheetTransition,
   SheetTransitionKind,
 } from "@components/Sheet/Sheet.types";
@@ -27,6 +30,7 @@ export interface SheetFlow {
   closing: boolean;
   presented: boolean;
   showHandle: boolean;
+  presentation: SheetPresentation;
 }
 
 interface SheetHostEntry {
@@ -68,6 +72,11 @@ export interface SheetHostContextProps {
     flowId: number,
     instanceId: number,
     transparent: boolean,
+  ) => void;
+  setPageSize: (
+    flowId: number,
+    instanceId: number,
+    size: SheetPageSize,
   ) => void;
   pushOnFlow: (
     flowId: number,
@@ -112,6 +121,7 @@ export const SheetHostContext = createContext<SheetHostContextProps>({
   setPageTitle: noop,
   setPageDismissible: noop,
   setPageTransparent: noop,
+  setPageSize: noop,
   setPageUnsaved: noop,
   pushOnFlow: noop,
   stackOnFlow: noop,
@@ -168,8 +178,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
   const flowsRef = useRef<SheetFlow[]>([]);
   const hostsRef = useRef<SheetHostEntry[]>([]);
   const activeHostId = useMemo(() => resolveActiveHostId(hosts), [hosts]);
-  const activeHostIdRef = useRef(activeHostId);
-  activeHostIdRef.current = activeHostId;
+  const activeHostIdRef = useLatestRef(activeHostId);
   const nextIdRef = useRef(1);
   const idleRequestsRef = useRef<IdleRequest[]>([]);
   const closeWaitersRef = useRef<CloseWaiter[]>([]);
@@ -363,6 +372,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
           closing: false,
           presented: false,
           showHandle: entry.options.header !== "hero",
+          presentation: entry.options.presentation ?? "sheet",
         },
       ]);
       presentFallbackTimersRef.current.set(
@@ -376,7 +386,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
         }, PRESENT_FALLBACK_MS),
       );
     },
-    [commitFlows, createId, finalizeFlow],
+    [commitFlows, createId, finalizeFlow, activeHostIdRef],
   );
 
   const markClosing = useCallback(
@@ -449,17 +459,51 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
     });
   }, []);
 
+  const closingFlowIds = useCallback(
+    () =>
+      new Set(
+        flowsRef.current.filter((flow) => flow.closing).map((flow) => flow.id),
+      ),
+    [],
+  );
+
   const open = useCallback(
     (node: ReactNode, options: SheetPageOptions) => {
       const entry = createEntry(node, options);
+      const root = getRootLiveFlow();
+      if (root && entry.options.presentation === "cover") {
+        if (root.presentation !== "cover") {
+          markClosing(root.id);
+          void waitForFlows(closingFlowIds()).then(() => startFlow(entry));
+          return;
+        }
+        for (const flow of flowsRef.current) {
+          if (flow.parentFlowId === root.id) markClosing(flow.id);
+        }
+        fadeToPages(root, [entry]);
+        return;
+      }
       const live = getLiveFlow();
+      if (live?.presentation === "cover") {
+        startFlow(entry, live.id);
+        return;
+      }
       if (live) {
         fadeToPages(live, [entry]);
         return;
       }
       startFlow(entry);
     },
-    [createEntry, fadeToPages, getLiveFlow, startFlow],
+    [
+      closingFlowIds,
+      createEntry,
+      fadeToPages,
+      getLiveFlow,
+      getRootLiveFlow,
+      markClosing,
+      startFlow,
+      waitForFlows,
+    ],
   );
 
   const show = useCallback(
@@ -468,6 +512,10 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
       const live = getLiveFlow();
       if (!live) {
         startFlow(entry);
+        return;
+      }
+      if (live.presentation === "cover") {
+        startFlow(entry, live.id);
         return;
       }
       const existingIndex = live.pages.findIndex(
@@ -505,14 +553,6 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
     }
     popToLength(live, nextLength);
   }, [getLiveFlow, markClosing, popToLength]);
-
-  const closingFlowIds = useCallback(
-    () =>
-      new Set(
-        flowsRef.current.filter((flow) => flow.closing).map((flow) => flow.id),
-      ),
-    [],
-  );
 
   const close = useCallback(() => {
     const root = getRootLiveFlow();
@@ -724,6 +764,12 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
     [updatePageOptions],
   );
 
+  const setPageSize = useCallback(
+    (flowId: number, instanceId: number, size: SheetPageSize) =>
+      updatePageOptions(flowId, instanceId, { size }),
+    [updatePageOptions],
+  );
+
   const pushOnFlow = useCallback(
     (flowId: number, node: ReactNode, options: SheetPageOptions) => {
       if (getLiveFlow()?.id !== flowId) return;
@@ -798,6 +844,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
       setPageTitle,
       setPageDismissible,
       setPageTransparent,
+      setPageSize,
       setPageUnsaved,
       pushOnFlow,
       stackOnFlow,
@@ -817,6 +864,7 @@ export const SheetProvider = ({ children }: PropsWithChildren) => {
       setPageTitle,
       setPageDismissible,
       setPageTransparent,
+      setPageSize,
       setPageUnsaved,
       pushOnFlow,
       stackOnFlow,

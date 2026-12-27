@@ -1,7 +1,7 @@
 import { Paper } from "@components/Paper";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { UnreadIndicator } from "@components/UnreadIndicator";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { IconProps } from "phosphor-react-native";
 import { Pressable } from "react-native";
 
@@ -10,6 +10,10 @@ interface Props {
   label: string;
   active: boolean;
   unread?: boolean;
+  dimmed?: boolean;
+  iconWeight?: IconProps["weight"];
+  trailing?: ReactNode;
+  accessibilityHint?: string;
   onPress: () => void;
 }
 
@@ -18,6 +22,10 @@ export const SidebarNavRow = ({
   label,
   active,
   unread = false,
+  dimmed = false,
+  iconWeight = "fill",
+  trailing,
+  accessibilityHint,
   onPress,
 }: Props) => {
   const { theme } = useTheme();
@@ -27,7 +35,9 @@ export const SidebarNavRow = ({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ selected: active }}
+      style={dimmed && !active ? { opacity: 0.5 } : undefined}
     >
       <Paper
         style={{
@@ -60,7 +70,7 @@ export const SidebarNavRow = ({
           <RowIcon
             color={theme.typography.colors.secondary}
             size={14}
-            weight="fill"
+            weight={iconWeight}
           />
           <Typography
             level="label-sm"
@@ -74,7 +84,10 @@ export const SidebarNavRow = ({
             {label}
           </Typography>
         </Box>
-        <UnreadIndicator mentionCount={0} unread={unread && !active} />
+        <Box style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {trailing}
+          <UnreadIndicator mentionCount={0} unread={unread && !active} />
+        </Box>
       </Paper>
     </Pressable>
   );

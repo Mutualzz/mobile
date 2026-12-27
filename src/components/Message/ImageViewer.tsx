@@ -133,7 +133,8 @@ export const ImageViewer = ({ attachment, onClose }: Props) => {
 
   const imageWidth = windowWidth;
   const imageHeight = windowHeight - insets.top - insets.bottom - 120;
-  const label = attachment.filename?.trim() || t("a11y.imageAttachment");
+  const source = attachment.original ?? attachment;
+  const label = source.filename?.trim() || t("a11y.imageAttachment");
 
   return (
     <Modal
@@ -186,13 +187,13 @@ export const ImageViewer = ({ attachment, onClose }: Props) => {
             truncate="single"
             style={[styles.footerText, styles.fileName]}
           >
-            {attachment.filename}
+            {source.filename}
           </Typography>
           <Typography level="body-sm" style={styles.footerText}>
             ·
           </Typography>
           <Typography level="body-sm" style={styles.footerText}>
-            {formatBytes(attachment.size)}
+            {formatBytes(source.size)}
           </Typography>
           <AttachmentDownloadButton
             attachment={attachment}

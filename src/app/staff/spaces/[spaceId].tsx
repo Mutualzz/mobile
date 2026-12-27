@@ -7,6 +7,7 @@ import { StaffAuditList } from "@components/Staff/StaffAuditList";
 import { StaffHeader } from "@components/Staff/StaffHeader";
 import { StaffNotes } from "@components/Staff/StaffNotes";
 import { StaffReportsSection } from "@components/Staff/StaffReportsSection";
+import { SpaceAuditLogList } from "@components/SpaceAuditLog/SpaceAuditLogList";
 import {
   type StaffSpaceActionMode,
   useStaffSpaceSheets,
@@ -380,6 +381,10 @@ export default observer(function StaffSpaceScreen() {
 
         <Section title={t("nav.reports")}>
           <StaffReportsSection target={{ spaceId: space.id }} />
+        </Section>
+
+        <Section title={t("sections.spaceLog")}>
+          <SpaceAuditLogList spaceId={space.id} />
         </Section>
 
         <Section title={t("sections.audit")}>

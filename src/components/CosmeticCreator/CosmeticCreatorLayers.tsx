@@ -133,7 +133,7 @@ const useCosmeticImageUpload = () => {
       if (!picked) return;
       if (!isAllowedImageType(picked.mime)) {
         app.toasts.error(
-          t("cosmeticCreator.upload.formats", {
+          t("cosmeticCreator.upload.formatsMobile", {
             megabytes: MAX_COSMETIC_IMAGE_BYTES / 1024 / 1024,
           }),
         );
@@ -816,7 +816,7 @@ const CosmeticAddLayerPage = observer(() => {
         {canAddImage ? (
           <SheetRow
             label={t("cosmeticCreator.layers.types.image")}
-            description={t("cosmeticCreator.layers.hints.image")}
+            description={t("cosmeticCreator.layers.hints.imageMobile")}
             icon={LAYER_ICONS.image}
             caret
             onPress={() =>

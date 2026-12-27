@@ -5,7 +5,7 @@ import type {
   Snowflake,
 } from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
-import { formatRestError } from "@mutualzz/client";
+import { formatRestError, isAutoModBlockError } from "@mutualzz/client";
 import { action, makeObservable, observable } from "mobx";
 import type { Expression } from "./Expression";
 import { MessageBase, messageBaseMobxAnnotations } from "./MessageBase";
@@ -163,6 +163,10 @@ export class QueuedMessage extends MessageBase {
     try {
       await channel.sendMessage(this.buildRequestBody(), this);
     } catch (e) {
+      if (isAutoModBlockError(e)) {
+        this.delete();
+        return;
+      }
       this.fail(formatRestError(e, i18n.t("errors.unknown", { ns: "common" })));
     }
   }

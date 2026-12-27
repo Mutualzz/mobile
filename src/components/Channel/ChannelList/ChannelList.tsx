@@ -1,25 +1,25 @@
 import { SpaceBadge } from "@components/Space/SpaceBadge";
 import { SpaceBanner } from "@components/Space/SpaceBanner";
-import { BridgeChannelList } from "@components/Bridge/BridgeChannelList";
-import {
-  channelMenuAccess,
-  useChannelActions,
-} from "@components/Channel/ChannelActionsPage";
+import { useChannelActions } from "@components/Channel/ChannelActionsPage";
 import { useSpaceActions } from "@components/Space/sheet/SpaceActionsPage";
 import { useChannelCreatePage } from "@components/Channel/ChannelCreatePage";
 import { IconButton } from "@components/IconButton";
 import { ChannelThreadRows } from "@components/Thread/ChannelThreadRows";
 import { ChannelListItem } from "@components/Channel/ChannelListItem/ChannelListItem";
 import { SidebarNavRow } from "@components/Channel/SidebarNavRow";
+import { GuideGetStarted } from "@components/SpaceGuide/GuideGetStarted";
+import { useActiveSpaceGuide } from "@components/SpaceGuide/useSpaceGuide";
+import { SpaceBridgeRows } from "@components/Channel/SpaceBridgeRows";
+import { SpaceEventsNavRow } from "@components/SpaceEvents/SpaceEventsNavRow";
 import { Screen, ScreenHeader } from "@components/Screen/Screen";
 import { useSpaceInvitePage } from "@components/Space/SpaceInvitePage";
 import { useSpaceSettingsMenu } from "@components/Space/sheet/SpaceSettingsMenuPage";
 import { useSpaceSettingsAccess } from "@hooks/useSpaceFromRoute";
 import {
   CaretDownIcon,
-  CubeIcon,
   GearSixIcon,
-  HashIcon,
+  ListMagnifyingGlassIcon,
+  SignpostIcon,
   UserPlusIcon,
 } from "phosphor-react-native";
 import { useChatPanelFocusTarget } from "@contexts/ChatPanels.context";
@@ -28,16 +28,12 @@ import { useAppStore } from "@hooks/useStores";
 import { ChannelType } from "@mutualzz/types";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { type Channel } from "@stores/objects/Channel";
-import type { SpaceSidebarTab } from "@stores/Space.store";
 import { flattenChannels } from "@utils/channelReorder";
 import { FlashList } from "@shopify/flash-list";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
-import { useLocalSearchParams, usePathname } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
-import type { BridgeSummary } from "@app-types/bridge";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 
 const ESTIMATED_CHANNEL_ROW_HEIGHT = 40;
@@ -50,9 +46,6 @@ export const ChannelList = observer(() => {
   const { navigate } = useAppNavigation();
   const tabBarInset = useKeyboardChromeInset();
   const panelFocusTarget = useChatPanelFocusTarget();
-  const pathname = usePathname();
-  const { bridgeId } = useLocalSearchParams<{ bridgeId?: string }>();
-  const onBridgeRoute = pathname.includes("/bridges/") || Boolean(bridgeId);
 
   const openSpaceActions = useSpaceActions();
   const openChannelCreate = useChannelCreatePage();
@@ -61,49 +54,12 @@ export const ChannelList = observer(() => {
   const openSpaceSettings = useSpaceSettingsMenu();
 
   const space = app.spaces.active;
+  const { onboarding, guide, loading: navLoading } = useActiveSpaceGuide(space);
+  const customizable = !!onboarding?.enabled && onboarding.prompts.length > 0;
   const { me: spaceMe, canManage: canOpenSpaceSettings } =
     useSpaceSettingsAccess(space);
   const canInvite = spaceMe?.hasPermission("CreateInvites") ?? false;
   const spaceId = space?.id;
-  const sidebarTab: SpaceSidebarTab = spaceId
-    ? onBridgeRoute
-      ? "bridges"
-      : app.spaces.getSidebarTab(spaceId)
-    : "channels";
-
-  const setSidebarTab = (tab: SpaceSidebarTab) => {
-    if (!spaceId || !space) return;
-    app.spaces.setSidebarTab(spaceId, tab);
-    if (tab === "channels" && onBridgeRoute) {
-      const mostRecent = app.channels.getMostRecentChannelForSpace(spaceId);
-      const preferred =
-        (mostRecent?.canRedirect && space.members.me?.canViewChannel(mostRecent)
-          ? mostRecent
-          : null) ?? app.channels.getFirstNavigableChannel(spaceId);
-      if (preferred) {
-        navigate(`/spaces/channel/${preferred.id}`);
-      } else {
-        navigate(`/spaces/${spaceId}`);
-      }
-    }
-  };
-
-  const bridgesQuery = useQuery({
-    queryKey: ["me", "bridges"],
-    queryFn: () => app.rest.get<BridgeSummary[]>("/@me/bridges"),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    enabled: Boolean(spaceId),
-  });
-
-  useEffect(() => {
-    if (!bridgesQuery.data) return;
-    app.bridgeChat.setUnreadFromList(bridgesQuery.data);
-  }, [bridgesQuery.data, app.bridgeChat]);
-
-  const bridgesUnread = spaceId
-    ? app.bridgeChat.hasUnreadForSpace(spaceId)
-    : false;
   const canManageChannels = !!spaceMe?.hasPermission("ManageChannels");
   const visibleChannels = space?.visibleChannels ?? [];
   const activeChannel = app.channels.active;
@@ -145,13 +101,7 @@ export const ChannelList = observer(() => {
               ? () => openCreateChannel(channel)
               : undefined
           }
-          onLongPress={() => {
-            if (channel.isCategory) {
-              const { canEdit, canDelete } = channelMenuAccess(space, channel);
-              if (!canEdit && !canDelete) return;
-            }
-            openChannelActions(space, channel);
-          }}
+          onLongPress={() => openChannelActions(space, channel)}
         />
       );
 
@@ -177,25 +127,36 @@ export const ChannelList = observer(() => {
 
   if (!space) return null;
 
+  const openGuide = () => navigate(`/spaces/guide/${space.id}`);
   const hasWallpaper = Boolean(theme.backgroundImageUrl);
 
   const listHeader = (
     <Box>
       <SpaceBanner key={space.id} space={space} />
       <Box mt={2} mb={2.5} gap={1.5}>
+        {!navLoading && guide && (
+          <>
+            <GuideGetStarted space={space} guide={guide} onPress={openGuide} />
+            <SidebarNavRow
+              icon={SignpostIcon}
+              iconWeight="bold"
+              label={t("guide.title")}
+              active={false}
+              onPress={openGuide}
+            />
+          </>
+        )}
+        {!navLoading && <SpaceEventsNavRow space={space} />}
         <SidebarNavRow
-          icon={HashIcon}
-          label={t("sidebar.channels")}
-          active={sidebarTab === "channels"}
-          onPress={() => setSidebarTab("channels")}
+          icon={ListMagnifyingGlassIcon}
+          iconWeight="bold"
+          label={
+            customizable ? t("channelsRoles.title") : t("browseChannels.title")
+          }
+          active={false}
+          onPress={() => navigate(`/spaces/browse/${space.id}`)}
         />
-        <SidebarNavRow
-          icon={CubeIcon}
-          label={t("sidebar.bridges")}
-          active={sidebarTab === "bridges"}
-          unread={bridgesUnread}
-          onPress={() => setSidebarTab("bridges")}
-        />
+        <SpaceBridgeRows space={space} />
       </Box>
     </Box>
   );
@@ -286,34 +247,24 @@ export const ChannelList = observer(() => {
           </IconButton>
         </Box>
       </ScreenHeader>
-      {sidebarTab === "bridges" ? listHeader : null}
-      <Box
-        style={{
-          flex: 1,
-          paddingBottom: sidebarTab === "bridges" ? tabBarInset : 0,
-        }}
-      >
-        {sidebarTab === "bridges" && spaceId ? (
-          <BridgeChannelList spaceId={spaceId} />
-        ) : (
-          <FlashList
-            data={flatChannels}
-            keyExtractor={(channel) => channel.id}
-            renderItem={renderChannel}
-            ListHeaderComponent={listHeader}
-            drawDistance={250}
-            overrideItemLayout={(
-              layout: { span?: number; size?: number },
-              item: Channel,
-            ) => {
-              layout.size =
-                item.type === ChannelType.Category
-                  ? ESTIMATED_CATEGORY_ROW_HEIGHT
-                  : ESTIMATED_CHANNEL_ROW_HEIGHT;
-            }}
-            contentContainerStyle={{ paddingBottom: 12 + tabBarInset }}
-          />
-        )}
+      <Box style={{ flex: 1 }}>
+        <FlashList
+          data={flatChannels}
+          keyExtractor={(channel) => channel.id}
+          renderItem={renderChannel}
+          ListHeaderComponent={listHeader}
+          drawDistance={250}
+          overrideItemLayout={(
+            layout: { span?: number; size?: number },
+            item: Channel,
+          ) => {
+            layout.size =
+              item.type === ChannelType.Category
+                ? ESTIMATED_CATEGORY_ROW_HEIGHT
+                : ESTIMATED_CHANNEL_ROW_HEIGHT;
+          }}
+          contentContainerStyle={{ paddingBottom: 12 + tabBarInset }}
+        />
       </Box>
     </Screen>
   );

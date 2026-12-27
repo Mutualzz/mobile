@@ -1,3 +1,4 @@
+import { twemojiFileName } from "@mutualzz/client";
 import { TWEMOJI_PNG_URL, TWEMOJI_URL } from "@utils/urls";
 
 export function emojiValueToUnified(value: string) {
@@ -13,11 +14,7 @@ export function emojiValueToUnified(value: string) {
 }
 
 export function normalizeTwemojiUnified(unified: string) {
-  return unified
-    .toLowerCase()
-    .split("-")
-    .filter((part) => part !== "fe0f")
-    .join("-");
+  return twemojiFileName(unified);
 }
 
 export function getTwemojiUrlForUnified(unified: string) {

@@ -1,3 +1,4 @@
+import { applyMobileWidgets } from "@components/Profile/widgets/profileWidgetModel";
 import { Button } from "@components/Button";
 import { useSpaceProfileView } from "@components/Profile/shared/useSpaceProfileView";
 import { getSpaceWidgetsSession } from "@components/Profile/widgets/editor/spaceWidgetsSession";
@@ -39,8 +40,7 @@ const buildDraftProfile = (
     displayNameStyle: form.displayNameStyle,
     badgeSettings: form.badgeSettings,
     profileMusic: stored.profileMusic ?? null,
-    blocks: form.blocks,
-    mobileBlocks: form.mobileBlocks,
+    ...applyMobileWidgets(form.blocks, form.mobileBlocks),
     updatedAt: stored.updatedAt,
   } as APIUserProfile);
 

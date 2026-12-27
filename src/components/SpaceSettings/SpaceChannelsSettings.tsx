@@ -1,4 +1,5 @@
 import { ChannelName } from "@components/Channel/ChannelName";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { Paper } from "@components/Paper";
 import { ReorderableVerticalList } from "@components/Reorder/ReorderableVerticalList";
@@ -12,7 +13,6 @@ import type { Channel } from "@stores/objects/Channel";
 import type { Space } from "@stores/objects/Space";
 import { flattenChannels, reorderChannelInList } from "@utils/channelReorder";
 import { observer } from "mobx-react-lite";
-import { FolderIcon } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 
@@ -46,7 +46,7 @@ const CategoryRow = observer(({ channel, first, dragging }: RowProps) => {
           },
         ]}
       >
-        <FolderIcon size={14} weight="fill" color={mutedColor} />
+        <ChannelInlineIcon channel={channel} size={14} color={mutedColor} />
         <ChannelName
           uppercase
           name={channel.name}

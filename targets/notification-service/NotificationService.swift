@@ -31,6 +31,25 @@ class NotificationService: UNNotificationServiceExtension {
       return
     }
 
+    let pushType = stringValue(userInfo, keys: "pushType")
+    if pushType == "dm" || pushType == "mention" {
+      WidgetSnapshotUpdater.reloadInbox()
+    }
+    if pushType == "mention" {
+      WidgetSnapshotUpdater.reloadSpace()
+    }
+
+    if pushType == "dm",
+      let messageId = stringValue(userInfo, keys: "messageId")
+    {
+      WidgetSnapshotUpdater.applyDirectMessage(
+        channelId: conversationId,
+        messageId: messageId,
+        senderName: senderName,
+        body: bestAttemptContent.body
+      )
+    }
+
     let avatarImage = avatarUrl.flatMap { downloadAvatarImage(from: $0) }
 
     let sender = INPerson(

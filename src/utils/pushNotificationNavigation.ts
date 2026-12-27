@@ -88,15 +88,12 @@ export function buildMessageNotificationUrl(
 export async function openNotificationDeepLink(
   data: NotificationNavigationData,
 ) {
-  const url = typeof data.url === "string" ? data.url : undefined;
-  if (url) {
-    await Linking.openURL(url);
+  const href = resolveNotificationHref(data);
+  if (href) {
+    const path = typeof href === "string" ? href : href.pathname;
+    await Linking.openURL(`com.mutualzz.app://${path}`);
     return;
   }
 
-  const href = resolveNotificationHref(data);
-  if (!href) return;
-
-  const path = typeof href === "string" ? href : href.pathname;
-  await Linking.openURL(Linking.createURL(path));
+  if (typeof data.url === "string") await Linking.openURL(data.url);
 }

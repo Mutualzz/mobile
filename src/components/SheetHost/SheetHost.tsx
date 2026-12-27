@@ -2,6 +2,7 @@ import type {
   SheetPageEntry,
   SheetPageOptions,
   SheetPageScope,
+  SheetPageSize,
 } from "@components/Sheet/Sheet.types";
 import {
   SHEET_LEAVE_CONFIRM_OPTIONS,
@@ -18,6 +19,7 @@ import {
   Sheet,
   useHasPresentedSheets,
 } from "@mutualzz/ui-native";
+import { Portal } from "@rn-primitives/portal";
 import { useNavigation } from "expo-router";
 import {
   memo,
@@ -30,6 +32,8 @@ import {
   type RefObject,
 } from "react";
 import { Platform, type Text } from "react-native";
+import { SheetCover } from "./SheetCover";
+import { SHEET_COVER_HOST } from "./SheetCoverHost";
 import { StackedSheetPanel } from "./StackedSheetPanel";
 
 const PRESENTED_SHEET_WAIT_MS = 1200;
@@ -56,6 +60,7 @@ const SheetPageScopeProvider = memo(function SheetPageScopeProvider({
     setPageTitle,
     setPageDismissible,
     setPageTransparent,
+    setPageSize,
     setPageUnsaved,
     pushOnFlow,
     stackOnFlow,
@@ -85,6 +90,7 @@ const SheetPageScopeProvider = memo(function SheetPageScopeProvider({
         setPageUnsaved(flowId, instanceId, unsaved),
       setTransparent: (transparent: boolean) =>
         setPageTransparent(flowId, instanceId, transparent),
+      setSize: (size: SheetPageSize) => setPageSize(flowId, instanceId, size),
     }),
     [
       closeFlow,
@@ -99,6 +105,7 @@ const SheetPageScopeProvider = memo(function SheetPageScopeProvider({
       setPageDismissible,
       setPageTitle,
       setPageTransparent,
+      setPageSize,
       setPageUnsaved,
       stackOnFlow,
       titleRef,
@@ -143,6 +150,11 @@ function SheetHostFlow({
     (candidate) => candidate.parentFlowId === flowId,
   );
   const isChild = flow.parentFlowId !== null;
+  const isCover = flow.presentation === "cover";
+  const parentIsCover = flows.some(
+    (candidate) =>
+      candidate.id === flow.parentFlowId && candidate.presentation === "cover",
+  );
   const nativeVisible = (wantsOpen || childFlows.length > 0) && nativeOpen;
 
   useEffect(() => {
@@ -257,24 +269,50 @@ function SheetHostFlow({
     [flowId, flowUnsaved],
   );
 
+  const stack = (
+    <SheetPageStack
+      pages={flow.pages}
+      transition={flow.transition}
+      closing={flow.closing}
+      fill={isCover}
+      onTransitionEnd={handleTransitionEnd}
+      onGestureBack={handleGestureBack}
+      onEscape={handleEscape}
+      renderPage={renderPage}
+    />
+  );
+
+  const childPanels = childFlows.map((childFlow, childIndex) => (
+    <SheetHostFlow
+      key={childFlow.id}
+      flow={childFlow}
+      parentReady={readyForChild && childIndex === 0}
+    />
+  ));
+
+  if (isCover) {
+    return (
+      <Portal name={`sheet-cover-${flowId}`} hostName={SHEET_COVER_HOST}>
+        <SheetCover
+          key={flowId}
+          visible={nativeVisible}
+          full={topPage?.options.size === "full"}
+          dismissible={gestureDismissible}
+          onClose={handleClose}
+          onBack={handleEscape}
+          onExited={handleExited}
+          panels={childPanels}
+        >
+          {stack}
+        </SheetCover>
+      </Portal>
+    );
+  }
+
   const content = (
     <>
-      <SheetPageStack
-        pages={flow.pages}
-        transition={flow.transition}
-        closing={flow.closing}
-        onTransitionEnd={handleTransitionEnd}
-        onGestureBack={handleGestureBack}
-        onEscape={handleEscape}
-        renderPage={renderPage}
-      />
-      {childFlows.map((childFlow, childIndex) => (
-        <SheetHostFlow
-          key={childFlow.id}
-          flow={childFlow}
-          parentReady={readyForChild && childIndex === 0}
-        />
-      ))}
+      {stack}
+      {childPanels}
     </>
   );
 
@@ -284,6 +322,7 @@ function SheetHostFlow({
         visible={nativeVisible}
         dismissible={gestureDismissible}
         transparent={transparent}
+        headerDragOnly={parentIsCover}
         onClose={handleClose}
       >
         {content}

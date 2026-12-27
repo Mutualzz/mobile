@@ -1,5 +1,6 @@
 import { useChatPanels } from "@contexts/ChatPanels.context";
 import { ChannelNameInText } from "@components/Channel/ChannelNameInText";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { DMChannelIcon } from "@components/DMChannel/DMChannelIcon";
 import type { Theme } from "@emotion/react";
 import { useAppStore } from "@hooks/useStores";
@@ -108,6 +109,12 @@ const SpaceEndMessage = ({
           <ChatsCircleIcon
             size={48}
             weight="fill"
+            color={theme.typography.colors.primary}
+          />
+        ) : channel ? (
+          <ChannelInlineIcon
+            channel={channel}
+            size={channel.hasVisibleIcon ? 36 : 48}
             color={theme.typography.colors.primary}
           />
         ) : (

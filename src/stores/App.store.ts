@@ -60,7 +60,10 @@ import {
 import { DialogStore } from "@stores/Dialog.store";
 import { ToastStore } from "@stores/Toast.store";
 import { SpaceNotificationSettingsStore } from "@stores/SpaceNotificationSettings.store";
+import { SpaceChannelFollowsStore } from "@stores/SpaceChannelFollows.store";
 import { startWidgetSnapshotSync } from "@stores/WidgetSnapshot.sync";
+import { publishWidgetSnapshot } from "@utils/widgetSnapshot";
+import { unlinkServerWidgets } from "@utils/serverWidgets";
 import type { FetchedSpaceMember } from "@stores/SpaceMember.store";
 
 const MEMBER_SWEEP_INTERVAL_MS = 5 * 60_000;
@@ -102,6 +105,7 @@ export class AppStore {
   cosmetics = new CosmeticStore(this);
   readStates = new ReadStateStore(this);
   spaceNotifications = new SpaceNotificationSettingsStore(this);
+  channelFollows = new SpaceChannelFollowsStore(this);
   relationships = new RelationshipStore(this);
   posts = new PostStore(this);
   linkResolver = new LinkResolverStore(this);
@@ -468,6 +472,7 @@ export class AppStore {
     this.cosmetics.clear();
     this.readStates.clear();
     this.spaceNotifications.clear();
+    this.channelFollows.clear();
     this.relationships.clear();
     this.presence.clear();
     this.customStatus.clear();
@@ -494,6 +499,8 @@ export class AppStore {
     this.mode = null;
     this.chatPanels = { spaces: "channels", "@me": "channels" };
     this.railReordering = false;
+    publishWidgetSnapshot(this);
+    unlinkServerWidgets();
     void this.queryClient.cancelQueries();
     this.queryClient.clear();
     secureStorageAdapter.clear();

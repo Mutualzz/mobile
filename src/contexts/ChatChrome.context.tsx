@@ -3,6 +3,7 @@ import type { SharedValue } from "react-native-reanimated";
 
 export interface ChatChromeContextValue {
   hubVisibility: SharedValue<number>;
+  swipeVisibility: SharedValue<number | null>;
   registerChatDriver: () => () => void;
 }
 

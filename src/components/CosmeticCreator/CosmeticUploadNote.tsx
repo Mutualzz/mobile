@@ -16,7 +16,7 @@ export const CosmeticUploadNote = ({ kind }: { kind: CosmeticKind }) => {
   const { theme } = useTheme();
   const imageSize = COSMETIC_IMAGE_SIZES[kind];
   const lines = [
-    t("cosmeticCreator.upload.formats", {
+    t("cosmeticCreator.upload.formatsMobile", {
       megabytes: MAX_COSMETIC_IMAGE_BYTES / 1024 / 1024,
     }),
     kind === "profileEffect"

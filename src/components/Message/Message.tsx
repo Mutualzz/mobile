@@ -12,7 +12,12 @@ import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import { type MessageLike } from "@stores/objects/Message";
 import { QueuedMessageStatus } from "@stores/objects/QueuedMessage";
 import { GIF_ONLY_URL_PATTERN } from "@utils/gifs";
-import { isSystemMessageType, isSystemUser } from "@mutualzz/client";
+import {
+  isMemberJoinMessage,
+  isSystemMessageType,
+  isSystemUser,
+  memberJoinLineIndex,
+} from "@mutualzz/client";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -220,13 +225,31 @@ export const Message = observer(
                           </ReplyAuthorName>
                           <ReplyContentText>
                             <View style={styles.replyMarkdown}>
-                              <MarkdownRenderer
-                                role="preview"
-                                textColor="muted"
-                                level="body-xs"
-                                value={repliedMessage.content ?? ""}
-                                spaceId={message.channel?.spaceId ?? null}
-                              />
+                              {isMemberJoinMessage(repliedMessage) ? (
+                                <Typography
+                                  textColor="muted"
+                                  level="body-xs"
+                                  truncate="single"
+                                >
+                                  {t(
+                                    `system.memberJoin.lines.${memberJoinLineIndex(repliedMessage.id)}`,
+                                    {
+                                      name:
+                                        repliedMessage.member?.displayName ??
+                                        repliedMessage.author?.displayName ??
+                                        t("unknown"),
+                                    },
+                                  )}
+                                </Typography>
+                              ) : (
+                                <MarkdownRenderer
+                                  role="preview"
+                                  textColor="muted"
+                                  level="body-xs"
+                                  value={repliedMessage.content ?? ""}
+                                  spaceId={message.channel?.spaceId ?? null}
+                                />
+                              )}
                             </View>
                           </ReplyContentText>
                         </>

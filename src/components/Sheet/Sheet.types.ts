@@ -1,7 +1,9 @@
 import type { ReactNode, RefObject } from "react";
 import type { Text } from "react-native";
 
-export type SheetPageSize = "fit" | "tall" | "large";
+export type SheetPageSize = "fit" | "tall" | "large" | "full";
+
+export type SheetPresentation = "sheet" | "cover";
 
 export type SheetPageHeader = "default" | "entity" | "hero" | "none";
 
@@ -22,6 +24,7 @@ export interface SheetPageOptions {
   header?: SheetPageHeader;
   entity?: SheetPageEntity;
   size?: SheetPageSize;
+  presentation?: SheetPresentation;
   dismissible?: boolean;
   unsaved?: boolean;
   transparent?: boolean;
@@ -54,6 +57,7 @@ export interface SheetPageApi {
   setDismissible: (dismissible: boolean) => void;
   setUnsaved: (unsaved: boolean) => void;
   setTransparent: (transparent: boolean) => void;
+  setSize: (size: SheetPageSize) => void;
 }
 
 export interface SheetPageScope extends Omit<SheetPageApi, "closeAll"> {

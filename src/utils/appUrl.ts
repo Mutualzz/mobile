@@ -6,6 +6,7 @@ const SPACE_PATH = "spaces\\/(\\d+)(?:\\/(\\d+)(?:\\/(\\d+))?)?";
 const DM_PATH = "@me\\/(\\d+)\\/(\\d+)";
 const POST_PATH = "feed\\/posts\\/(\\d+)";
 const CHANGELOG_PATH = "changelogs\\/(\\d+)";
+const EVENT_PATH = "events\\/(\\d+)\\/(\\d+)";
 const PROFILE_PATH =
   "users\\/((?:[A-Za-z0-9._]|%[0-9A-Fa-f]{2})*(?:[A-Za-z0-9_]|%[0-9A-Fa-f]{2}))\\/?(?:\\?spaceId=(\\d{1,20}))?";
 const USERNAME_REGEX = /^[A-Za-z0-9._]+$/;
@@ -18,10 +19,18 @@ const spaceUrlRegex = toUrlRegex(SPACE_PATH);
 const dmUrlRegex = toUrlRegex(DM_PATH);
 const postUrlRegex = toUrlRegex(POST_PATH);
 const changelogUrlRegex = toUrlRegex(CHANGELOG_PATH);
+const eventUrlRegex = toUrlRegex(EVENT_PATH);
 const profileUrlRegex = toUrlRegex(PROFILE_PATH);
 
 const APP_URL_SOURCE = toUrlSource(
-  `(?:${[SPACE_PATH, DM_PATH, POST_PATH, CHANGELOG_PATH, PROFILE_PATH].join("|")})`,
+  `(?:${[
+    SPACE_PATH,
+    DM_PATH,
+    POST_PATH,
+    CHANGELOG_PATH,
+    EVENT_PATH,
+    PROFILE_PATH,
+  ].join("|")})`,
 ).replace(/\((?!\?)/g, "(?:");
 const URL_END_SOURCE = "[*_~|]*(?:\\s|$)";
 
@@ -39,6 +48,7 @@ export type ParsedAppUrl =
   | { type: "space"; spaceId: Snowflake }
   | { type: "post"; postId: Snowflake }
   | { type: "changelog"; changelogId: Snowflake }
+  | { type: "event"; spaceId: Snowflake; eventId: Snowflake }
   | { type: "profile"; username: string; spaceId?: Snowflake };
 
 export const buildChannelUrl = (spaceId: Snowflake, channelId: Snowflake) =>
@@ -52,6 +62,9 @@ export const buildMessageUrl = (
   spaceId
     ? `${buildChannelUrl(spaceId, channelId)}/${messageId}`
     : `${APP_URL}/@me/${channelId}/${messageId}`;
+
+export const buildSpaceEventUrl = (spaceId: Snowflake, eventId: Snowflake) =>
+  `${APP_URL}/events/${spaceId}/${eventId}`;
 
 export const buildSpaceUrl = (spaceId: Snowflake) =>
   `${APP_URL}/spaces/${spaceId}`;
@@ -104,6 +117,10 @@ export const parseAppUrl = (url: string): ParsedAppUrl | null => {
   const changelogMatch = changelogUrlRegex.exec(url);
   if (changelogMatch)
     return { type: "changelog", changelogId: changelogMatch[1] };
+
+  const eventMatch = eventUrlRegex.exec(url);
+  if (eventMatch)
+    return { type: "event", spaceId: eventMatch[1], eventId: eventMatch[2] };
 
   const profileMatch = profileUrlRegex.exec(url);
   const username = profileMatch && decodeUsername(profileMatch[1]);

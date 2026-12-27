@@ -5,6 +5,8 @@ import { ChannelTopicField } from "@components/Channel/ChannelTopicField";
 import { channelFieldToRawMarkdown } from "@utils/markdown/channelFieldMarkdown";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelName } from "@components/Channel/ChannelName";
+import { ChannelIconField } from "@components/Channel/ChannelIconField";
+import { useChannelIconDraft } from "@components/Channel/useChannelIconDraft";
 import { ChannelNameField } from "@components/Channel/ChannelNameField";
 import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { NsfwFlagToggle } from "@components/Space/NsfwFlagToggle";
@@ -109,9 +111,11 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
     channel.rateLimitPerUser,
   );
   const [error, setError] = useState<string | null>(null);
+  const iconDraft = useChannelIconDraft();
   const isCategory = channel.isCategory;
   const { setUnsaved } = page;
   const dirty =
+    iconDraft.change !== null ||
     rawName.trim() !== (channel.name ?? "") ||
     (!isCategory && rawTopic !== (channel.topic ?? "")) ||
     (!isCategory && rateLimitPerUser !== channel.rateLimitPerUser);
@@ -122,11 +126,15 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
 
   const { mutate: save, isPending } = useMutation({
     mutationKey: ["channel-settings", channel.id],
-    mutationFn: () => {
+    mutationFn: async () => {
+      const { change } = iconDraft;
       const changes: {
         name?: string;
         topic?: string;
         rateLimitPerUser?: number;
+        iconEmojiId?: string | null;
+        iconEmojiName?: string | null;
+        removeIcon?: boolean;
       } = {};
       const trimmedName = rawName.trim();
       if (trimmedName !== channel.name) changes.name = trimmedName;
@@ -134,6 +142,24 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
         changes.topic = rawTopic;
       if (!isCategory && rateLimitPerUser !== channel.rateLimitPerUser)
         changes.rateLimitPerUser = rateLimitPerUser;
+      if (change?.type === "emoji") {
+        changes.iconEmojiId = change.emojiId;
+        changes.iconEmojiName = change.emojiName;
+      }
+      if (change?.type === "remove") changes.removeIcon = true;
+
+      if (change?.type === "image") {
+        const formData = new FormData();
+        iconDraft.appendTo(formData);
+        const updated = await app.rest.patchFormData<APIChannel>(
+          `/channels/${channel.id}`,
+          formData,
+        );
+        channel.space?.updateChannel(updated);
+        iconDraft.select(null);
+        if (Object.keys(changes).length === 0) return updated;
+      }
+
       return app.rest.patch<APIChannel>(`/channels/${channel.id}`, changes);
     },
     onMutate: () => setError(null),
@@ -179,6 +205,15 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
           channelId={channel.id}
           spaceId={channel.spaceId}
         />
+        {channel.spaceId ? (
+          <ChannelIconField
+            spaceId={channel.spaceId}
+            type={channel.type}
+            channel={channel}
+            draft={iconDraft}
+            disabled={isPending}
+          />
+        ) : null}
         {isCategory ? null : (
           <View style={styles.field}>
             <Typography weight={500} level="body-sm">
@@ -195,7 +230,7 @@ const ChannelOverviewPage = observer(({ channel }: { channel: Channel }) => {
               }
               channelId={channel.id}
               spaceId={channel.spaceId}
-              minHeight={feedSizes.composerMinHeight}
+              minHeight={feedSizes.topicMinHeight}
             />
             <Typography level="body-xs" textColor="muted">
               {channel.isForum

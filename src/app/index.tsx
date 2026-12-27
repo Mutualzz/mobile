@@ -2,6 +2,7 @@ import { useAppStore } from "@hooks/useStores";
 import { resolveResumePath } from "@mutualzz/client";
 import { peekPendingNavigation } from "@utils/pendingNavigation";
 import { splashBackgroundForScheme } from "@utils/splash";
+import { getPendingWidgetLink } from "@utils/widgetLink";
 import { Redirect, useRouter, type Href } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
@@ -14,7 +15,7 @@ const IndexRoute = () => {
 
   useEffect(() => {
     if (!app.isReady || !app.settings || !app.token) return;
-    if (peekPendingNavigation()) return;
+    if (peekPendingNavigation() || getPendingWidgetLink()) return;
 
     if (app.joiningInviteCode) {
       router.replace(`/invite/${app.joiningInviteCode}`);

@@ -1,3 +1,4 @@
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { MessageSearchFilterChips } from "@components/Channel/MessageSearchFilterChips";
@@ -43,6 +44,7 @@ type SortOrder = "new" | "old";
 type SearchListItem =
   | {
       kind: "group";
+      channelId: string;
       key: string;
       channelName: string;
       categoryName: string | null;
@@ -57,6 +59,41 @@ function formatResultTime(createdAt: string | Date, yesterdayLabel: string) {
     return `${yesterdayLabel} ${time.format("h:mm A")}`;
   return time.format("M/D/YYYY h:mm A");
 }
+
+const SearchGroupIcon = observer(
+  ({
+    channelId,
+    category = false,
+  }: {
+    channelId: string;
+    category?: boolean;
+  }) => {
+    const app = useAppStore();
+    const { theme } = useTheme();
+    const mutedColor = theme.typography.colors.muted;
+    const channel = app.channels.get(channelId);
+
+    if (category) {
+      const parent = channel?.parent;
+      return parent?.isCategory ? (
+        <ChannelInlineIcon channel={parent} size={13} color={mutedColor} />
+      ) : (
+        <FolderIcon size={13} weight="fill" color={mutedColor} />
+      );
+    }
+
+    return channel && !channel.isThread ? (
+      <ChannelInlineIcon
+        channel={channel}
+        size={14}
+        weight="bold"
+        color={mutedColor}
+      />
+    ) : (
+      <HashIcon size={14} weight="bold" color={mutedColor} />
+    );
+  },
+);
 
 const SearchResultRow = observer(
   ({
@@ -193,6 +230,7 @@ const ChannelSearchPage = observer(({ channel }: { channel: Channel }) => {
       flattened.push({
         kind: "group",
         key: `group-${channelId}`,
+        channelId,
         channelName: first.channel?.name ?? channelId,
         categoryName: first.channel?.parent?.name ?? null,
         spaceId: first.channel?.spaceId ?? null,
@@ -324,7 +362,7 @@ const ChannelSearchPage = observer(({ channel }: { channel: Channel }) => {
                 item.kind === "group" ? (
                   <View style={styles.groupHeader}>
                     <View style={styles.groupName}>
-                      <HashIcon size={14} weight="bold" color={mutedColor} />
+                      <SearchGroupIcon channelId={item.channelId} />
                       <ChannelName
                         name={item.channelName}
                         spaceId={item.spaceId}
@@ -333,7 +371,7 @@ const ChannelSearchPage = observer(({ channel }: { channel: Channel }) => {
                       />
                     </View>
                     <View style={styles.groupName}>
-                      <FolderIcon size={13} weight="fill" color={mutedColor} />
+                      <SearchGroupIcon channelId={item.channelId} category />
                       {item.categoryName ? (
                         <ChannelName
                           name={item.categoryName}

@@ -28,6 +28,7 @@ import {
   AlarmIcon,
   AtIcon,
   BellIcon,
+  CalendarStarIcon,
   BookmarkSimpleIcon,
   CheckIcon,
   PaperPlaneTiltIcon,
@@ -62,7 +63,9 @@ import {
   safetyNotificationText,
   cosmeticRemovedText,
   themeFontRemovedText,
+  spaceEventStartedText,
 } from "./spaceNotificationText";
+import { useSpaceEventsSheet } from "@components/SpaceEvents/SpaceEventsPage";
 import { MentionedChannelItem, UnreadDMChannelItem } from "./ChannelInboxItems";
 
 const useIconColor = () => useTheme().theme.colors.primary;
@@ -128,6 +131,7 @@ const NotificationEntry = observer(
     const { t, i18n } = useTranslation("common");
     const openChannel = useOpenChannel();
     const { navigate } = useAppNavigation();
+    const openEvents = useSpaceEventsSheet();
 
     const location = notification.channelId
       ? channelLocationLabel(app.channels.get(notification.channelId), t)
@@ -212,6 +216,25 @@ const NotificationEntry = observer(
                     navigate(`/spaces/${spaceId}`);
                   }
                 : undefined,
+          };
+        }
+        case "space_event_started": {
+          const { spaceId, eventId } = notification.data;
+          const space = spaceId ? app.spaces.get(spaceId) : undefined;
+          return {
+            leading: (
+              <IconBubble>
+                <CalendarStarIcon size={18} weight="fill" color={iconColor} />
+              </IconBubble>
+            ),
+            text: spaceEventStartedText(notification, i18n.t),
+            onPress: space
+              ? () => {
+                  app.setSpacesDrawerOpen(true);
+                  navigate(`/spaces/${space.id}`);
+                  openEvents(space, eventId);
+                }
+              : undefined,
           };
         }
         case "space_discovery_application":

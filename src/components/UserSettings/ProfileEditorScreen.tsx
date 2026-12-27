@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { ProfileBackgroundImageFields } from "@components/Profile/editor/ProfileBackgroundImageFields";
 import { ColorInput } from "@components/ColorInput";
 import { Button } from "@components/Button";
@@ -40,7 +41,7 @@ import ImagePicker from "react-native-image-crop-picker";
 import { useQuery } from "@tanstack/react-query";
 import type { UserProfile } from "@stores/objects/UserProfile";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, StyleSheet, View } from "react-native";
 import {
@@ -167,8 +168,7 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
     back();
   }, [back]);
 
-  const handleBackRef = useRef(handleBack);
-  handleBackRef.current = handleBack;
+  const handleBackRef = useLatestRef(handleBack);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -180,7 +180,7 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
       },
     );
     return () => subscription.remove();
-  }, []);
+  }, [handleBackRef]);
 
   const applyProfileToForm = (source: UserProfile) =>
     profileEditor.load(formFromProfile(source));
@@ -227,10 +227,6 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
     });
     if (!confirmed) return;
 
-    const savedMobileBlocks = profile
-      ? formFromProfile(profile).mobileBlocks
-      : [];
-
     try {
       const result = await app.profiles.save({
         bio: null,
@@ -248,7 +244,7 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
         profileMusicTrackId: null,
         profileMusicTrackSource: null,
         blocks: [],
-        mobileBlocks: savedMobileBlocks,
+        mobileLayout: [],
       });
       if (result) applyProfileToForm(result);
       app.toasts.success(t("profile.editor.resetSuccess"));
@@ -260,6 +256,8 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
   };
 
   const headerBlock = form?.blocks.find((block) => block.type === "header");
+  const shownWidgetCount =
+    form?.mobileBlocks.filter((widget) => !widget.mobileHidden).length ?? 0;
   const bannerFocusY =
     headerBlock && headerBlock.type === "header"
       ? (headerBlock.bannerFocusY ?? 50)
@@ -357,9 +355,9 @@ export const ProfileEditorScreen = observer(({ initialSpaceId }: Props) => {
             <SheetRow
               label={t("profile.editor.editWidgets")}
               description={
-                form.mobileBlocks.length > 0
+                shownWidgetCount > 0
                   ? t("profile.editor.widgetCount", {
-                      count: form.mobileBlocks.length,
+                      count: shownWidgetCount,
                     })
                   : t("profile.editor.noWidgetsYet")
               }

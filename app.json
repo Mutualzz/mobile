@@ -46,7 +46,7 @@
       "infoPlist": {
         "NSSupportsLiveActivities": true,
         "NSUserActivityTypes": ["INSendMessageIntent"],
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": ["audio", "remote-notification"],
         "RTCAppGroupIdentifier": "group.com.mutualzz.app",
         "RTCScreenSharingExtension": "com.mutualzz.app.broadcast"
       }

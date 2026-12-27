@@ -14,7 +14,7 @@ import { useMessageThreadAction } from "@hooks/useMessageThreadAction";
 import {
   REMINDER_PRESETS,
   expressionToReactionEmoji,
-  isChannelPinnedMessage,
+  isSystemMessageType,
   pickerEmojiToReactionEmoji,
   resolveReminderPreset,
 } from "@mutualzz/client";
@@ -122,7 +122,7 @@ const MessageActionsPage = observer(({ message }: { message: Message }) => {
     if (!stillExists) void page.close();
   }, [page, stillExists]);
 
-  const isPinnedNotice = isChannelPinnedMessage(message);
+  const isPinnedNotice = isSystemMessageType(message.type);
   const isBookmarked = app.bookmarks.has(message.id);
   const reminder = app.reminders.get(message.id);
   const quickItems = getQuickReactionItems(app, recents, QUICK_REACTION_COUNT);

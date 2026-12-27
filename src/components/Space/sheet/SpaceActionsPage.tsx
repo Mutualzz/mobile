@@ -42,6 +42,7 @@ import {
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useSpaceNotificationSettingsPage } from "./SpaceNotificationSettingsPage";
+import { ShowAllChannelsRows } from "@components/Channel/ChannelFollowRows";
 import { useSpaceSettingsMenu } from "./SpaceSettingsMenuPage";
 import { spaceChannelReorderHref } from "./SpaceSettingsNavContent";
 
@@ -158,6 +159,11 @@ const SpaceActionsPage = observer(
                 disabled={!space.hasUnread()}
                 onPress={markAsRead}
               />
+            </SheetSection>
+          ) : null}
+          {me ? (
+            <SheetSection>
+              <ShowAllChannelsRows space={space} />
             </SheetSection>
           ) : null}
           {canManageChannels ? (

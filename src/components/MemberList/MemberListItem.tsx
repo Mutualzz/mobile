@@ -10,7 +10,9 @@ import { UserAvatar } from "@components/User/UserAvatar";
 import { useUserRowStyle } from "@components/userRowStyle";
 import { useAppStore } from "@hooks/useStores";
 import { Box, useTheme } from "@mutualzz/ui-native";
-import { CrownSimpleIcon } from "phosphor-react-native";
+import { CrownSimpleIcon, ScrollIcon, TimerIcon } from "phosphor-react-native";
+import dayjs from "dayjs";
+import { useTranslation } from "react-i18next";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { Space } from "@stores/objects/Space";
 import { observer } from "mobx-react-lite";
@@ -42,6 +44,7 @@ export const MemberListItem = observer(
   }: Props) => {
     const app = useAppStore();
     const { theme } = useTheme();
+    const { t: tSpace } = useTranslation("space");
     const rowStyle = useUserRowStyle();
     const user = member.user;
     const [pressed, setPressed] = useState(false);
@@ -52,6 +55,13 @@ export const MemberListItem = observer(
       !!activeChannelId &&
       app.typing.isUserTyping(activeChannelId, member.userId);
     const isOffline = presence?.status === "offline";
+    const viewer = (space ?? member.space)?.members.me;
+    const showTimeout =
+      member.isTimedOut &&
+      !!member.timeoutUntil &&
+      !!viewer &&
+      (viewer.userId === member.userId ||
+        viewer.hasPermission("ModerateMembers"));
     const nameColor =
       member.highestRole?.color ??
       (pressed ? theme.typography.colors.primary : "#99aab5");
@@ -122,6 +132,34 @@ export const MemberListItem = observer(
                   color={theme.colors.warning}
                   weight="fill"
                 />
+              )}
+              {showTimeout && (
+                <Box
+                  accessible
+                  accessibilityLabel={tSpace("moderation.timedOutUntil", {
+                    date: dayjs(member.timeoutUntil).format(
+                      "MMM D, YYYY h:mm A",
+                    ),
+                  })}
+                >
+                  <TimerIcon
+                    size={14}
+                    color={theme.colors.danger}
+                    weight="fill"
+                  />
+                </Box>
+              )}
+              {member.showsPendingRulesBadge && (
+                <Box
+                  accessible
+                  accessibilityLabel={tSpace("moderation.pendingRules")}
+                >
+                  <ScrollIcon
+                    size={14}
+                    color={theme.colors.warning}
+                    weight="fill"
+                  />
+                </Box>
               )}
             </Box>
             {presence ? (

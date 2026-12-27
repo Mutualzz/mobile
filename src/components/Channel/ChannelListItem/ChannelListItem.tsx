@@ -2,7 +2,7 @@ import { useVoiceSheet } from "@components/Voice/VoiceSheetPage";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { IconButton } from "@components/IconButton";
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { Paper } from "@components/Paper";
 import { UnreadIndicator } from "@components/UnreadIndicator";
 import { VoiceChannelMemberRow } from "@components/Channel/VoiceChannelMemberRow";
@@ -25,12 +25,12 @@ import {
 } from "@mutualzz/ui-native";
 import { type Channel } from "@stores/objects/Channel";
 import { type Space } from "@stores/objects/Space";
-import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 
 const CHANNEL_ICON_SIZE = 16;
+const CATEGORY_ICON_SIZE = 14;
 
 interface Props extends PaperProps {
   space: Space;
@@ -135,24 +135,12 @@ export const ChannelListItem = observer(
           />
         );
 
-      if (channel.iconUrl)
-        return (
-          <Image
-            source={{ uri: channel.iconUrl }}
-            style={[
-              styles.customIcon,
-              {
-                borderRadius: channel.flags.has("RoundedIcon")
-                  ? CHANNEL_ICON_SIZE / 2
-                  : 4,
-              },
-            ]}
-            contentFit="cover"
-          />
-        );
-
       return (
-        <ChannelIcon type={channel.type} voiceActive={isActiveVoiceChannel} />
+        <ChannelInlineIcon
+          channel={channel}
+          size={CHANNEL_ICON_SIZE}
+          voiceActive={isActiveVoiceChannel}
+        />
       );
     };
 
@@ -213,6 +201,12 @@ export const ChannelListItem = observer(
               }}
             >
               {!isCategory && renderLeadingIcon()}
+              {isCategory && channel.hasVisibleIcon ? (
+                <ChannelInlineIcon
+                  channel={channel}
+                  size={CATEGORY_ICON_SIZE}
+                />
+              ) : null}
               <MarkdownRenderer
                 role="label"
                 level={isCategory ? "label-xs" : "label-sm"}
@@ -293,10 +287,6 @@ export const ChannelListItem = observer(
 );
 
 const styles = StyleSheet.create({
-  customIcon: {
-    width: CHANNEL_ICON_SIZE,
-    height: CHANNEL_ICON_SIZE,
-  },
   trailing: {
     flexDirection: "row",
     alignItems: "center",

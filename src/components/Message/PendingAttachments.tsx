@@ -2,6 +2,7 @@ import { Paper } from "@components/Paper";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
 import type { QueuedMessageAttachment } from "@stores/objects/QueuedMessage";
 import { formatBytes } from "@utils/attachments";
+import { canPreviewImage } from "@utils/jxl";
 import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
 import { FileIcon } from "phosphor-react-native";
@@ -46,7 +47,7 @@ export const PendingAttachments = observer(
     return (
       <Box style={styles.list}>
         {attachments.map((attachment, index) => {
-          const isImage = attachment.type.startsWith("image/");
+          const isImage = canPreviewImage(attachment.type);
 
           if (isImage)
             return (

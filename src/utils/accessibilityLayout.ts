@@ -100,6 +100,7 @@ export function useScaledFeedPreviewSizes() {
     asset: scaledLayoutSize(64, fontScale, 1.35),
     commentSticker: scaledLayoutSize(56, fontScale, 1.35),
     composerMinHeight: scaledLayoutSize(80, fontScale, 1.75),
+    topicMinHeight: scaledLayoutSize(112, fontScale, 1.75),
     commentComposerMinHeight: scaledLayoutSize(44, fontScale, 1.5),
     assetMaxWidth: scaledLayoutSize(140, fontScale, 1.75),
     gradientOverlayHeight: scaledLayoutSize(220, fontScale, 1.25),

@@ -49,6 +49,15 @@ const WHITE_SHINE = "rgba(255, 255, 255, 0.85)";
 const SHINE_POSITIONS = [0.4, 0.5, 0.6];
 const RAINBOW_DURATION_MS = 4000;
 const SHIMMER_DURATION_MS = 2800;
+const NAME_CLIP_ROOM_EM = 0.35;
+
+export const nameClipStyles = (fontSize: number) => {
+  const room = Math.round(fontSize * NAME_CLIP_ROOM_EM);
+  return {
+    text: { paddingVertical: room },
+    container: { marginVertical: -room },
+  };
+};
 
 interface NameStyleSource {
   displayNameStyle?: APIDisplayNameStyle | null;
@@ -311,16 +320,25 @@ export const UserDisplayName = observer(
     const reducedMotion = usePrefersReducedMotion();
     const fontResolver = useNativeFont(nameStyle?.font, userId);
 
+    const level = normalizeTypography(
+      theme.typography.levels[typographyProps.level ?? "body-md"],
+    );
+    const clip =
+      typographyProps.truncate === "single"
+        ? nameClipStyles(level.fontSize)
+        : null;
+
     if (!nameStyle)
       return (
-        <Typography {...typographyProps} style={style}>
+        <Typography
+          {...typographyProps}
+          style={[style, clip?.text, clip?.container]}
+        >
           {children}
         </Typography>
       );
 
-    const levelWeight = normalizeTypography(
-      theme.typography.levels[typographyProps.level ?? "body-md"],
-    ).fontWeight as TextStyle["fontWeight"];
+    const levelWeight = level.fontWeight as TextStyle["fontWeight"];
     const fontStyle =
       fontResolver?.(
         StyleSheet.flatten(style)?.fontWeight ??
@@ -339,18 +357,19 @@ export const UserDisplayName = observer(
       fontStyle,
       solidColor ? { color: solidColor } : null,
       shadowStyle,
+      clip?.text,
     ];
 
     if (!fill)
       return (
-        <Typography {...typographyProps} style={textStyle}>
+        <Typography {...typographyProps} style={[textStyle, clip?.container]}>
           {children}
         </Typography>
       );
 
     return (
       <MaskedView
-        style={[styles.masked, containerStyle]}
+        style={[styles.masked, containerStyle, clip?.container]}
         maskElement={
           <Typography
             {...typographyProps}

@@ -54,16 +54,24 @@ export const AnchoredPopover = observer(
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
     const reducedMotion = app.settings?.reducedMotion ?? false;
 
+    const [shownAnchor, setShownAnchor] = useState(anchor);
+
+    if (anchor && anchor !== shownAnchor) setShownAnchor(anchor);
+
     const position = (): ViewStyle => {
-      if (!anchor) return {};
+      if (!shownAnchor) return {};
       const left = Math.min(
-        Math.max(anchor.x + anchor.width - POPOVER_WIDTH, SCREEN_MARGIN),
+        Math.max(
+          shownAnchor.x + shownAnchor.width - POPOVER_WIDTH,
+          SCREEN_MARGIN,
+        ),
         screenWidth - POPOVER_WIDTH - SCREEN_MARGIN,
       );
-      const opensAbove = anchor.y + anchor.height / 2 > screenHeight / 2;
+      const opensAbove =
+        shownAnchor.y + shownAnchor.height / 2 > screenHeight / 2;
       return opensAbove
-        ? { left, bottom: screenHeight - anchor.y + POPOVER_GAP }
-        : { left, top: anchor.y + anchor.height + POPOVER_GAP };
+        ? { left, bottom: screenHeight - shownAnchor.y + POPOVER_GAP }
+        : { left, top: shownAnchor.y + shownAnchor.height + POPOVER_GAP };
     };
 
     return (

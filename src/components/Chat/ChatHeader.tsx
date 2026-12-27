@@ -1,4 +1,4 @@
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { IconButton } from "@components/IconButton";
 import { ScreenHeader } from "@components/Screen/Screen";
 import { useChatPanels } from "@contexts/ChatPanels.context";
@@ -17,7 +17,7 @@ import { observer } from "mobx-react-lite";
 import { ArrowLeftIcon } from "phosphor-react-native";
 import { forwardRef, type ReactElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, View } from "react-native";
+import { View } from "react-native";
 
 const CHANNEL_ICON_SIZE = 16;
 const UNREAD_DOT_SIZE = 8;
@@ -148,29 +148,7 @@ export const ChatHeaderChannelIcon = observer(
   ({ channel }: ChatHeaderChannelIconProps) => {
     const iconSize = useChatHeaderIconSize();
 
-    if (channel.icon && channel.iconUrl) {
-      return (
-        <Image
-          source={{ uri: channel.iconUrl }}
-          accessibilityIgnoresInvertColors
-          style={{
-            width: iconSize,
-            height: iconSize,
-            borderRadius: channel.flags.has("RoundedIcon")
-              ? iconSize / 2
-              : iconSize / 4,
-          }}
-        />
-      );
-    }
-
-    return (
-      <ChannelIcon
-        type={channel.type}
-        isForumPost={channel.isForumPost}
-        size={iconSize}
-      />
-    );
+    return <ChannelInlineIcon channel={channel} size={iconSize} />;
   },
 );
 

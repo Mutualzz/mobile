@@ -15,7 +15,7 @@ export function useSheetMaxHeight(ratio = 0.9) {
   return Math.round(Math.min(height * adjustedRatio, available));
 }
 
-function useKeyboardHeightEarly() {
+export function useSheetKeyboardHeight() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ function useKeyboardHeightEarly() {
 export function useSheetKeyboardRoom() {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const keyboardHeight = useKeyboardHeightEarly();
+  const keyboardHeight = useSheetKeyboardHeight();
   if (keyboardHeight <= 0) return Number.POSITIVE_INFINITY;
   return Math.round(height - insets.top - SHEET_TOP_CLEARANCE - keyboardHeight);
 }

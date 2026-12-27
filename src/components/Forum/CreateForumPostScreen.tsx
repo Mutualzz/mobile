@@ -26,6 +26,7 @@ import type { Expression } from "@stores/objects/Expression";
 import type { QueuedMessageAttachment } from "@stores/objects/QueuedMessage";
 import { useMutation } from "@tanstack/react-query";
 import type { PickerEmoji, SkinTone } from "@utils/emojis/emojiPickerData";
+import { canPreviewImage, withJxlType } from "@utils/jxl";
 import { unifiedToEmoji } from "@utils/emojis/unified";
 import {
   findCustomEmojiByLabel,
@@ -141,17 +142,21 @@ const CreateForumPostForm = observer(({ forum }: { forum: Channel }) => {
         ...previous,
         ...result.assets
           .filter((asset) => (asset.fileSize ?? 0) <= MAX_FILE_SIZE)
-          .map((asset) => ({
-            uri: asset.uri,
-            type:
-              asset.mimeType ??
-              (asset.type === "video" ? "video/mp4" : "image/jpeg"),
-            name:
-              asset.fileName ??
-              `attachment.${asset.type === "video" ? "mp4" : "jpg"}`,
-            size: asset.fileSize ?? undefined,
-            spoiler: false,
-          })),
+          .map((asset) => {
+            const isVideo = asset.type === "video";
+            const name =
+              asset.fileName ?? `attachment.${isVideo ? "mp4" : "jpg"}`;
+            return {
+              uri: asset.uri,
+              type: withJxlType(
+                asset.mimeType ?? (isVideo ? "video/mp4" : "image/jpeg"),
+                name,
+              ),
+              name,
+              size: asset.fileSize ?? undefined,
+              spoiler: false,
+            };
+          }),
       ].slice(0, MAX_ATTACHMENTS),
     );
   };
@@ -363,7 +368,7 @@ const CreateForumPostForm = observer(({ forum }: { forum: Channel }) => {
                       key={`${attachment.name}-${index}`}
                       style={{ position: "relative" }}
                     >
-                      {attachment.type.startsWith("image/") ? (
+                      {canPreviewImage(attachment.type) ? (
                         <Image
                           source={{ uri: attachment.uri }}
                           style={{

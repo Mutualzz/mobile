@@ -14,6 +14,14 @@ const SpacesLayout = () => {
         options={{ animation: "slide_from_right", gestureEnabled: true }}
       />
       <Stack.Screen
+        name="browse/[spaceId]"
+        options={{ animation: "slide_from_right", gestureEnabled: true }}
+      />
+      <Stack.Screen
+        name="guide/[spaceId]"
+        options={{ animation: "slide_from_right", gestureEnabled: true }}
+      />
+      <Stack.Screen
         name="forum/[forumId]/new"
         options={{ animation: "slide_from_bottom", gestureEnabled: false }}
       />

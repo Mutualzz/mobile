@@ -19,7 +19,7 @@ import { useAppStore } from "@hooks/useStores";
 import { Box, CircularProgress, useTheme } from "@mutualzz/ui-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { threadLabelKey } from "@utils/threads";
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { ForumAppliedTags } from "@components/Forum/ForumTags";
 import { useForum } from "@hooks/useForum";
 import { observer } from "mobx-react-lite";
@@ -159,11 +159,11 @@ export const ThreadScreen = observer(({ threadId }: Props) => {
             parent ? (
               <Pressable accessibilityRole="link" onPress={goBack}>
                 <Box flexDirection="row" alignItems="center" gap={1}>
-                  {parent.isForum ? (
-                    <ChannelIcon type={parent.type} size={12} />
+                  {parent.isForum || parent.hasVisibleIcon ? (
+                    <ChannelInlineIcon channel={parent} size={12} />
                   ) : null}
                   <ChannelName
-                    hash={!parent.isForum}
+                    hash={!parent.isForum && !parent.hasVisibleIcon}
                     name={parent.name}
                     spaceId={thread.spaceId}
                     level="body-xs"

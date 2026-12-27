@@ -4,6 +4,10 @@ import { ChannelEntityIcon } from "@components/Channel/ChannelEntityIcon";
 import { useChannelDeletePage } from "@components/Channel/ChannelDeletePage";
 import { useChannelNotificationPage } from "@components/Channel/ChannelNotificationPage";
 import { useChannelSettings } from "@components/ChannelSettings/ChannelSettingsPage";
+import {
+  ChannelFollowRow,
+  ShowAllChannelsRows,
+} from "@components/Channel/ChannelFollowRows";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
@@ -88,6 +92,10 @@ const ChannelActionsPage = observer(
               />
             </SheetSection>
           ) : null}
+          <SheetSection>
+            <ChannelFollowRow space={space} channel={channel} />
+            {isCategory ? <ShowAllChannelsRows space={space} /> : null}
+          </SheetSection>
           {isCategory ? null : (
             <SheetSection>
               {canInvite ? (

@@ -68,7 +68,6 @@ const MeLayout = () => {
     if (!bridgeId) {
       const space = app.spaces.mostRecentSpace ?? app.spaces.all[0];
       if (space) {
-        app.spaces.setSidebarTab(space.id, "bridges");
         navigate(`/spaces/${space.id}`, { replace: true });
       }
       return;
@@ -83,7 +82,6 @@ const MeLayout = () => {
       return;
     }
 
-    app.spaces.setSidebarTab(spaceId, "bridges");
     navigate(`/spaces/bridges/${bridgeId}`, { replace: true });
   }, [
     onBridgeRoute,

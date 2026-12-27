@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { useTheme } from "@mutualzz/ui-native";
 import { DotsSixVerticalIcon } from "phosphor-react-native";
 import {
@@ -114,9 +115,9 @@ export function ReorderableVerticalList<T extends ReorderableItem>({
   const [rowHeights, setRowHeights] = useState<number[]>([]);
 
   const onReorderRef = useRef(onReorder);
-  const rowGapRef = useRef(rowGap);
+  const rowGapRef = useLatestRef(rowGap);
   const onItemLongPressRef = useRef(onItemLongPress);
-  const itemsRef = useRef(items);
+  const itemsRef = useLatestRef(items);
 
   useEffect(() => {
     onReorderRef.current = onReorder;
@@ -126,18 +127,13 @@ export function ReorderableVerticalList<T extends ReorderableItem>({
     onItemLongPressRef.current = onItemLongPress;
   }, [onItemLongPress]);
 
-  itemsRef.current = items;
-
-  rowGapRef.current = rowGap;
-
   const heights = useMemo(
     () =>
       items.map((_, index) => rowHeights[index] ?? estimatedRowHeight),
     [estimatedRowHeight, items, rowHeights],
   );
 
-  const heightsRef = useRef(heights);
-  heightsRef.current = heights;
+  const heightsRef = useLatestRef(heights);
 
   const handleRowLayout = useCallback((index: number, event: LayoutChangeEvent) => {
     const height = event.nativeEvent.layout.height;
@@ -170,7 +166,7 @@ export function ReorderableVerticalList<T extends ReorderableItem>({
     const item = itemsRef.current[index];
     if (!handler || !item) return;
     handler(item, index);
-  }, []);
+  }, [itemsRef]);
 
   const handleColor = theme.typography.colors.muted;
 

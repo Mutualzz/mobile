@@ -177,7 +177,8 @@ export class ChannelStore {
     if (
       mostRecent &&
       !mostRecent.isVoiceChannel &&
-      (!me || me.canViewChannel(mostRecent))
+      (!me || me.canViewChannel(mostRecent)) &&
+      !this.app.channelFollows.isHidden(spaceId, mostRecent)
     ) {
       return mostRecent;
     }
@@ -639,9 +640,22 @@ export class ChannelStore {
     const collapsed =
       this.collapsedCategories.get(spaceId) || new Set<string>();
 
+    const follows = this.app.channelFollows;
+    const hidesUnfollowed = follows.hidesUnfollowed(spaceId);
+    const activeChannel = this.active;
+    const previewedChannelId = activeChannel?.isThread
+      ? activeChannel.parentId
+      : activeChannel?.id;
+
     const viewableNonCats = all.filter((ch) => {
       if (ch.type === ChannelType.Category) return false;
       if (types && types.length && !types.includes(ch.type)) return false;
+      if (
+        hidesUnfollowed &&
+        ch.id !== previewedChannelId &&
+        follows.isHidden(spaceId, ch)
+      )
+        return false;
       return me.canViewChannel(ch);
     });
 
@@ -661,6 +675,7 @@ export class ChannelStore {
 
       const hasVisibleChildren = categoryIdsToShow.has(ch.id);
       if (hasVisibleChildren) return true;
+      if (hidesUnfollowed && !follows.isFollowed(spaceId, ch)) return false;
 
       return me.canViewChannel(ch);
     });

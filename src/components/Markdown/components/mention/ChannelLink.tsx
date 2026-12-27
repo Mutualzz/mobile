@@ -1,6 +1,6 @@
 import { ChannelName } from "@components/Channel/ChannelName";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { useChannelActions } from "@components/Channel/ChannelActionsPage";
 import { LinkPill } from "@components/Markdown/components/mention/LinkPill";
 import { useLinkNavigation } from "@hooks/useLinkNavigation";
@@ -62,11 +62,7 @@ export const ChannelLink = observer(
         }
       >
         {visibleChannel ? (
-          <ChannelIcon
-            type={visibleChannel.type}
-            isForumPost={visibleChannel.isForumPost}
-            size={14}
-          />
+          <ChannelInlineIcon channel={visibleChannel} size={14} />
         ) : null}
         {visibleChannel?.space && visibleChannel.name ? (
           <ChannelName

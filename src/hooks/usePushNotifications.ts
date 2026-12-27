@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useAppStore } from "@hooks/useStores";
 import notifee, { EventType, type Notification } from "@notifee/react-native";
@@ -24,7 +25,7 @@ import {
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { usePathname } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 
 Notifications.setNotificationHandler({
@@ -186,15 +187,11 @@ async function handleNotifeePress(
 export function usePushNotifications(enabled: boolean) {
   const app = useAppStore();
   const { navigate } = useAppNavigation();
-  const navigateRef = useRef(navigate);
-  const restRef = useRef(app.rest);
-  const appRef = useRef(app);
+  const navigateRef = useLatestRef(navigate);
+  const restRef = useLatestRef(app.rest);
+  const appRef = useLatestRef(app);
   const pathname = usePathname();
-  const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
-  navigateRef.current = navigate;
-  restRef.current = app.rest;
-  appRef.current = app;
+  const pathnameRef = useLatestRef(pathname);
 
   useEffect(() => {
     void ensureDmReplyNotificationCategory().catch((error) => {

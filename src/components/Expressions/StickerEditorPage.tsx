@@ -140,7 +140,7 @@ export const StickerEditorPage = observer(
             >
               {sticker
                 ? t("expressions.stickerPreviewHint")
-                : t("expressions.stickerFormats")}
+                : t("expressions.stickerFormatsMobile")}
             </Typography>
           </Box>
           <SheetField

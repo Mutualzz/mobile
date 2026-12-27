@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { RoleName } from "@components/Role/RoleName";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { MemberListItem } from "@components/MemberList/MemberListItem";
@@ -295,29 +296,27 @@ export const MemberListPanel = observer(({ channel, inSheet }: Props) => {
     [space, openUserProfile],
   );
 
-  const latestViewChangeRef = useRef<
-    (viewableItems: ViewToken<VisibleRow>[]) => void
-  >(() => undefined);
+  const latestViewChangeRef = useLatestRef(
+    (viewableItems: ViewToken<VisibleRow>[]) => {
+      if (!spaceId) return;
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
-  latestViewChangeRef.current = (viewableItems) => {
-    if (!spaceId) return;
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-
-    debounceTimerRef.current = setTimeout(() => {
-      debounceTimerRef.current = null;
-      app.gateway.subscribeMemberList(
-        spaceId,
-        channelId,
-        chunksForViewable(viewableItems, absoluteTotal),
-      );
-    }, WINDOW_DEBOUNCE_MS);
-  };
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        app.gateway.subscribeMemberList(
+          spaceId,
+          channelId,
+          chunksForViewable(viewableItems, absoluteTotal),
+        );
+      }, WINDOW_DEBOUNCE_MS);
+    },
+  );
 
   const handleViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<VisibleRow>[] }) => {
       latestViewChangeRef.current(viewableItems);
     },
-    [],
+    [latestViewChangeRef],
   );
 
   const renderItem = useCallback(

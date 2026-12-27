@@ -8,6 +8,7 @@ import { useAppStore } from "@hooks/useStores";
 import { calendarStrings } from "@mutualzz/client";
 import dayjs from "dayjs";
 import { observer } from "mobx-react-lite";
+import { TimerIcon } from "phosphor-react-native";
 import type { PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
 import type { ViewProps } from "react-native";
@@ -209,20 +210,41 @@ export const EditedIndicator = ({ updatedAt }: { updatedAt?: Date | null }) => {
 export const MessageDetails = observer(
   ({ message }: { message: MessageLike }) => {
     const app = useAppStore();
+    const { theme } = useTheme();
     const { t } = useTranslation("common");
+    const { t: tSpace } = useTranslation("space");
     const timestampFormat = app.settings?.timestampFormat ?? "relative";
+    const authorMember = message.member;
+    const viewer = message.space?.members.me;
+    const showTimeout =
+      !!authorMember?.isTimedOut &&
+      !!authorMember.timeoutUntil &&
+      !!viewer?.hasPermission("ModerateMembers");
 
     return (
-      <DetailsBase style={{ opacity: 0.6 }}>
+      <DetailsBase gap={0.75}>
         <Typography
           level="body-xs"
           textColor="muted"
+          style={{ opacity: 0.6 }}
           accessibilityLabel={`${t("a11y.sent")} ${dayjs(message.createdAt).format("dddd, MMMM D, YYYY h:mm A")}`}
         >
           {timestampFormat === "absolute"
             ? dayjs(message.createdAt).format("h:mm A")
             : dayjs(message.createdAt).calendar(undefined, calendarStrings)}
         </Typography>
+        {showTimeout ? (
+          <Box
+            accessible
+            accessibilityLabel={tSpace("moderation.timedOutUntil", {
+              date: dayjs(authorMember.timeoutUntil).format(
+                "MMM D, YYYY h:mm A",
+              ),
+            })}
+          >
+            <TimerIcon size={14} weight="fill" color={theme.colors.danger} />
+          </Box>
+        ) : null}
       </DetailsBase>
     );
   },

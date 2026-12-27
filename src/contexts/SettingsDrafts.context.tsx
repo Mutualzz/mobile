@@ -30,6 +30,7 @@ interface SettingsDraftEntry {
 
 interface SettingsDraftsContextValue {
   setDraft: (id: string, draft: SettingsDraftEntry | null) => void;
+  skipLeaveGuard: () => void;
 }
 
 const SettingsDraftsContext = createContext<SettingsDraftsContextValue | null>(
@@ -72,6 +73,10 @@ export function useSettingsDraft({
 
     return () => setDraft(id, null);
   }, [id, dirty, saving, canSave, setDraft]);
+}
+
+export function useSkipLeaveGuard() {
+  return useContext(SettingsDraftsContext)?.skipLeaveGuard;
 }
 
 export function SettingsDraft(options: SettingsDraftOptions) {
@@ -146,9 +151,12 @@ export function SettingsDraftsProvider({ children }: PropsWithChildren) {
   );
 
   const drafts = Object.values(draftMap);
-  useLeaveWithoutSavingGuard(drafts.length > 0);
+  const skipLeaveGuard = useLeaveWithoutSavingGuard(drafts.length > 0);
 
-  const value = useMemo(() => ({ setDraft }), [setDraft]);
+  const value = useMemo(
+    () => ({ setDraft, skipLeaveGuard }),
+    [setDraft, skipLeaveGuard],
+  );
 
   return (
     <SettingsDraftsContext.Provider value={value}>

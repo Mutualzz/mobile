@@ -3,7 +3,6 @@ import { SpaceSettingsScreen } from "@components/SpaceSettings/SpaceSettingsScre
 import { SettingsScroll } from "@components/UserSettings/SettingsField";
 import { useRequireSpaceSettingsAccess } from "@hooks/useSpaceFromRoute";
 import { useAppStore } from "@hooks/useStores";
-import { spacePageTitleKeys } from "@mutualzz/i18n";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 
@@ -14,7 +13,7 @@ const SpaceDiscoverySettingsPage = () => {
   if (!space || space.ownerId !== app.account?.id) return null;
 
   return (
-    <SpaceSettingsScreen title={t(spacePageTitleKeys.explore)}>
+    <SpaceSettingsScreen title={t("nav.pages.discovery")}>
       <SettingsScroll>
         <SpaceDiscoverySection space={space} />
       </SettingsScroll>

@@ -1,6 +1,7 @@
 import { HeadphonesOffIcon } from "@components/icons/HeadphonesOffIcon";
 import { Paper } from "@components/Paper";
 import {
+  nameClipStyles,
   resolveNameStyle,
   UserDisplayName,
 } from "@components/User/UserDisplayName";
@@ -38,6 +39,8 @@ export const VoiceChannelMemberRow = observer(({ space, state }: Props) => {
   const member = space.members.get(state.userId);
   const user = member?.user ?? state.user;
   if (!member && !user) return null;
+
+  const nameClip = nameClipStyles(theme.typography.levels["label-sm"].fontSize);
 
   const isSelf = state.userId === app.account?.id;
   const hasLocalVideo = isSelf
@@ -103,7 +106,12 @@ export const VoiceChannelMemberRow = observer(({ space, state }: Props) => {
             <Typography
               level="label-sm"
               truncate="single"
-              style={[styles.name, { color: nameColor }]}
+              style={[
+                styles.name,
+                { color: nameColor },
+                nameClip.text,
+                nameClip.container,
+              ]}
             >
               <UserDisplayName
                 userId={user?.id}

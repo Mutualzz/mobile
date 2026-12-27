@@ -1,7 +1,9 @@
+import { markChatGuideTodosDone } from "@components/SpaceGuide/spaceGuide.utils";
 import { Logger } from "@mutualzz/logger";
 import {
   type APIChannel,
   type APIMessage,
+  type APIMessageReactionEmoji,
   type APIThreadMetadata,
   CDNRoutes,
   type ChannelIconFormat,
@@ -15,6 +17,11 @@ import { MessageStore } from "@stores/Message.store";
 import type { Space } from "@stores/objects/Space";
 import { makeAutoObservable, observable } from "mobx";
 import type { QueuedMessage } from "./QueuedMessage";
+import {
+  buildOverwriteDraftMap,
+  type ChannelAccessContext,
+  isChannelPrivate,
+} from "@mutualzz/client";
 import { ChannelPermissionOverwrite } from "./ChannelPermissionOverwrite";
 import { BitField, channelFlags, type ChannelFlags } from "@mutualzz/bitfield";
 import { REST } from "@stores/REST.store";
@@ -59,6 +66,8 @@ export class Channel {
   type: ChannelType;
 
   icon?: string | null;
+  iconEmojiId: Snowflake | null;
+  iconEmojiName: string | null;
   name?: string | null;
   topic?: string | null;
   position: number;
@@ -114,6 +123,8 @@ export class Channel {
     this.flags = BitField.fromString(channelFlags, channel.flags.toString());
 
     this.icon = channel.icon;
+    this.iconEmojiId = channel.iconEmojiId ?? null;
+    this.iconEmojiName = channel.iconEmojiName ?? null;
 
     this.createdAt = new Date(channel.createdAt);
     this.updatedAt = new Date(channel.updatedAt);
@@ -204,6 +215,26 @@ export class Channel {
     return this._recipients;
   }
 
+  get hasCustomIcon() {
+    return !!this.icon || !!this.iconEmojiId || !!this.iconEmojiName;
+  }
+
+  get hasVisibleIcon() {
+    return !!this.iconEmoji || !!this.iconUrl;
+  }
+
+  get iconEmoji(): APIMessageReactionEmoji | null {
+    if (this.iconEmojiId) {
+      const expression = this.app.expressions.get(this.iconEmojiId);
+      return expression
+        ? { type: "expression", expression: expression.toJSON() }
+        : null;
+    }
+    return this.iconEmojiName
+      ? { type: "unicode", value: this.iconEmojiName }
+      : null;
+  }
+
   get iconUrl() {
     if (!this.icon) return null;
     return Channel.constructIconUrl(
@@ -217,6 +248,29 @@ export class Channel {
     return this.app.channels.all.some(
       (candidate) => candidate.parentId === this.id && !candidate.isThread,
     );
+  }
+
+  get accessContext(): ChannelAccessContext | null {
+    const space = this.space;
+    if (!space) return null;
+
+    return {
+      spaceId: space.id,
+      roles: space.roles.all.map((role) => ({
+        id: role.id,
+        allow: role.allow.bits,
+        deny: role.deny.bits,
+      })),
+      parentDrafts: this.parent
+        ? buildOverwriteDraftMap(this.parent.overwrites)
+        : null,
+    };
+  }
+
+  get isPrivate() {
+    const context = this.accessContext;
+    if (!context || this.isThread || !this.space?.roles.everyone) return false;
+    return isChannelPrivate(buildOverwriteDraftMap(this.overwrites), context);
   }
 
   get isThread() {
@@ -452,6 +506,8 @@ export class Channel {
       : (this.space ?? null);
 
     this.icon = channel.icon ?? null;
+    this.iconEmojiId = channel.iconEmojiId ?? null;
+    this.iconEmojiName = channel.iconEmojiName ?? null;
 
     this.recipientIds = channel.recipientIds ?? this.recipientIds ?? null;
     if (channel.recipients)
@@ -563,6 +619,8 @@ export class Channel {
             >(`/channels/${this.id}/messages`, data);
 
       this.app.queue.commitSentMessage(result);
+      if (this.spaceId)
+        markChatGuideTodosDone(this.app.queryClient, this.spaceId, this.id);
       return result;
     } catch (err) {
       this.logger.error(err);

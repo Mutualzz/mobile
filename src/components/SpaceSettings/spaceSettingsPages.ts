@@ -2,6 +2,8 @@ import type { PermissionFlag } from "@mutualzz/bitfield";
 import type { ComponentType } from "react";
 import type { IconProps } from "phosphor-react-native";
 import {
+  ChartLineIcon,
+  ClipboardTextIcon,
   CompassIcon,
   CubeIcon,
   GavelIcon,
@@ -10,24 +12,35 @@ import {
   PaintBrushIcon,
   PaletteIcon,
   PaperPlaneTiltIcon,
+  RobotIcon,
+  ShieldCheckIcon,
+  SignpostIcon,
   SmileyIcon,
   TreeStructureIcon,
+  UsersThreeIcon,
 } from "phosphor-react-native";
 
 export type SpaceSettingsPage =
   | "overview"
   | "profile"
   | "partner"
+  | "community"
   | "explore"
   | "theme"
   | "invites"
   | "roles"
+  | "onboarding"
   | "expressions"
+  | "safety"
+  | "automod"
   | "bans"
+  | "audit-log"
+  | "insights"
   | "minecraft-bridge";
 
 export type SpaceSettingsCategory =
   | "space"
+  | "community"
   | "content"
   | "people"
   | "moderation"
@@ -39,6 +52,7 @@ export interface SpaceSettingsPageDef {
   Icon: ComponentType<IconProps>;
   iconRotation?: number;
   permissions: PermissionFlag[];
+  requireAll?: boolean;
   ownerOnly?: boolean;
 }
 
@@ -50,6 +64,7 @@ export interface SpaceSettingsCategoryDef {
 
 interface SpaceSettingsMember {
   hasAnyPermission: (flags: PermissionFlag[]) => boolean;
+  hasAllPermissions: (flags: PermissionFlag[]) => boolean;
 }
 
 export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
@@ -82,9 +97,21 @@ export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
         permissions: [],
         ownerOnly: true,
       },
+    ],
+  },
+  {
+    category: "community",
+    titleKey: "nav.categories.community",
+    pages: [
+      {
+        label: "community",
+        titleKey: "nav.pages.communityOverview",
+        Icon: UsersThreeIcon,
+        permissions: ["ManageSpace"],
+      },
       {
         label: "explore",
-        titleKey: "nav.pages.explore",
+        titleKey: "nav.pages.discovery",
         Icon: CompassIcon,
         permissions: [],
         ownerOnly: true,
@@ -120,6 +147,13 @@ export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
         Icon: PaperPlaneTiltIcon,
         permissions: ["ManageSpace"],
       },
+      {
+        label: "onboarding",
+        titleKey: "nav.pages.onboarding",
+        Icon: SignpostIcon,
+        permissions: ["ManageSpace", "ManageRoles"],
+        requireAll: true,
+      },
     ],
   },
   {
@@ -127,10 +161,34 @@ export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
     titleKey: "nav.categories.moderation",
     pages: [
       {
+        label: "safety",
+        titleKey: "nav.pages.safety",
+        Icon: ShieldCheckIcon,
+        permissions: ["ManageSpace"],
+      },
+      {
+        label: "automod",
+        titleKey: "nav.pages.automod",
+        Icon: RobotIcon,
+        permissions: ["ManageSpace"],
+      },
+      {
         label: "bans",
         titleKey: "nav.pages.bans",
         Icon: GavelIcon,
         permissions: ["BanMembers"],
+      },
+      {
+        label: "audit-log",
+        titleKey: "nav.pages.auditLog",
+        Icon: ClipboardTextIcon,
+        permissions: ["ViewAuditLog"],
+      },
+      {
+        label: "insights",
+        titleKey: "nav.pages.insights",
+        Icon: ChartLineIcon,
+        permissions: ["ViewSpaceInsights"],
       },
     ],
   },
@@ -142,7 +200,11 @@ export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
         label: "minecraft-bridge",
         titleKey: "nav.pages.minecraftBridge",
         Icon: CubeIcon,
-        permissions: ["ManageSpace"],
+        permissions: [
+          "ManageSpace",
+          "ManageMinecraftBridge",
+          "BanMinecraftPlayers",
+        ],
       },
     ],
   },
@@ -154,7 +216,11 @@ export function getVisibleSpaceSettingsCategories(
 ): SpaceSettingsCategoryDef[] {
   return spaceSettingsCategories.flatMap((category) => {
     const pages = category.pages.filter((page) =>
-      page.ownerOnly ? isOwner : spaceMe.hasAnyPermission(page.permissions),
+      page.ownerOnly
+        ? isOwner
+        : page.requireAll
+          ? spaceMe.hasAllPermissions(page.permissions)
+          : spaceMe.hasAnyPermission(page.permissions),
     );
     if (pages.length === 0) return [];
     return [{ ...category, pages }];

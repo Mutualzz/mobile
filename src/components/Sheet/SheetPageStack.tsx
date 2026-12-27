@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import type {
   SheetPageEntry,
   SheetPageSize,
@@ -72,6 +73,7 @@ interface SheetPageLayerProps {
   size: SheetPageSize;
   maxHeight: number;
   tallHeight: number;
+  fill: boolean;
   progress: SharedValue<number>;
   viewportWidth: SharedValue<number>;
   onMeasured: (instanceId: number, height: number) => void;
@@ -86,6 +88,7 @@ function SheetPageLayer({
   size,
   maxHeight,
   tallHeight,
+  fill,
   progress,
   viewportWidth,
   onMeasured,
@@ -142,11 +145,13 @@ function SheetPageLayer({
           : isMoving
             ? styles.movingLayer
             : styles.absoluteLayer,
-        size === "tall"
-          ? { height: tallHeight }
-          : size === "large"
-            ? { height: maxHeight }
-            : { maxHeight },
+        fill
+          ? styles.fillLayer
+          : size === "tall"
+            ? { height: tallHeight }
+            : size === "fit"
+              ? { maxHeight }
+              : { height: maxHeight },
         animatedStyle,
       ]}
     >
@@ -193,6 +198,7 @@ interface SheetPageStackProps {
   pages: SheetPageEntry[];
   transition: SheetTransition | null;
   closing: boolean;
+  fill?: boolean;
   onTransitionEnd: (transitionId: number) => void;
   onGestureBack: () => void;
   onEscape: () => void;
@@ -207,6 +213,7 @@ export const SheetPageStack = observer(function SheetPageStack({
   pages,
   transition,
   closing,
+  fill = false,
   onTransitionEnd,
   onGestureBack,
   onEscape,
@@ -233,10 +240,8 @@ export const SheetPageStack = observer(function SheetPageStack({
   const [phase, setPhaseState] = useState<StackPhase>(IDLE_PHASE);
   const phaseRef = useRef<StackPhase>(IDLE_PHASE);
   const handledTransitionIdRef = useRef<number | null>(transition?.id ?? null);
-  const pagesRef = useRef(pages);
-  pagesRef.current = pages;
-  const callbacksRef = useRef({ onTransitionEnd, onGestureBack });
-  callbacksRef.current = { onTransitionEnd, onGestureBack };
+  const pagesRef = useLatestRef(pages);
+  const callbacksRef = useLatestRef({ onTransitionEnd, onGestureBack });
 
   const setPhase = useCallback((nextPhase: StackPhase) => {
     phaseRef.current = nextPhase;
@@ -272,19 +277,22 @@ export const SheetPageStack = observer(function SheetPageStack({
     [setPhase, visibleHeight],
   );
 
-  const focusPageTitle = useCallback((instanceId: number) => {
-    requestAnimationFrame(() => {
-      const titleNode = titleRefsRef.current.get(instanceId)?.current;
-      if (titleNode)
-        AccessibilityInfo.sendAccessibilityEvent(titleNode, "focus");
-      const title = pagesRef.current.find(
-        (page) => page.instanceId === instanceId,
-      )?.options.title;
-      if (Platform.OS === "android" && title) {
-        AccessibilityInfo.announceForAccessibility(title);
-      }
-    });
-  }, []);
+  const focusPageTitle = useCallback(
+    (instanceId: number) => {
+      requestAnimationFrame(() => {
+        const titleNode = titleRefsRef.current.get(instanceId)?.current;
+        if (titleNode)
+          AccessibilityInfo.sendAccessibilityEvent(titleNode, "focus");
+        const title = pagesRef.current.find(
+          (page) => page.instanceId === instanceId,
+        )?.options.title;
+        if (Platform.OS === "android" && title) {
+          AccessibilityInfo.announceForAccessibility(title);
+        }
+      });
+    },
+    [pagesRef],
+  );
 
   const finishTransition = useCallback(
     (transitionId: number) => {
@@ -297,7 +305,7 @@ export const SheetPageStack = observer(function SheetPageStack({
         focusPageTitle(current.transition.incomingId);
       }
     },
-    [focusPageTitle, setPhase],
+    [focusPageTitle, setPhase, callbacksRef],
   );
 
   useEffect(() => {
@@ -305,7 +313,7 @@ export const SheetPageStack = observer(function SheetPageStack({
     if (initialTransitionId !== null) {
       callbacksRef.current.onTransitionEnd(initialTransitionId);
     }
-  }, []);
+  }, [callbacksRef]);
 
   useLayoutEffect(() => {
     if (!transition) {
@@ -406,7 +414,7 @@ export const SheetPageStack = observer(function SheetPageStack({
       name: "gesture",
       frozenHeight: Math.max(topHeight, backHeight),
     });
-  }, [edgePanTracking, setPhase, visibleHeight]);
+  }, [edgePanTracking, setPhase, visibleHeight, pagesRef]);
 
   const endGesture = useCallback(
     (completed: boolean) => {
@@ -555,7 +563,11 @@ export const SheetPageStack = observer(function SheetPageStack({
       onLayout={handleViewportLayout}
       style={[
         styles.viewport,
-        frozenHeight !== null ? { height: frozenHeight } : null,
+        fill
+          ? styles.fill
+          : frozenHeight !== null
+            ? { height: frozenHeight }
+            : null,
       ]}
     >
       {renderedEntries.map((entry) => (
@@ -567,6 +579,7 @@ export const SheetPageStack = observer(function SheetPageStack({
           size={entry.options.size ?? "fit"}
           maxHeight={maxHeight}
           tallHeight={tallHeight}
+          fill={fill}
           progress={progress}
           viewportWidth={viewportWidth}
           onMeasured={handleMeasured}
@@ -591,6 +604,12 @@ const styles = StyleSheet.create({
   viewport: {
     width: "100%",
     overflow: "hidden",
+  },
+  fill: {
+    flex: 1,
+  },
+  fillLayer: {
+    height: "100%",
   },
   inFlowLayer: {
     width: "100%",

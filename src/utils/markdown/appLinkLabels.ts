@@ -1,4 +1,6 @@
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
+import { spaceEventsQueryKey } from "@components/SpaceEvents/spaceEvents.utils";
+import type { APISpaceEventForUser } from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
 import { parseAppUrl, type ParsedAppUrl } from "@utils/appUrl";
 import i18n from "../../i18n";
@@ -54,6 +56,12 @@ export const resolveAppLinkLabel = (app: AppStore, link: ParsedAppUrl) => {
     }
     case "changelog":
       return i18n.t("chat:mentions.changelog");
+    case "event": {
+      const event = app.queryClient
+        .getQueryData<APISpaceEventForUser[]>(spaceEventsQueryKey(link.spaceId))
+        ?.find((candidate) => candidate.id === link.eventId);
+      return event?.name ?? i18n.t("space:events.unknownEvent");
+    }
     case "profile": {
       const user = app.users.findByUsername(link.username);
       if (!user) app.linkResolver.requestUser(link.username);

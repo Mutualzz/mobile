@@ -1,4 +1,5 @@
 import { SheetHostBootstrap } from "@components/SheetHost/SheetHostBootstrap";
+import { SPRING } from "@components/Navigation/chatPanels.constants";
 import TabBar from "@components/Tabs/TabBar";
 import { UserBar } from "@components/User/UserBar";
 import {
@@ -25,13 +26,12 @@ import Animated, {
   Extrapolation,
   interpolate,
   ReduceMotion,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-const ROUTE_VISIBILITY_DURATION = 180;
 
 const AppLayout = () => {
   const app = useAppStore();
@@ -51,35 +51,74 @@ const AppLayout = () => {
 
   const hubVisibility = useSharedValue(hideTabBar ? 0 : 1);
   const routeVisibility = useSharedValue(hideTabBar ? 0 : 1);
+  const swipeVisibility = useSharedValue<number | null>(null);
+  const shownVisibility = useSharedValue(hideTabBar ? 0 : 1);
+  const handoffStart = useSharedValue(hideTabBar ? 0 : 1);
+  const handoffProgress = useSharedValue(1);
   const chatDriving = useSharedValue(false);
+  const chatDriverId = useSharedValue(0);
   const chatDriverCountRef = useRef(0);
 
   useEffect(() => {
-    routeVisibility.value = withTiming(hideTabBar ? 0 : 1, {
-      duration: ROUTE_VISIBILITY_DURATION,
-      reduceMotion,
-    });
-  }, [hideTabBar, reduceMotion, routeVisibility]);
+    routeVisibility.value = hideTabBar ? 0 : 1;
+  }, [hideTabBar, routeVisibility]);
+
+  useAnimatedReaction(
+    () => {
+      const progress = handoffProgress.value;
+      if (chatDriving.value) {
+        return {
+          source: `chat:${chatDriverId.value}`,
+          target: hubVisibility.value,
+          progress,
+        };
+      }
+      if (swipeVisibility.value !== null) {
+        return { source: "swipe", target: swipeVisibility.value, progress };
+      }
+      return {
+        source: `route:${routeVisibility.value}`,
+        target: routeVisibility.value,
+        progress,
+      };
+    },
+    (current, previous) => {
+      if (previous && current.source !== previous.source) {
+        if (current.source === "swipe" && shownVisibility.value < 0.01) {
+          handoffStart.value = 0;
+          handoffProgress.value = 1;
+          shownVisibility.value = current.target;
+          return;
+        }
+        handoffStart.value = shownVisibility.value;
+        handoffProgress.value = 0;
+        handoffProgress.value = withSpring(1, { ...SPRING, reduceMotion });
+        return;
+      }
+      shownVisibility.value =
+        handoffStart.value +
+        (current.target - handoffStart.value) * current.progress;
+    },
+    [reduceMotion],
+  );
 
   const registerChatDriver = useCallback(() => {
     chatDriverCountRef.current += 1;
+    chatDriverId.value += 1;
     chatDriving.value = true;
     return () => {
       chatDriverCountRef.current = Math.max(0, chatDriverCountRef.current - 1);
       chatDriving.value = chatDriverCountRef.current > 0;
     };
-  }, [chatDriving]);
+  }, [chatDriverId, chatDriving]);
 
   const chatChrome = useMemo<ChatChromeContextValue>(
-    () => ({ hubVisibility, registerChatDriver }),
-    [hubVisibility, registerChatDriver],
+    () => ({ hubVisibility, swipeVisibility, registerChatDriver }),
+    [hubVisibility, swipeVisibility, registerChatDriver],
   );
 
   const chromeStyle = useAnimatedStyle(() => {
-    const baseVisibility = chatDriving.value
-      ? hubVisibility.value
-      : routeVisibility.value;
-    const visibility = baseVisibility * (1 - keyboardProgress.value);
+    const visibility = shownVisibility.value * (1 - keyboardProgress.value);
     return {
       opacity: interpolate(visibility, [0, 0.6], [0, 1], Extrapolation.CLAMP),
       transform: [{ translateY: (1 - visibility) * hiddenOffset }],

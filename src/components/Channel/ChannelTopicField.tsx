@@ -55,6 +55,7 @@ export const ChannelTopicField = ({
       onChangeSelection={setSelection}
       channelId={channelId}
       enableTagSuggestions
+      endAdornmentTop={minHeight ? 8 : undefined}
       endAdornment={
         <Box style={styles.buttons}>
           <IconButton

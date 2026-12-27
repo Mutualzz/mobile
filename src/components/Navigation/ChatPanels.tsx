@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { useChatChrome } from "@contexts/ChatChrome.context";
 import {
   ChatPanelsContext,
@@ -122,7 +123,11 @@ export const ChatPanels = observer(
     const rightPanelContentRef = useRef<View | null>(null);
     const previousPanelRef = useRef<ChatPanel>(committedPanel);
     const wasFocusedRef = useRef(false);
-    const rightPanelShownRef = useRef(false);
+    const showRightPanel =
+      rightEnabled &&
+      Boolean(rightPanel) &&
+      (rightMounted || committedPanel === "members");
+    const rightPanelShownRef = useLatestRef(showRightPanel);
     const pendingMembersSpringRef = useRef(false);
 
     const registerHeaderButton = useCallback((node: View | null) => {
@@ -254,7 +259,15 @@ export const ChatPanels = observer(
             );
           },
         ),
-      [app, scope, offset, panelWidth, rightEnabled, reduceMotion],
+      [
+        app,
+        scope,
+        offset,
+        panelWidth,
+        rightEnabled,
+        reduceMotion,
+        rightPanelShownRef,
+      ],
     );
 
     useEffect(() => {
@@ -494,9 +507,6 @@ export const ChatPanels = observer(
     const panelOpen = committedPanel !== "chat";
     const leftOpen = committedPanel === "channels";
     const rightOpen = committedPanel === "members" && rightEnabled;
-    const showRightPanel =
-      rightEnabled && Boolean(rightPanel) && (rightMounted || rightOpen);
-    rightPanelShownRef.current = showRightPanel;
     const hairlineColor =
       extractColors(theme.typography.colors.muted)?.[0] ??
       theme.typography.colors.muted;

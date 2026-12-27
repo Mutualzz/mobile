@@ -26,11 +26,13 @@ const PANEL_RADIUS = 24;
 const DISMISS_DISTANCE = 80;
 const DISMISS_VELOCITY = 800;
 const DRAG_ACTIVATION = 10;
+const HEADER_DRAG_HEIGHT = 68;
 
 interface StackedSheetPanelProps {
   visible: boolean;
   dismissible: boolean;
   transparent?: boolean;
+  headerDragOnly?: boolean;
   onClose: () => void;
 }
 
@@ -38,6 +40,7 @@ export const StackedSheetPanel = observer(function StackedSheetPanel({
   visible,
   dismissible,
   transparent = false,
+  headerDragOnly = false,
   onClose,
   children,
 }: PropsWithChildren<StackedSheetPanelProps>) {
@@ -52,6 +55,7 @@ export const StackedSheetPanel = observer(function StackedSheetPanel({
 
   const dragGesture = Gesture.Pan()
     .enabled(dismissible)
+    .hitSlop(headerDragOnly ? { top: 0, height: HEADER_DRAG_HEIGHT } : 0)
     .activeOffsetY(DRAG_ACTIVATION)
     .failOffsetY(-DRAG_ACTIVATION)
     .failOffsetX([-DRAG_ACTIVATION * 2, DRAG_ACTIVATION * 2])

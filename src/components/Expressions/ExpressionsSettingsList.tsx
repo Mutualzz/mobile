@@ -41,7 +41,7 @@ const STICKER_PREVIEW_SIZE = 48;
 const TYPE_TEXT = {
   [ExpressionType.Emoji]: {
     limitKey: "emoji",
-    formats: "expressions.emojiFormats",
+    formats: "expressions.emojiFormatsMobile",
     upload: "expressions.uploadEmoji",
     empty: "expressions.noEmojis",
     title: "expressions.emojis",
@@ -49,7 +49,7 @@ const TYPE_TEXT = {
   },
   [ExpressionType.Sticker]: {
     limitKey: "sticker",
-    formats: "expressions.stickerFormats",
+    formats: "expressions.stickerFormatsMobile",
     upload: "expressions.uploadSticker",
     empty: "expressions.noStickers",
     title: "expressions.stickers",

@@ -1,8 +1,8 @@
 import {
   type APIDisplayNameStyle,
-  APIEquippedCosmetics,
-  APITypingEmojis,
-  TypingEmojiAnimation,
+  type APIEquippedCosmetics,
+  type APITypingEmojis,
+  type TypingEmojiAnimation,
   type APISpaceMember,
   CDNRoutes,
   ImageFormat,
@@ -16,17 +16,28 @@ import { type Role } from "./Role";
 import type { Channel } from "./Channel";
 import {
   ALL_BITS,
+  applyTimeoutBits,
+  applyVerificationBits,
   BitField,
+  getRulesScreeningBlock,
+  getVerificationBlock,
+  isTimedOut,
+  isVerificationExempt,
   memberFlags,
   type MemberFlags,
+  type MinecraftPermission,
   type PermissionFlag,
   permissionFlags,
   type PermissionFlags,
   resolveBaseBits,
   resolveEffectiveChannelBits,
+  timeoutEndsAt,
+  type VerificationBlock,
 } from "@mutualzz/bitfield";
 import type { User } from "@stores/objects/User";
 import i18n from "../../i18n";
+
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export class SpaceMember {
   id: Snowflake;
@@ -45,11 +56,16 @@ export class SpaceMember {
   banner?: string | null;
   bio?: string | null;
   pronouns?: string | null;
+  timeoutUntil: Date | null = null;
   roles = observable.set<string>();
   joinedAt: Date;
   updatedAt: Date;
   private channelPermCache = new Map<string, bigint>();
   private channelPermVersion = 0;
+  private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private verificationTimer: ReturnType<typeof setTimeout> | null = null;
+  private verificationTimerEndsAt: number | null = null;
+  private channelPermVerificationKey = "";
 
   constructor(
     private readonly app: AppStore,
@@ -78,6 +94,9 @@ export class SpaceMember {
     this.banner = member.banner;
     this.bio = member.bio ?? null;
     this.pronouns = member.pronouns ?? null;
+    this.timeoutUntil = member.timeoutUntil
+      ? new Date(member.timeoutUntil)
+      : null;
 
     this.joinedAt = new Date(member.joinedAt);
     this.updatedAt = new Date(member.updatedAt);
@@ -89,10 +108,114 @@ export class SpaceMember {
       } else this._user = this.app.users.add(member.user);
     }
 
-    makeAutoObservable<this, "channelPermCache">(
+    makeAutoObservable<
       this,
-      { channelPermCache: false },
+      | "channelPermCache"
+      | "timeoutTimer"
+      | "verificationTimer"
+      | "verificationTimerEndsAt"
+      | "channelPermVerificationKey"
+      | "scheduleVerificationEnd"
+    >(
+      this,
+      {
+        channelPermCache: false,
+        timeoutTimer: false,
+        verificationTimer: false,
+        verificationTimerEndsAt: false,
+        channelPermVerificationKey: false,
+        scheduleVerificationEnd: false,
+      },
       { autoBind: true },
+    );
+
+    this.scheduleTimeoutEnd();
+  }
+
+  get isTimedOut() {
+    void this.channelPermVersion;
+    return isTimedOut(this.timeoutUntil);
+  }
+
+  private scheduleTimeoutEnd() {
+    if (this.timeoutTimer) clearTimeout(this.timeoutTimer);
+    this.timeoutTimer = null;
+
+    const endsAt = timeoutEndsAt(this.timeoutUntil);
+    if (endsAt == null) return;
+    const remaining = endsAt - Date.now();
+    if (remaining <= 0) return;
+
+    this.timeoutTimer = setTimeout(
+      () => {
+        this.timeoutTimer = null;
+        if (isTimedOut(this.timeoutUntil)) this.scheduleTimeoutEnd();
+        else this.invalidateChannelPermCache();
+      },
+      Math.min(remaining + 1, MAX_TIMER_DELAY_MS),
+    );
+  }
+
+  get hasPendingRules() {
+    void this.channelPermVersion;
+    const space = this.space;
+    if (!space || space.ownerId === this.userId) return false;
+    return !!getRulesScreeningBlock({
+      screeningEnabled: space.rulesScreeningEnabled,
+      memberFlags: this.flags.bits,
+      bits: this.roleBits,
+    });
+  }
+
+  get showsPendingRulesBadge(): boolean {
+    if (!this.hasPendingRules) return false;
+    const viewer = this.space?.members.me;
+    return !!viewer?.hasAnyPermission(["ManageSpace", "KickMembers"]);
+  }
+
+  get verificationBlock(): VerificationBlock | null {
+    void this.channelPermVersion;
+    const space = this.space;
+    const account = this.app.account;
+    if (!space || !account || account.id !== this.userId) return null;
+    if (space.ownerId === this.userId) return null;
+
+    const rulesBlock = getRulesScreeningBlock({
+      screeningEnabled: space.rulesScreeningEnabled,
+      memberFlags: this.flags.bits,
+      bits: this.roleBits,
+    });
+    if (rulesBlock) return rulesBlock;
+
+    if (!space.verificationLevel) return null;
+    if (isVerificationExempt(this.roleBits, this.roles.size - 1)) return null;
+
+    const block = getVerificationBlock({
+      level: space.verificationLevel,
+      emailVerified: account.flags.has("Verified"),
+      accountCreatedAt: account.createdAt,
+      joinedAt: this.joinedAt,
+    });
+    this.scheduleVerificationEnd(block?.endsAt ?? null);
+    return block;
+  }
+
+  private scheduleVerificationEnd(endsAt: number | null) {
+    if (endsAt === this.verificationTimerEndsAt) return;
+    if (this.verificationTimer) clearTimeout(this.verificationTimer);
+    this.verificationTimer = null;
+    this.verificationTimerEndsAt = endsAt;
+    if (endsAt == null) return;
+
+    const remaining = endsAt - Date.now();
+    if (remaining <= 0) return;
+    this.verificationTimer = setTimeout(
+      () => {
+        this.verificationTimer = null;
+        this.verificationTimerEndsAt = null;
+        this.invalidateChannelPermCache();
+      },
+      Math.min(remaining + 1, MAX_TIMER_DELAY_MS),
     );
   }
 
@@ -155,7 +278,7 @@ export class SpaceMember {
     return Array.from(this.roles);
   }
 
-  get baseBits(): bigint {
+  private get roleBits(): bigint {
     const space = this.space;
     if (!space) return 0n;
 
@@ -170,6 +293,18 @@ export class SpaceMember {
     }));
 
     return resolveBaseBits(space.id, roles, this.memberRoleIds);
+  }
+
+  get baseBits(): bigint {
+    const space = this.space;
+    if (!space) return 0n;
+    if (space.ownerId === this.userId) return ALL_BITS;
+
+    void this.channelPermVersion;
+    return applyVerificationBits(
+      applyTimeoutBits(this.roleBits, this.timeoutUntil),
+      this.verificationBlock,
+    );
   }
 
   get basePermissions(): BitField<PermissionFlags> {
@@ -242,17 +377,20 @@ export class SpaceMember {
     this.banner = member.banner ?? null;
     this.bio = member.bio ?? null;
     this.pronouns = member.pronouns ?? null;
+    this.timeoutUntil = member.timeoutUntil
+      ? new Date(member.timeoutUntil)
+      : null;
+    this.scheduleTimeoutEnd();
 
     this.flags = BitField.fromString(memberFlags, member.flags.toString());
 
     this.joinedAt = new Date(member.joinedAt);
     this.updatedAt = new Date(member.updatedAt);
 
-    if (this.space) {
+    if (this.space && Array.isArray(member.roles)) {
       this.roles.clear();
       this.roles.add(this.space.id);
-      if (member.roles)
-        for (const mr of member.roles) this.roles.add(mr.roleId);
+      for (const memberRole of member.roles) this.roles.add(memberRole.roleId);
     }
 
     if (member.user) {
@@ -264,6 +402,23 @@ export class SpaceMember {
     this.invalidateChannelPermCache();
 
     return this;
+  }
+
+  markOnboardingCompleted(rulesAccepted: boolean) {
+    this.flags = BitField.fromBits(
+      memberFlags,
+      (this.flags.bits | memberFlags.OnboardingCompleted) &
+        ~(rulesAccepted ? memberFlags.PendingRules : 0n),
+    );
+    this.invalidateChannelPermCache();
+  }
+
+  markRulesAccepted() {
+    this.flags = BitField.fromBits(
+      memberFlags,
+      this.flags.bits & ~memberFlags.PendingRules,
+    );
+    this.invalidateChannelPermCache();
   }
 
   invalidateChannelPermCache() {
@@ -305,6 +460,14 @@ export class SpaceMember {
       return BitField.fromBits(permissionFlags, 0n);
 
     void this.channelPermVersion;
+    const verificationBlock = this.verificationBlock;
+    const verificationKey = verificationBlock
+      ? `${verificationBlock.reason}:${verificationBlock.endsAt ?? ""}`
+      : "";
+    if (verificationKey !== this.channelPermVerificationKey) {
+      this.channelPermCache.clear();
+      this.channelPermVerificationKey = verificationKey;
+    }
     const cached = this.channelPermCache.get(channel.id);
     if (cached != null) return BitField.fromBits(permissionFlags, cached);
 
@@ -362,14 +525,20 @@ export class SpaceMember {
       deny: o.deny.bits,
     }));
 
-    const effectiveBits = resolveEffectiveChannelBits({
-      baseBits,
-      userId: this.userId,
-      everyoneRoleId: space.id,
-      memberRoleIds: this.memberRoleIds,
-      parentOverwrites,
-      channelOverwrites,
-    });
+    const effectiveBits = applyVerificationBits(
+      applyTimeoutBits(
+        resolveEffectiveChannelBits({
+          baseBits,
+          userId: this.userId,
+          everyoneRoleId: space.id,
+          memberRoleIds: this.memberRoleIds,
+          parentOverwrites,
+          channelOverwrites,
+        }),
+        this.timeoutUntil,
+      ),
+      verificationBlock,
+    );
 
     this.channelPermCache.set(channel.id, effectiveBits);
     return BitField.fromBits(permissionFlags, effectiveBits);
@@ -480,6 +649,52 @@ export class SpaceMember {
     if (targetIsOwner) return false;
 
     return this.compareRoleHierarchy(target) === 1;
+  }
+
+  hasMinecraftPermission(permission: MinecraftPermission): boolean {
+    return this.hasAnyPermission(["ManageSpace", permission]);
+  }
+
+  canActOnMinecraftPlayer(
+    permission: MinecraftPermission,
+    linkedUserId?: string | null,
+  ): boolean {
+    const space = this.space;
+    if (!space || !this.hasMinecraftPermission(permission)) return false;
+    if (!linkedUserId || linkedUserId === this.userId) return true;
+    if (space.ownerId === this.userId) return true;
+    if (space.ownerId === linkedUserId) return false;
+    if (this.basePermissions.has("Administrator")) return true;
+
+    const target = space.members.get(linkedUserId);
+    if (!target) return true;
+    return (
+      (this.highestRole?.position ?? -1) > (target.highestRole?.position ?? -1)
+    );
+  }
+
+  canTimeOutMember(target: SpaceMember): boolean {
+    const space = this.space;
+    if (!space) return false;
+    if (target.userId === this.userId) return false;
+    if (target.userId === space.ownerId) return false;
+    if (target.basePermissions.has("Administrator")) return false;
+    if (!this.hasPermission("ModerateMembers")) return false;
+    if (space.ownerId === this.userId) return true;
+    if (this.basePermissions.has("Administrator")) return true;
+    return this.compareRoleHierarchy(target) === 1;
+  }
+
+  async updateTimeout(timeoutUntil: Date | null, reason?: string | null) {
+    const trimmedReason = reason?.trim();
+    return this.app.rest.patch(
+      `/spaces/${this.spaceId}/members/${this.userId}/timeout`,
+      { timeoutUntil: timeoutUntil?.toISOString() ?? null },
+      {},
+      trimmedReason
+        ? { "X-Audit-Log-Reason": encodeURIComponent(trimmedReason) }
+        : {},
+    );
   }
 
   async addRole(role: Role) {

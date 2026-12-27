@@ -1,3 +1,4 @@
+import { reloadUpNextWidget } from "@utils/serverWidgets";
 import type { StaffQueueCounts } from "@components/Staff/staffQueues";
 import { Logger } from "@mutualzz/logger";
 import type { BridgeServerSettings } from "@app-types/bridge";
@@ -16,6 +17,9 @@ import type {
   VoiceChannelEffectSendPayload,
   GatewayReadyPayload,
   GatewayThreadMembersUpdatePayload,
+  APISpaceEvent,
+  GatewaySpaceEventDeletePayload,
+  GatewaySpaceEventUserPayload,
   APICall,
   VoiceState as APIVoiceState,
   APIMessageBookmark,
@@ -30,6 +34,11 @@ import type {
   APISpaceBan,
   APITheme,
 } from "@mutualzz/types";
+import {
+  applySpaceEventInterest,
+  removeSpaceEventFromCache,
+  upsertSpaceEventInCache,
+} from "@components/SpaceEvents/spaceEvents.utils";
 import {
   type APIChannel,
   type APIInvite,
@@ -52,6 +61,7 @@ import {
   type APIUserSettings,
   type APIReadState,
   type APISpaceNotificationSettings,
+  type APISpaceChannelFollows,
   GatewayCloseCodes,
   GatewayDispatchEvents,
   GatewayOpcodes,
@@ -96,7 +106,7 @@ import type { FetchedSpaceMember } from "@stores/SpaceMember.store";
 import { notifyManager } from "@tanstack/react-query";
 import { makeAutoObservable, when } from "mobx";
 import type { NativeEventSubscription } from "react-native";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, type AppStateStatus, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AppStore } from "./App.store";
 import type {
@@ -497,8 +507,16 @@ export class GatewayStore {
     this.reconnecting = false;
   };
 
+  shouldWaitForForeground() {
+    return (
+      Platform.OS === "ios" &&
+      AppState.currentState === "background" &&
+      !this.app.voice.currentChannelId
+    );
+  }
+
   startReconnect() {
-    if (!this.shouldReconnect) return;
+    if (!this.shouldReconnect || this.shouldWaitForForeground()) return;
     if (this.reconnecting) return;
 
     this.reconnecting = true;
@@ -506,6 +524,7 @@ export class GatewayStore {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.reconnecting = false;
+      if (this.shouldWaitForForeground()) return;
       this.logger.debug(`[Reconnect] ${this.url}`);
       void this.connect(this.url).catch((error) => {
         this.logger.error("Reconnect failed", error);
@@ -1464,6 +1483,26 @@ export class GatewayStore {
       GatewayDispatchEvents.ThreadMembersUpdate,
       this.onThreadMembersUpdate,
     );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceEventCreate,
+      this.onSpaceEventUpsert,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceEventUpdate,
+      this.onSpaceEventUpsert,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceEventDelete,
+      this.onSpaceEventDelete,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceEventUserAdd,
+      this.onSpaceEventUserAdd,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceEventUserRemove,
+      this.onSpaceEventUserRemove,
+    );
 
     // Messages
     this.dispatchHandlers.set(
@@ -1513,6 +1552,10 @@ export class GatewayStore {
     this.dispatchHandlers.set(
       GatewayDispatchEvents.SpaceNotificationSettingsUpdate,
       this.onSpaceNotificationSettingsUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.SpaceChannelFollowsUpdate,
+      this.onSpaceChannelFollowsUpdate,
     );
 
     // Invites
@@ -1647,6 +1690,10 @@ export class GatewayStore {
     this.dispatchHandlers.set(
       GatewayDispatchEvents.BridgeServersUpdate,
       this.onBridgeServersUpdate,
+    );
+    this.dispatchHandlers.set(
+      GatewayDispatchEvents.BridgeAck,
+      this.onBridgeAck,
     );
     this.dispatchHandlers.set(
       GatewayDispatchEvents.BridgeInventoryUpdate,
@@ -2227,6 +2274,7 @@ export class GatewayStore {
     this.resubscribeUsers();
     this.resubscribeInventories();
     this.resubscribeMemberLists();
+    this.refetchBridges();
     this.app.setGatewayReady(true);
     this.startPresenceLoop();
     this.app.voice.onGatewayReconnected();
@@ -2253,6 +2301,7 @@ export class GatewayStore {
       expressions,
       readStates,
       spaceNotificationSettings,
+      spaceChannelFollows,
       mergedPresences,
       presenceSchedule,
       customStatusSchedule,
@@ -2290,6 +2339,7 @@ export class GatewayStore {
     if (spaceNotificationSettings?.length) {
       this.app.spaceNotifications.addAll(spaceNotificationSettings);
     }
+    this.app.channelFollows.replaceAll(spaceChannelFollows ?? []);
     this.app.calls.hydrate(calls);
     if (Array.isArray(voiceStates)) {
       this.app.voiceStates.replace(voiceStates);
@@ -2315,6 +2365,7 @@ export class GatewayStore {
     this.resubscribeInventories();
     for (const space of this.app.spaces.all) space.clearMemberListWindow();
     this.resubscribeMemberLists();
+    this.refetchBridges();
     this.app.startMemberSweep();
     this.app.setGatewayReady(true);
     this.startPresenceLoop();
@@ -2356,11 +2407,13 @@ export class GatewayStore {
     for (const expression of payload.expressions ?? []) {
       space.addExpression(expression);
     }
+    this.refetchBridgeList();
   };
 
   private onSpaceDelete = (payload: APISpace) => {
     const space = this.app.spaces.get(payload.id);
     if (!space) return;
+    this.refetchBridgeList();
 
     const wasActiveSpace = this.app.spaces.activeId === space.id;
 
@@ -2510,6 +2563,40 @@ export class GatewayStore {
       payload.channelId,
       payload.tags.map((tag) => tag.id),
     );
+  };
+
+  private onSpaceEventUpsert = (payload: APISpaceEvent) => {
+    upsertSpaceEventInCache(this.app.queryClient, payload);
+    reloadUpNextWidget();
+  };
+
+  private onSpaceEventDelete = (payload: GatewaySpaceEventDeletePayload) => {
+    removeSpaceEventFromCache(
+      this.app.queryClient,
+      payload.spaceId,
+      payload.id,
+    );
+    reloadUpNextWidget();
+  };
+
+  private onSpaceEventUserAdd = (payload: GatewaySpaceEventUserPayload) => {
+    applySpaceEventInterest(
+      this.app.queryClient,
+      payload,
+      true,
+      this.app.account?.id,
+    );
+    if (payload.userId === this.app.account?.id) reloadUpNextWidget();
+  };
+
+  private onSpaceEventUserRemove = (payload: GatewaySpaceEventUserPayload) => {
+    applySpaceEventInterest(
+      this.app.queryClient,
+      payload,
+      false,
+      this.app.account?.id,
+    );
+    if (payload.userId === this.app.account?.id) reloadUpNextWidget();
   };
 
   private onThreadMembersUpdate = (
@@ -2688,8 +2775,14 @@ export class GatewayStore {
     const isDM =
       channel.type === ChannelType.DM || channel.type === ChannelType.GroupDM;
 
+    const inHiddenChannel = Boolean(
+      channel.spaceId &&
+      this.app.channelFollows.isHidden(channel.spaceId, channel),
+    );
+
     const isMentioned = payload.mentions?.some((m) => {
       if (m.type === "user") return m.id === this.app.account?.id;
+      if (inHiddenChannel) return false;
       if (m.type === "role") {
         const space = this.app.spaces.get(channel.spaceId ?? "");
         const member = space?.members.peek(this.app.account!.id);
@@ -2834,6 +2927,10 @@ export class GatewayStore {
     const existing = this.app.readStates.get(payload.id);
     if (existing) existing.mergeFromServer(payload);
     else this.app.readStates.addAll([payload]);
+  };
+
+  private onSpaceChannelFollowsUpdate = (payload: APISpaceChannelFollows) => {
+    this.app.channelFollows.upsert(payload);
   };
 
   private onSpaceNotificationSettingsUpdate = (
@@ -3225,6 +3322,24 @@ export class GatewayStore {
     this.app.bridgeChat.add(payload);
   };
 
+  private markBridgeHubConnected = (
+    bridgeId: string,
+    hubConnected: boolean,
+  ) => {
+    this.app.queryClient.setQueryData(
+      ["me", "bridges", bridgeId],
+      (previous: { hubConnected?: boolean } | undefined) =>
+        previous ? { ...previous, hubConnected } : previous,
+    );
+    this.app.queryClient.setQueryData(
+      ["me", "bridges"],
+      (previous: { id: string; hubConnected?: boolean }[] | undefined) =>
+        previous?.map((bridge) =>
+          bridge.id === bridgeId ? { ...bridge, hubConnected } : bridge,
+        ),
+    );
+  };
+
   private onBridgePresence = (payload: {
     bridgeId: string;
     players: { uuid: string; name: string; serverId: string }[];
@@ -3261,6 +3376,7 @@ export class GatewayStore {
   private onBridgeServersUpdate = (payload: {
     bridgeId: string;
     spaceId: string;
+    hubConnected?: boolean;
     pairedServerId?: string;
     bans?: boolean;
     members?: boolean;
@@ -3268,6 +3384,18 @@ export class GatewayStore {
     created?: boolean;
     deleted?: boolean;
   }) => {
+    if (payload.hubConnected !== undefined)
+      this.markBridgeHubConnected(payload.bridgeId, payload.hubConnected);
+    if (
+      !payload.bans &&
+      !payload.members &&
+      !payload.inventories &&
+      !payload.deleted
+    )
+      void this.app.queryClient.invalidateQueries({
+        queryKey: ["me", "bridges", payload.bridgeId],
+        exact: true,
+      });
     void this.app.queryClient.invalidateQueries({
       queryKey: ["space", payload.spaceId, "bridge"],
       exact: true,
@@ -3298,6 +3426,34 @@ export class GatewayStore {
         count: (this.lastBridgePairing?.count ?? 0) + 1,
       };
     }
+  };
+
+  private onBridgeAck = (payload: {
+    bridgeId: string;
+    lastAckedId: string;
+  }) => {
+    this.app.bridgeChat.applyRemoteAck(payload.bridgeId, payload.lastAckedId);
+  };
+
+  private refetchBridgeList = () => {
+    void this.app.queryClient.invalidateQueries(
+      { queryKey: ["me", "bridges"], exact: true },
+      { cancelRefetch: false },
+    );
+  };
+
+  private refetchBridges = () => {
+    this.refetchBridgeList();
+    void this.app.queryClient.invalidateQueries(
+      {
+        predicate: ({ queryKey }) =>
+          queryKey.length === 3 &&
+          queryKey[0] === "me" &&
+          queryKey[1] === "bridges" &&
+          queryKey[2] !== "link",
+      },
+      { cancelRefetch: false },
+    );
   };
 
   private onBridgeUpdate = (payload: {
@@ -3351,10 +3507,12 @@ export class GatewayStore {
     this.app.reminders.upsert(payload);
     if (justFired) this.announceReminder();
     void this.app.queryClient.invalidateQueries({ queryKey: ["reminders"] });
+    reloadUpNextWidget();
   };
 
   private onMessageReminderDelete = (payload: { messageId: string }) => {
     this.app.reminders.remove(payload.messageId);
+    reloadUpNextWidget();
   };
 
   private onScheduledMessageUpdate = (payload: APIScheduledMessage) => {

@@ -35,8 +35,7 @@ export const SidebarSpace = observer(
     const pillType: PillType = (() => {
       if (active) return "active";
 
-      if (space.channels.some((ch) => app.readStates.get(ch.id)?.isUnread))
-        return "unread";
+      if (space.hasUnread()) return "unread";
 
       if (app.bridgeChat.hasUnreadForSpace(space.id)) return "unread";
 

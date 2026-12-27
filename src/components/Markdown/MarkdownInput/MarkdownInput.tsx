@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { Paper } from "@components/Paper";
 import { ChannelAutocomplete } from "@components/Markdown/MarkdownInput/ChannelAutocomplete";
@@ -111,6 +112,7 @@ interface Props extends Omit<PaperProps, "onChange"> {
   placeholder?: string;
   editable?: boolean;
   endAdornment?: ReactNode;
+  endAdornmentTop?: number;
   startAdornment?: ReactNode;
   autoFocus?: boolean;
   nativeID?: string;
@@ -135,6 +137,7 @@ export const MarkdownInput = observer(
     placeholder,
     editable = true,
     endAdornment,
+    endAdornmentTop,
     startAdornment,
     autoFocus = false,
     nativeID,
@@ -256,8 +259,7 @@ export const MarkdownInput = observer(
       ],
     );
 
-    const selectionRef = useRef<Selection>(selection);
-    selectionRef.current = selection;
+    const selectionRef = useLatestRef<Selection>(selection);
 
     const showPlaceholder = !value && !!placeholder;
 
@@ -652,9 +654,10 @@ export const MarkdownInput = observer(
             style={{
               position: "absolute",
               right: 10,
-              top: 0,
+              top: endAdornmentTop ?? 0,
               bottom: 0,
-              justifyContent: "center",
+              justifyContent:
+                endAdornmentTop === undefined ? "center" : "flex-start",
             }}
           >
             {endAdornment}

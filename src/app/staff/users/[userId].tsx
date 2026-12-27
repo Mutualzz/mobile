@@ -138,6 +138,7 @@ const StaffUserScreen = () => {
     queryClient.setQueryData<APIPrivateUser>(userQueryKey, (previous) => ({
       ...updated,
       lastSeenAt: previous?.lastSeenAt ?? null,
+      ageVerifiedAt: previous?.ageVerifiedAt ?? null,
       uploadQuota: previous?.uploadQuota,
     }));
     queryClient.invalidateQueries({ queryKey: actionsQueryKey });
@@ -440,6 +441,16 @@ const StaffUserScreen = () => {
             <DetailRow
               label={t("user.info.created")}
               value={dayjs(privateUser.createdAt).format("MMM D, YYYY h:mm A")}
+            />
+            <DetailRow
+              label={t("user.info.ageVerified")}
+              value={
+                privateUser.ageVerifiedAt
+                  ? dayjs(privateUser.ageVerifiedAt).format(
+                      "MMM D, YYYY h:mm A",
+                    )
+                  : t("user.info.no")
+              }
             />
             <DetailRow
               label={t("user.info.lastSeen")}

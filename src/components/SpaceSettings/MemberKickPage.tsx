@@ -25,9 +25,14 @@ export const MemberKickPage = observer(
     const { mutate: kickMember, isPending } = useMutation({
       mutationKey: ["member-kick", member.id],
       mutationFn: () =>
-        app.rest.post(`/spaces/${space.id}/members/${member.userId}/kick`, {
-          reason: reason.trim() || t("bans.noReason"),
-        }),
+        app.rest.post(
+          `/spaces/${space.id}/members/${member.userId}/kick`,
+          {},
+          {},
+          reason.trim()
+            ? { "X-Audit-Log-Reason": encodeURIComponent(reason.trim()) }
+            : {},
+        ),
       onSuccess: async () => {
         await page.close();
         app.toasts.success(t("moderation.kickSuccess", { name }));

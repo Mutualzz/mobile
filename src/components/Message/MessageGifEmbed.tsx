@@ -4,6 +4,7 @@ import {
 } from "@contexts/MessageLongPress.context";
 import { IconButton } from "@components/IconButton";
 import { useGifOnScreen } from "@hooks/useGifOnScreen";
+import type { APIAttachmentOriginal } from "@mutualzz/types";
 import { useTheme } from "@mutualzz/ui-native";
 import {
   computeContainedSize,
@@ -16,6 +17,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { StarIcon } from "phosphor-react-native";
 import { appStore } from "@hooks/useStores";
 import { openExternalLink } from "@utils/openExternalLink";
+import { AttachmentDownloadButton } from "./AttachmentDownloadButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -30,6 +32,7 @@ interface Props {
   mediaUrl: string;
   imageUrl?: string | null;
   pageUrl?: string | null;
+  original?: APIAttachmentOriginal;
   isFavorited: boolean;
   onToggleFavorite: () => void;
   compact?: boolean;
@@ -89,6 +92,7 @@ export function MessageGifEmbed({
   mediaUrl,
   imageUrl,
   pageUrl,
+  original,
   isFavorited,
   onToggleFavorite,
   compact = false,
@@ -253,6 +257,19 @@ export function MessageGifEmbed({
           weight={isFavorited ? "fill" : "regular"}
         />
       </IconButton>
+
+      {original ? (
+        <View style={styles.downloadBtn}>
+          <AttachmentDownloadButton
+            attachment={{
+              ...original,
+              id: original.url.split("?")[0].split("/").pop() ?? "original",
+            }}
+            iconSize={14}
+            color="#fff"
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -277,6 +294,13 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 6,
     right: 6,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 6,
+  },
+  downloadBtn: {
+    position: "absolute",
+    top: 6,
+    right: 38,
     backgroundColor: "rgba(0,0,0,0.55)",
     borderRadius: 6,
   },

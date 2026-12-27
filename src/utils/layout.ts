@@ -2,7 +2,7 @@ import { useAppStore } from "@hooks/useStores";
 import type { VoiceConnectionStatus } from "@stores/Voice.store";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { useSegments } from "expo-router";
-import { useRef } from "react";
+import { useState } from "react";
 
 export const FLOATING_USER_BAR_MODE_SWITCHER_HEIGHT = 36;
 export const FLOATING_USER_BAR_HEIGHT = 72;
@@ -44,13 +44,17 @@ export const getFloatingTabBarInset = (
 export function useIsTabBarHidden() {
   const app = useAppStore();
   const segments: string[] = useSegments();
-  const lastHiddenRef = useRef(false);
+  const [lastHidden, setLastHidden] = useState(false);
 
-  if (segments[0] !== "(tabs)") return lastHiddenRef.current;
+  if (segments[0] !== "(tabs)") return lastHidden;
 
   const inSpaceSettings =
     segments.includes("spaces") &&
-    (segments.includes("settings") || segments.includes("forum"));
+    (segments.includes("settings") ||
+      segments.includes("forum") ||
+      segments.includes("browse") ||
+      segments.includes("thread") ||
+      segments.includes("guide"));
 
   const inSpaceChannel =
     segments.includes("spaces") && app.chatPanels.spaces !== "channels";
@@ -58,6 +62,7 @@ export function useIsTabBarHidden() {
   const inDMChannel =
     segments.includes("@me") && app.chatPanels["@me"] !== "channels";
 
-  lastHiddenRef.current = inSpaceChannel || inDMChannel || inSpaceSettings;
-  return lastHiddenRef.current;
+  const hidden = inSpaceChannel || inDMChannel || inSpaceSettings;
+  if (hidden !== lastHidden) setLastHidden(hidden);
+  return hidden;
 }

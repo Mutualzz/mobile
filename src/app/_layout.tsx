@@ -12,6 +12,7 @@ import { ChangelogPrompt } from "@components/Changelog/ChangelogPrompt";
 import { OnboardingGuard } from "@components/Onboarding/OnboardingGuard";
 import { ProfileNudgePrompt } from "@components/Onboarding/ProfileNudgePrompt";
 import { StreamViewerHost } from "@components/Voice/StreamViewerHost";
+import { WidgetLinkHost } from "@components/Navigation/WidgetLinkHost";
 import { NativeBaseline } from "@components/NativeBaseline/NativeBaseline";
 import { NavigationWithTheme } from "@components/NavigationWithTheme";
 import { UpdateRequiredScreen } from "@components/UpdateRequired/UpdateRequiredScreen";
@@ -44,6 +45,7 @@ import { useEffect, useState, Fragment } from "react";
 import { Platform, View } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { PortalHost } from "@rn-primitives/portal";
+import { SheetCoverHost } from "@components/SheetHost/SheetCoverHost";
 import { FullWindowOverlay } from "react-native-screens";
 
 dayjs.extend(relativeTime);
@@ -120,6 +122,7 @@ const Root = () => {
           app.rest.setToken(value);
           if (app.gateway.readyState === GatewayStatus.CLOSED) {
             app.setGatewayReady(false);
+            if (app.gateway.shouldWaitForForeground()) return;
             void app.gateway.connect().catch((error) => {
               logger.error("Gateway connect failed", error);
               app.gateway.startReconnect();
@@ -173,6 +176,7 @@ const Root = () => {
                                 <ProfileNudgePrompt />
                                 <OnboardingGuard />
                                 <IncomingCallOverlay />
+                                <WidgetLinkHost />
                               </>
                             )}
                             <Stack screenOptions={{ headerShown: false }}>
@@ -203,6 +207,7 @@ const Root = () => {
                                 }}
                               />
                             </Stack>
+                            <SheetCoverHost />
                             <WindowOverlay>
                               <PortalHost />
                               <StreamViewerHost />

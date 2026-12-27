@@ -1,8 +1,9 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { useSheetPage } from "@hooks/useSheet";
 import type { ColorLike } from "@mutualzz/ui-core";
 import { Box, InputColor, type InputColorProps } from "@mutualzz/ui-native";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 type ColorInputProps = Omit<
@@ -57,8 +58,7 @@ export const ColorInput = ({
 }: ColorInputProps) => {
   const { t } = useTranslation("common");
   const page = useSheetPage();
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  const onChangeRef = useLatestRef(onChange);
   const [uncontrolledValue, setUncontrolledValue] = useState<
     ColorLike | undefined
   >(defaultValue);

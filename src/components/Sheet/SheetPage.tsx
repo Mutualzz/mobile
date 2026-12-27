@@ -35,7 +35,7 @@ export function SheetPage({
   const gestureLock = useGestureLockState();
   const options = scope?.options;
   const header = options?.header ?? "default";
-  const tall = options?.size === "tall" || options?.size === "large";
+  const tall = options?.size !== undefined && options.size !== "fit";
   const locked = options?.dismissible === false;
   const bottomInset = Platform.OS === "ios" ? insets.bottom : 0;
   const bottomPadding = 16 + bottomInset;

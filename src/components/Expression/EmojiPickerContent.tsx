@@ -42,6 +42,7 @@ import {
 import type { FlashListRef } from "@shopify/flash-list";
 import type { EmojiListItem } from "@components/Expression/emojiListModel";
 import { pickerCategoryKeys } from "@mutualzz/i18n";
+import { computed } from "mobx";
 import { observer } from "mobx-react-lite";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,46 +93,62 @@ export const EmojiPickerContent = observer(
       : null;
     const meId = app.account?.id ?? "";
 
-    const canUseEmoji = useCallback(
-      (emoji: Expression) =>
-        customEmojiFilter
-          ? customEmojiFilter(emoji)
-          : canUseCustomEmoji(
-              meId,
-              emoji,
-              me,
-              channel,
-              app.spaces.all.map((space) => space.id),
-            ),
-      [app.spaces.all, channel, customEmojiFilter, me, meId],
+    const customEmojis = useMemo(
+      () =>
+        computed(() => {
+          const spaces = app.spaces.all;
+          const joinedSpaceIds = spaces.map((space) => space.id);
+          const canUseEmoji = (emoji: Expression) =>
+            customEmojiFilter
+              ? customEmojiFilter(emoji)
+              : canUseCustomEmoji(meId, emoji, me, channel, joinedSpaceIds);
+
+          const mine = app.expressions.emojis.filter(
+            (emoji) =>
+              !emoji.spaceId && emoji.authorId === meId && canUseEmoji(emoji),
+          );
+          const spaceGroups = spaces
+            .map((space) => ({
+              space,
+              name: space.name,
+              emojis: Array.from(space.expressions.values()).filter(
+                (emoji) =>
+                  emoji.type === ExpressionType.Emoji && canUseEmoji(emoji),
+              ),
+            }))
+            .filter((group) => group.emojis.length > 0);
+
+          return {
+            mine,
+            spaceGroups,
+            all: [...mine, ...spaceGroups.flatMap((group) => group.emojis)],
+          };
+        }),
+      [app, channel, customEmojiFilter, me, meId],
     );
+    const {
+      mine: myEmojis,
+      spaceGroups: spaceEmojiGroups,
+      all: allCustom,
+    } = customEmojis.get();
 
-    const myEmojis = app.expressions.emojis
-      .filter((emoji) => !emoji.spaceId)
-      .filter((emoji) => emoji.authorId === meId)
-      .filter(canUseEmoji);
+    const customSearchResults = useMemo(
+      () =>
+        computed(() => {
+          const query = search.toLowerCase().trim();
+          return search
+            ? customEmojis
+                .get()
+                .all.filter((emoji) => emoji.name.toLowerCase().includes(query))
+            : [];
+        }),
+      [customEmojis, search],
+    ).get();
 
-    const spaceEmojiGroups = app.spaces.all
-      .map((space) => ({
-        space,
-        emojis: Array.from(space.expressions.values()).filter(
-          (emoji) => emoji.type === ExpressionType.Emoji && canUseEmoji(emoji),
-        ),
-      }))
-      .filter((group) => group.emojis.length > 0);
-
-    const allCustom = [
-      ...myEmojis,
-      ...spaceEmojiGroups.flatMap((g) => g.emojis),
-    ];
-
-    const customSearchResults = search
-      ? allCustom.filter((emoji) =>
-          emoji.name.toLowerCase().includes(search.toLowerCase().trim()),
-        )
-      : [];
-
-    const standardSearchResults = search ? searchEmojis(search) : [];
+    const standardSearchResults = useMemo(
+      () => (search ? searchEmojis(search) : []),
+      [search],
+    );
 
     const recentItems = useMemo(
       () =>
@@ -167,35 +184,40 @@ export const EmojiPickerContent = observer(
       [allCustom, recents],
     );
 
-    const favoriteEmojiKeys = app.settings?.favoriteEmojis ?? [];
     const favoriteEmojiItems = useMemo(
       () =>
-        favoriteEmojiKeys
-          .map((key) => {
-            if (key.startsWith("custom:")) {
-              const id = key.slice(7);
-              const emoji = allCustom.find((entry) => entry.id === id);
-              return emoji ? { kind: "custom" as const, emoji } : null;
-            }
+        computed(() =>
+          (app.settings?.favoriteEmojis ?? [])
+            .map((key) => {
+              if (key.startsWith("custom:")) {
+                const id = key.slice(7);
+                const emoji = customEmojis
+                  .get()
+                  .all.find((entry) => entry.id === id);
+                return emoji ? { kind: "custom" as const, emoji } : null;
+              }
 
-            const [unified, skinToneKey] = key.split(":");
-            const tone = (skinToneKey || null) as SkinTone;
-            const emoji = findEmojiByUnified(unified)?.emoji;
-            if (!emoji) return null;
-            const resolvedUnified =
-              (tone && emoji.skinVariations?.[tone]?.unified) || emoji.unified;
-            return {
-              kind: "standard" as const,
-              emoji,
-              unified: resolvedUnified,
-              skinTone: tone,
-            };
-          })
-          .filter(Boolean),
-      [allCustom, favoriteEmojiKeys],
-    );
+              const [unified, skinToneKey] = key.split(":");
+              const tone = (skinToneKey || null) as SkinTone;
+              const emoji = findEmojiByUnified(unified)?.emoji;
+              if (!emoji) return null;
+              const resolvedUnified =
+                (tone && emoji.skinVariations?.[tone]?.unified) ||
+                emoji.unified;
+              return {
+                kind: "standard" as const,
+                emoji,
+                unified: resolvedUnified,
+                skinTone: tone,
+              };
+            })
+            .filter(Boolean),
+        ),
+      [app, customEmojis],
+    ).get();
 
     const topSpace = channel?.spaceId ? app.spaces.get(channel.spaceId) : null;
+    const topSpaceName = topSpace?.name;
     const { emojis: topEmojis } = useTopExpressions(topSpace?.id);
     const topEmojiItems = useMemo(
       () =>
@@ -326,7 +348,7 @@ export const EmojiPickerContent = observer(
             ? [
                 {
                   sectionId: "top",
-                  title: t("picker.topEmojis", { space: topSpace.name }),
+                  title: t("picker.topEmojis", { space: topSpaceName }),
                   cells: toCells(topEmojiItems),
                 },
               ]
@@ -339,9 +361,9 @@ export const EmojiPickerContent = observer(
               emoji,
             })),
           },
-          ...spaceEmojiGroups.map(({ space, emojis }) => ({
+          ...spaceEmojiGroups.map(({ space, name, emojis }) => ({
             sectionId: `space-${space.id}`,
-            title: space.name,
+            title: name,
             space,
             cells: emojis.map((emoji) => ({
               kind: "custom" as const,
@@ -372,6 +394,7 @@ export const EmojiPickerContent = observer(
       toCells,
       topEmojiItems,
       topSpace,
+      topSpaceName,
     ]);
 
     const sidebarItems = useMemo(
@@ -386,7 +409,7 @@ export const EmojiPickerContent = observer(
           ? [
               {
                 id: "top",
-                label: t("picker.topEmojis", { space: topSpace.name }),
+                label: t("picker.topEmojis", { space: topSpaceName }),
                 Icon: TrendUpIcon,
               },
             ]
@@ -394,9 +417,9 @@ export const EmojiPickerContent = observer(
         ...(myEmojis.length > 0
           ? [{ id: "my-emojis", label: t("picker.yours"), Icon: UserIcon }]
           : []),
-        ...spaceEmojiGroups.map(({ space }) => ({
+        ...spaceEmojiGroups.map(({ space, name }) => ({
           id: `space-${space.id}`,
-          label: space.name,
+          label: name,
           space,
         })),
         ...PICKER_CATEGORIES.map((category) => ({
@@ -413,6 +436,7 @@ export const EmojiPickerContent = observer(
         t,
         topEmojiCount,
         topSpace,
+        topSpaceName,
       ],
     );
 

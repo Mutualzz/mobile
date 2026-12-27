@@ -3,6 +3,7 @@ import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
 import { MemberBanPage } from "@components/SpaceSettings/MemberBanPage";
 import { MemberKickPage } from "@components/SpaceSettings/MemberKickPage";
+import { MemberTimeoutPage } from "@components/SpaceSettings/MemberTimeoutPage";
 import { InviteToSpacePage } from "@components/User/InviteToSpacePage";
 import { MemberNicknamePage } from "@components/User/MemberNicknamePage";
 import { MemberMoveVoicePage } from "@components/User/MemberMoveVoicePage";
@@ -38,6 +39,7 @@ import {
   PencilSimpleIcon,
   PhoneXIcon,
   ProhibitIcon,
+  TimerIcon,
   ShieldCheckIcon,
   UserMinusIcon,
   UserPlusIcon,
@@ -138,6 +140,9 @@ export const UserActionsPage = observer(
     const canBanMember = member
       ? (me?.canManageMember(member, "BanMembers") ?? false)
       : false;
+    const canTimeOutMember = member
+      ? (me?.canTimeOutMember(member) ?? false)
+      : false;
     const canManageNickname = member
       ? (me?.canManageMember(member, "ManageNicknames") ?? false)
       : false;
@@ -200,6 +205,24 @@ export const UserActionsPage = observer(
           `/spaces/${space.id}/members/${member.userId}/voice`,
           { disconnect: true },
         );
+      },
+    });
+
+    const { mutate: removeTimeout, isPending: removingTimeout } = useMutation({
+      mutationKey: ["member-timeout-remove", space?.id, member?.id],
+      mutationFn: async () => {
+        if (!member) return;
+        await member.updateTimeout(null);
+      },
+      onSuccess: () => {
+        app.toasts.success(
+          tSpace("moderation.timeoutRemoved", {
+            name: member?.user?.displayName ?? member?.user?.username ?? "",
+          }),
+        );
+      },
+      onError: (error: Error) => {
+        app.toasts.error(error.message);
       },
     });
 
@@ -273,6 +296,16 @@ export const UserActionsPage = observer(
         key: `member-kick-${space.id}-${member.userId}`,
         title: tSpace("moderation.kickFromSpaceTitle", {
           name: member.user?.username ?? "",
+        }),
+      });
+    };
+
+    const openTimeout = () => {
+      if (!member) return;
+      page.push(<MemberTimeoutPage member={member} />, {
+        key: `member-timeout-${member.spaceId}-${member.userId}`,
+        title: tSpace("moderation.timeoutTitle", {
+          name: member.user?.displayName ?? member.user?.username ?? "",
         }),
       });
     };
@@ -504,6 +537,24 @@ export const UserActionsPage = observer(
                 disabled={disconnecting}
                 onPress={() => disconnectMember()}
               />
+            ) : null}
+            {canTimeOutMember && member ? (
+              member.isTimedOut ? (
+                <SheetRow
+                  label={t("contextMenu.removeTimeout")}
+                  icon={TimerIcon}
+                  danger
+                  disabled={removingTimeout}
+                  onPress={() => removeTimeout()}
+                />
+              ) : (
+                <SheetRow
+                  label={t("contextMenu.timeoutMember", { username })}
+                  icon={TimerIcon}
+                  danger
+                  onPress={openTimeout}
+                />
+              )
             ) : null}
             {canKickMember && !isSelf ? (
               <SheetRow

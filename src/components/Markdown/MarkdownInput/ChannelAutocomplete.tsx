@@ -1,6 +1,6 @@
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelName } from "@components/Channel/ChannelName";
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import {
   AutocompletePanel,
   AutocompleteRow,
@@ -65,11 +65,7 @@ export const ChannelAutocomplete = observer(
             onPress={() => onSelect(candidate)}
             start={
               <>
-                <ChannelIcon
-                  type={candidate.type}
-                  isForumPost={candidate.isForumPost}
-                  size={18}
-                />
+                <ChannelInlineIcon channel={candidate} size={18} />
                 <ChannelName
                   name={candidate.name}
                   spaceId={candidate.spaceId}

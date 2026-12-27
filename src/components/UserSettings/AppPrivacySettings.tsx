@@ -151,6 +151,12 @@ export const AppPrivacyGeneralSettings = observer(() => {
         }
       />
       <SettingsToggleRow
+        title={t("privacy.shareSpaceInsights")}
+        description={t("privacy.shareSpaceInsightsDescription")}
+        checked={settings.shareSpaceInsights}
+        onChange={(checked) => patch({ shareSpaceInsights: checked })}
+      />
+      <SettingsToggleRow
         title={t("textAndChat.sendTypingIndicators")}
         description={t("textAndChat.sendTypingIndicatorsDescription")}
         checked={settings.sendTypingIndicators}

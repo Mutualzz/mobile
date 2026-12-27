@@ -140,3 +140,13 @@ export const safetyNotificationText = (
       return "";
   }
 };
+
+export const spaceEventStartedText = (
+  notification: APINotification,
+  t: TFunction,
+): string =>
+  t("notifications.spaceEventStarted", {
+    ns: "common",
+    event: notification.data.eventName ?? "",
+    space: notification.data.spaceName ?? "",
+  });
