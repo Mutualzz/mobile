@@ -4,6 +4,7 @@ import {
   ChatsCircleIcon,
   ChatsTeardropIcon,
   ChatTeardropTextIcon,
+  FolderIcon,
   HashIcon,
   LockKeyIcon,
   SpeakerSimpleHighIcon,
@@ -59,6 +60,8 @@ export const ChannelIcon = ({
       );
     case ChannelType.PrivateThread:
       return <LockKeyIcon color={color} size={16} weight="fill" {...props} />;
+    case ChannelType.Category:
+      return <FolderIcon color={color} size={16} weight="fill" {...props} />;
     default:
       return null;
   }

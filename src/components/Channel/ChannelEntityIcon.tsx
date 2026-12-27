@@ -1,10 +1,9 @@
-import { ChannelIcon } from "@components/Channel/ChannelIcon";
+import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { formatColor } from "@mutualzz/ui-core";
 import { useTheme } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import { Image } from "expo-image";
 import { observer } from "mobx-react-lite";
-import { FolderIcon } from "phosphor-react-native";
 import { StyleSheet, View } from "react-native";
 
 const ENTITY_ICON_SIZE = 32;
@@ -15,7 +14,7 @@ export const ChannelEntityIcon = observer(
     const { theme } = useTheme();
     const iconColor = theme.typography.colors.secondary;
 
-    if (channel.iconUrl) {
+    if (!channel.iconEmoji && channel.iconUrl) {
       return (
         <Image
           source={{ uri: channel.iconUrl }}
@@ -37,16 +36,11 @@ export const ChannelEntityIcon = observer(
           },
         ]}
       >
-        {channel.isCategory ? (
-          <FolderIcon size={18} weight="fill" color={iconColor} />
-        ) : (
-          <ChannelIcon
-            type={channel.type}
-            isForumPost={channel.isForumPost}
-            size={18}
-            color={iconColor}
-          />
-        )}
+        <ChannelInlineIcon
+          channel={channel}
+          size={channel.iconEmoji ? 22 : 18}
+          color={iconColor}
+        />
       </View>
     );
   },
