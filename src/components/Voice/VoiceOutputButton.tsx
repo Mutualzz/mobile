@@ -25,10 +25,17 @@ export function useVoiceOutputRows(onChosen?: () => void) {
   const app = useAppStore();
   const { t } = useTranslation("chat");
   const { voice } = app;
-  const headset = voice.headsetConnected;
+  const headset = voice.headsetConnected && !voice.headsetBypassed;
+  const hasHeadset = voice.headsetConnected || voice.headsetBypassed;
 
   const chooseSpeaker = (speakerOn: boolean) => {
-    voice.setSpeakerOutput(speakerOn);
+    if (hasHeadset) voice.setHeadsetBypassed(true);
+    else voice.setSpeakerOutput(speakerOn);
+    onChosen?.();
+  };
+
+  const chooseHeadset = () => {
+    if (voice.headsetBypassed) voice.setHeadsetBypassed(false);
     onChosen?.();
   };
 
@@ -38,8 +45,8 @@ export function useVoiceOutputRows(onChosen?: () => void) {
       label={t("voice.controls.outputSpeaker")}
       icon={SpeakerHighIcon}
       selectionRole="radio"
-      checked={voice.speakerOn && !headset}
-      disabled={headset}
+      checked={voice.headsetBypassed || (voice.speakerOn && !headset)}
+      disabled={headset && !voice.canBypassHeadset}
       onPress={() => chooseSpeaker(true)}
     />,
     <SheetRow
@@ -47,19 +54,19 @@ export function useVoiceOutputRows(onChosen?: () => void) {
       label={t("voice.controls.outputPhone")}
       icon={DeviceMobileSpeakerIcon}
       selectionRole="radio"
-      checked={!voice.speakerOn && !headset}
-      disabled={headset}
+      checked={!voice.speakerOn && !hasHeadset}
+      disabled={hasHeadset}
       onPress={() => chooseSpeaker(false)}
     />,
-    ...(headset
+    ...(hasHeadset
       ? [
           <SheetRow
             key="headset"
             label={t("voice.controls.outputHeadset")}
             icon={HeadphonesIcon}
             selectionRole="radio"
-            checked
-            onPress={onChosen}
+            checked={headset}
+            onPress={chooseHeadset}
           />,
         ]
       : []),
@@ -76,8 +83,9 @@ export const VoiceOutputButton = observer(
 
     if (!voice.audioRouteAvailable) return null;
 
-    const headset = voice.headsetConnected;
-    const speakerActive = voice.speakerOn && !headset;
+    const headset = voice.headsetConnected && !voice.headsetBypassed;
+    const speakerActive =
+      voice.headsetBypassed || (voice.speakerOn && !headset);
     const outputLabel = t("voice.controls.audioOutput");
 
     return (

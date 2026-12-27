@@ -18,6 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 
 const CONTROL_SIZE = 52;
 const CONTROL_ICON_SIZE = 22;
@@ -59,7 +60,13 @@ export const VoiceControl = ({
 );
 
 export const VoiceSheetControls = observer(
-  ({ onHangUp }: { onHangUp?: () => void }) => {
+  ({
+    drawerProgress,
+    onHangUp,
+  }: {
+    drawerProgress: SharedValue<number>;
+    onHangUp?: () => void;
+  }) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { t } = useTranslation("chat");
@@ -111,7 +118,7 @@ export const VoiceSheetControls = observer(
             </Typography>
           </Pressable>
         ) : null}
-        <VoiceControlsDrawer>
+        <VoiceControlsDrawer progress={drawerProgress}>
           <VoiceControl
             label={
               voice.spaceMute

@@ -1,8 +1,10 @@
 import { ChannelName } from "@components/Channel/ChannelName";
+import { SpaceEventLiveBar } from "@components/SpaceEvents/SpaceEventLiveBar";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { Button } from "@components/Button";
 import { ChatHeaderChannelIcon } from "@components/Chat/ChatHeader";
 import { SheetPage } from "@components/Sheet/SheetPage";
+import { CallStage, type StageTile } from "@components/Voice/CallStage";
 import { ScreenShareTile } from "@components/Voice/ScreenShareTile";
 import { VoiceCallTile } from "@components/Voice/VoiceCallTile";
 import { useCallPage } from "@components/Voice/streamViewerState";
@@ -19,7 +21,7 @@ import { useElapsedClock } from "@hooks/useElapsedClock";
 import { useSheet, useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import type { Snowflake } from "@mutualzz/types";
-import { Typography } from "@mutualzz/ui-native";
+import { Box, Typography } from "@mutualzz/ui-native";
 import type { VoiceState } from "@stores/objects/VoiceState";
 import { observer } from "mobx-react-lite";
 import {
@@ -32,21 +34,19 @@ import {
   VideoCameraIcon,
   VideoCameraSlashIcon,
 } from "phosphor-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated, { FadeIn, useSharedValue } from "react-native-reanimated";
 
 const VOICE_SHEET_KEY = "voice";
-const TILE_GAP = 10;
-const SINGLE_TILE_RATIO = 0.75;
-
-export function stageTileSize(count: number, width: number) {
-  if (count <= 1) {
-    return { width, height: Math.round(width * SINGLE_TILE_RATIO) };
-  }
-  const side = Math.floor((width - TILE_GAP) / 2);
-  return { width: side, height: side };
-}
+const FOOTER_FADE_MS = 220;
 
 export const VoiceSheetPage = observer(
   ({ channelId }: { channelId: Snowflake }) => {
@@ -55,7 +55,7 @@ export const VoiceSheetPage = observer(
     const openVoiceSheet = useVoiceSheet();
     const openParticipant = useVoiceParticipantPage();
     const { t } = useTranslation("chat");
-    const [contentWidth, setContentWidth] = useState(0);
+    const drawerProgress = useSharedValue(0);
     const [joinMuted, setJoinMuted] = useState(false);
     const [joinWithCamera, setJoinWithCamera] = useState(false);
 
@@ -74,6 +74,12 @@ export const VoiceSheetPage = observer(
         : null,
     );
     const failed = voice.failedChannelId === channelId;
+    const kicked = voice.kickedChannelId === channelId;
+    const joinNotice = failed
+      ? (voice.connectionError ?? t("voice.connection.failedFallback"))
+      : kicked
+        ? t("voice.errors.disconnectedByModerator")
+        : null;
     useCallPage(channelId, true);
     const currentChannelId = voice.currentChannelId;
     const previousChannelIdRef = useRef(currentChannelId);
@@ -81,6 +87,12 @@ export const VoiceSheetPage = observer(
     useEffect(() => {
       if (!channel || !space) void page.close();
     }, [channel, page, space]);
+
+    useEffect(() => () => voice.clearKickedNotice(), [voice]);
+
+    useLayoutEffect(() => {
+      page.setSize(isJoined ? "full" : "tall");
+    }, [isJoined, page]);
 
     useEffect(() => {
       const previousChannelId = previousChannelIdRef.current;
@@ -102,11 +114,6 @@ export const VoiceSheetPage = observer(
         ? () => openParticipant(space, state)
         : undefined;
 
-    const handleContentLayout = (event: LayoutChangeEvent) => {
-      const width = Math.floor(event.nativeEvent.layout.width);
-      if (width !== contentWidth) setContentWidth(width);
-    };
-
     const joinWithChoices = async () => {
       await voice.joinChannel(channel.id, space.id);
       if (!voice.isJoinedToChannel(channel.id)) return;
@@ -120,10 +127,32 @@ export const VoiceSheetPage = observer(
             state.userId !== selfId && voice.isUserScreenSharing(state.userId),
         )
       : [];
-    const tile = stageTileSize(
-      members.length + sharingMembers.length,
-      contentWidth,
-    );
+    const tiles: StageTile[] = [
+      ...members.map((state) => ({
+        key: state.userId,
+        render: (height: number) => (
+          <VoiceCallTile
+            space={space}
+            state={state}
+            height={height}
+            onPress={openMember(state)}
+          />
+        ),
+      })),
+      ...sharingMembers.map((state) => ({
+        key: `screen-${state.userId}`,
+        render: () => (
+          <ScreenShareTile
+            userId={state.userId}
+            name={
+              space.members.get(state.userId)?.displayName ??
+              state.user?.displayName ??
+              t("deletedUser")
+            }
+          />
+        ),
+      })),
+    ];
     const isEmpty = members.length === 0;
 
     const statusText = isJoined
@@ -133,17 +162,17 @@ export const VoiceSheetPage = observer(
       : null;
 
     const footer = isJoined ? (
-      <VoiceSheetControls />
+      <VoiceSheetControls drawerProgress={drawerProgress} />
     ) : (
       <View style={styles.joinFooter}>
-        {failed ? (
+        {joinNotice ? (
           <Typography
             level="body-sm"
             color="danger"
             variant="plain"
             accessibilityLiveRegion="polite"
           >
-            {voice.connectionError ?? t("voice.connection.failedFallback")}
+            {joinNotice}
           </Typography>
         ) : null}
         <View style={styles.joinRow}>
@@ -191,8 +220,23 @@ export const VoiceSheetPage = observer(
     );
 
     return (
-      <SheetPage footer={footer}>
-        <View style={styles.body} onLayout={handleContentLayout}>
+      <SheetPage
+        scrollable={false}
+        footer={
+          <Animated.View
+            key={isJoined ? "controls" : "join"}
+            entering={
+              app.settings?.reducedMotion
+                ? undefined
+                : FadeIn.duration(FOOTER_FADE_MS)
+            }
+          >
+            {footer}
+          </Animated.View>
+        }
+      >
+        <Box flex={1} gap={3} px={4} pt={1}>
+          <SpaceEventLiveBar channel={channel} />
           {statusText ? (
             <Typography
               level="label-sm"
@@ -219,34 +263,10 @@ export const VoiceSheetPage = observer(
                 {t("voice.noOneInVoice")}
               </Typography>
             </View>
-          ) : contentWidth > 0 ? (
-            <View style={styles.stage}>
-              {members.map((state) => (
-                <VoiceCallTile
-                  key={state.userId}
-                  space={space}
-                  state={state}
-                  width={tile.width}
-                  height={tile.height}
-                  onPress={openMember(state)}
-                />
-              ))}
-              {sharingMembers.map((state) => (
-                <ScreenShareTile
-                  key={`screen-${state.userId}`}
-                  userId={state.userId}
-                  name={
-                    space.members.get(state.userId)?.displayName ??
-                    state.user?.displayName ??
-                    t("deletedUser")
-                  }
-                  width={tile.width}
-                  height={tile.height}
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
+          ) : (
+            <CallStage tiles={tiles} drawerProgress={drawerProgress} />
+          )}
+        </Box>
       </SheetPage>
     );
   },
@@ -320,8 +340,9 @@ export function useVoiceSheet() {
       if (!channel?.spaceId) return;
       open(<VoiceSheetPage channelId={channelId} />, {
         key: VOICE_SHEET_KEY,
+        presentation: "cover",
         header: "entity",
-        size: "tall",
+        size: app.voice.isJoinedToChannel(channelId) ? "full" : "tall",
         entity: {
           avatar: <ChatHeaderChannelIcon channel={channel} />,
           name: channel.name ?? "",
@@ -341,22 +362,14 @@ export function useVoiceSheet() {
         headerRight: <VoiceHeaderActions channelId={channelId} />,
       });
     },
-    [app.channels, open],
+    [app.channels, app.voice, open],
   );
 }
 
 const styles = StyleSheet.create({
-  body: {
-    gap: 12,
-  },
   status: {
     textAlign: "center",
     fontVariant: ["tabular-nums"],
-  },
-  stage: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: TILE_GAP,
   },
   emptyState: {
     alignItems: "center",

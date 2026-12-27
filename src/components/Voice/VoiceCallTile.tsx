@@ -37,13 +37,12 @@ function avatarSizeFor(tileHeight: number) {
 interface VoiceCallTileProps {
   space: Space;
   state: VoiceState;
-  width: number;
   height: number;
   onPress?: () => void;
 }
 
 export const VoiceCallTile = observer(
-  ({ space, state, width, height, onPress }: VoiceCallTileProps) => {
+  ({ space, state, height, onPress }: VoiceCallTileProps) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { t } = useTranslation("chat");
@@ -101,11 +100,12 @@ export const VoiceCallTile = observer(
         onLongPress={openViewer ? onPress : undefined}
         accessibilityRole={handlePress ? "button" : undefined}
         accessibilityLabel={spokenStatus}
+        style={styles.fill}
       >
         <SolidPaper
           variant="solid"
           color={(user?.accentColor || "neutral") as ColorLike}
-          style={[styles.tile, { width, height }]}
+          style={styles.tile}
         >
           {streamURL ? (
             <RTCView
@@ -187,7 +187,11 @@ export const VoiceCallTile = observer(
 );
 
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   tile: {
+    flex: 1,
     borderRadius: 16,
     overflow: "hidden",
     alignItems: "center",

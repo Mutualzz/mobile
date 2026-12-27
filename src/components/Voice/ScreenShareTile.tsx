@@ -15,19 +15,11 @@ import { useWatchStream } from "./useWatchStream";
 interface ScreenShareTileProps {
   userId: string;
   name: string;
-  width: number;
-  height: number;
   borderRadius?: number;
 }
 
 export const ScreenShareTile = observer(
-  ({
-    userId,
-    name,
-    width,
-    height,
-    borderRadius = 16,
-  }: ScreenShareTileProps) => {
+  ({ userId, name, borderRadius = 16 }: ScreenShareTileProps) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { t } = useTranslation("chat");
@@ -46,13 +38,16 @@ export const ScreenShareTile = observer(
     );
 
     return (
-      <View accessibilityLabel={`${name}, ${t("voice.controls.live")}`}>
+      <View
+        accessibilityLabel={`${name}, ${t("voice.controls.live")}`}
+        style={styles.fill}
+      >
         <SolidPaper
           variant="solid"
           color="neutral"
           style={[
             styles.tile,
-            { width, height, borderRadius },
+            { borderRadius },
             streamURL ? styles.watchingTile : null,
           ]}
         >
@@ -124,7 +119,11 @@ export const ScreenShareTile = observer(
 );
 
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
   tile: {
+    flex: 1,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",

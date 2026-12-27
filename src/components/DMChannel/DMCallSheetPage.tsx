@@ -8,10 +8,8 @@ import { ScreenShareTile } from "@components/Voice/ScreenShareTile";
 import { useCallPage } from "@components/Voice/streamViewerState";
 import { VoiceOutputButton } from "@components/Voice/VoiceOutputButton";
 import { VoiceSheetControls } from "@components/Voice/VoiceSheetControls";
-import {
-  stageTileSize,
-  VoiceHeaderClose,
-} from "@components/Voice/VoiceSheetPage";
+import { CallStage, type StageTile } from "@components/Voice/CallStage";
+import { VoiceHeaderClose } from "@components/Voice/VoiceSheetPage";
 import { useElapsedClock } from "@hooks/useElapsedClock";
 import { useSheet, useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
@@ -19,9 +17,10 @@ import type { Snowflake } from "@mutualzz/types";
 import { Box, Typography } from "@mutualzz/ui-native";
 import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutChangeEvent, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 
 export const DM_CALL_SHEET_KEY = "dm-call";
 
@@ -38,7 +37,7 @@ export const DMCallSheetPage = observer(
     const app = useAppStore();
     const page = useSheetPage();
     const { t } = useTranslation("chat");
-    const [contentWidth, setContentWidth] = useState(0);
+    const drawerProgress = useSharedValue(0);
     const { voice } = app;
     const channel = app.channels.get(channelId);
     const call = app.calls.getCall(channelId);
@@ -81,17 +80,41 @@ export const DMCallSheetPage = observer(
             (userId) => userId !== selfId && voice.isUserScreenSharing(userId),
           )
       : [];
-    const tile = stageTileSize(
-      (pendingSelf ? 1 : 0) +
-        voiceStates.length +
-        ringingTargets.length +
-        sharingUserIds.length,
-      contentWidth,
-    );
     const nameFor = (userId: string) =>
       (userId === selfId ? app.account?.displayName : undefined) ??
       app.users.get(userId)?.displayName ??
       t("deletedUser");
+
+    const participantTile = (userId: string): StageTile => ({
+      key: userId,
+      render: (height: number) => (
+        <DMCallParticipantTile
+          userId={userId}
+          displayName={nameFor(userId)}
+          height={height}
+        />
+      ),
+    });
+    const tiles: StageTile[] = [
+      ...(pendingSelf ? [participantTile(pendingSelf)] : []),
+      ...voiceStates.map((state) => participantTile(String(state.userId))),
+      ...sharingUserIds.map((userId) => ({
+        key: `screen:${userId}`,
+        render: () => (
+          <ScreenShareTile userId={userId} name={nameFor(userId)} />
+        ),
+      })),
+      ...ringingTargets.map((userId) => ({
+        key: `ringing:${userId}`,
+        render: (height: number) => (
+          <DMCallRingingTile
+            userId={userId}
+            displayName={nameFor(userId)}
+            height={height}
+          />
+        ),
+      })),
+    ];
 
     const statusText =
       voice.connectionStatus === "connecting"
@@ -100,20 +123,17 @@ export const DMCallSheetPage = observer(
           ? t("call.calling")
           : elapsed;
 
-    const handleLayout = (event: LayoutChangeEvent) => {
-      const width = Math.floor(event.nativeEvent.layout.width);
-      if (width !== contentWidth) setContentWidth(width);
-    };
-
     return (
       <SheetPage
+        scrollable={false}
         footer={
           <VoiceSheetControls
+            drawerProgress={drawerProgress}
             onHangUp={() => void app.calls.hangUp(channelId)}
           />
         }
       >
-        <Box gap={3} onLayout={handleLayout}>
+        <Box flex={1} gap={3} px={4} pt={1}>
           {statusText ? (
             <Typography
               level="label-sm"
@@ -124,45 +144,7 @@ export const DMCallSheetPage = observer(
               {statusText}
             </Typography>
           ) : null}
-          {contentWidth > 0 ? (
-            <Box gap={2} style={styles.stage}>
-              {pendingSelf ? (
-                <DMCallParticipantTile
-                  userId={pendingSelf}
-                  displayName={nameFor(pendingSelf)}
-                  width={tile.width}
-                  height={tile.height}
-                />
-              ) : null}
-              {voiceStates.map((state) => (
-                <DMCallParticipantTile
-                  key={state.userId}
-                  userId={state.userId}
-                  displayName={nameFor(String(state.userId))}
-                  width={tile.width}
-                  height={tile.height}
-                />
-              ))}
-              {sharingUserIds.map((userId) => (
-                <ScreenShareTile
-                  key={`screen:${userId}`}
-                  userId={userId}
-                  name={nameFor(userId)}
-                  width={tile.width}
-                  height={tile.height}
-                />
-              ))}
-              {ringingTargets.map((userId) => (
-                <DMCallRingingTile
-                  key={`ringing:${userId}`}
-                  userId={userId}
-                  displayName={nameFor(userId)}
-                  width={tile.width}
-                  height={tile.height}
-                />
-              ))}
-            </Box>
-          ) : null}
+          <CallStage tiles={tiles} drawerProgress={drawerProgress} />
         </Box>
       </SheetPage>
     );
@@ -182,8 +164,9 @@ export function useDMCallSheet() {
         node: <DMCallSheetPage channelId={channelId} />,
         options: {
           key: DM_CALL_SHEET_KEY,
+          presentation: "cover" as const,
           header: "entity" as const,
-          size: "tall" as const,
+          size: "full" as const,
           entity: {
             avatar: <DMChannelIcon channel={channel} size={32} />,
             name: dmCallTitle(channel, t("deletedUser")),
@@ -218,10 +201,5 @@ export function useDMCallSheet() {
 const styles = StyleSheet.create({
   status: {
     textAlign: "center",
-  },
-  stage: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
   },
 });

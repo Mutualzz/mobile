@@ -1,3 +1,4 @@
+import { useLatestRef } from "@hooks/useLatestRef";
 import { HeadphonesOffIcon } from "@components/icons/HeadphonesOffIcon";
 import { Paper } from "@components/Paper";
 import { SheetRow } from "@components/Sheet/SheetRow";
@@ -81,8 +82,7 @@ const GestureHandle = ({
   children,
 }: HandleProps) => {
   const startProgress = useSharedValue(0);
-  const onSettleRef = useRef(onSettle);
-  onSettleRef.current = onSettle;
+  const onSettleRef = useLatestRef(onSettle);
 
   const gesture = useMemo(() => {
     const settle = (target: number) => onSettleRef.current(target);
@@ -111,7 +111,7 @@ const GestureHandle = ({
           ),
         );
       });
-  }, [maxHeight, progress, startProgress]);
+  }, [maxHeight, progress, startProgress, onSettleRef]);
 
   return (
     <GestureDetector gesture={gesture}>
@@ -127,8 +127,7 @@ const ResponderHandle = ({
   children,
 }: HandleProps) => {
   const startProgress = useRef(0);
-  const onSettleRef = useRef(onSettle);
-  onSettleRef.current = onSettle;
+  const onSettleRef = useLatestRef(onSettle);
 
   const responder = useMemo(
     () =>
@@ -154,7 +153,7 @@ const ResponderHandle = ({
             ),
           ),
       }),
-    [maxHeight, progress],
+    [maxHeight, progress, onSettleRef],
   );
 
   return <View {...responder.panHandlers}>{children}</View>;
@@ -249,7 +248,13 @@ const VoiceDrawerOptions = observer(() => {
 });
 
 export const VoiceControlsDrawer = observer(
-  ({ children }: { children: ReactNode }) => {
+  ({
+    progress,
+    children,
+  }: {
+    progress: SharedValue<number>;
+    children: ReactNode;
+  }) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { t } = useTranslation("common");
@@ -259,7 +264,6 @@ export const VoiceControlsDrawer = observer(
       systemReducedMotion || (app.settings?.reducedMotion ?? false);
     const [contentHeight, setContentHeight] = useState(0);
     const [expanded, setExpanded] = useState(false);
-    const progress = useSharedValue(0);
     const maxHeight = useSharedValue(0);
     const drawerHeight = Math.min(
       contentHeight,
@@ -269,6 +273,13 @@ export const VoiceControlsDrawer = observer(
     useEffect(() => {
       maxHeight.value = drawerHeight;
     }, [drawerHeight, maxHeight]);
+
+    useEffect(
+      () => () => {
+        progress.value = 0;
+      },
+      [progress],
+    );
 
     const settle = useCallback(
       (target: number) => {

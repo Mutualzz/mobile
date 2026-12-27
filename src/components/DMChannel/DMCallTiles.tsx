@@ -39,12 +39,10 @@ export const DMCallParticipantTile = observer(
   ({
     userId,
     displayName,
-    width,
     height,
   }: {
     userId: string;
     displayName: string;
-    width: number;
     height: number;
   }) => {
     const app = useAppStore();
@@ -78,8 +76,7 @@ export const DMCallParticipantTile = observer(
         accessibilityRole={streamURL ? "button" : undefined}
         accessibilityLabel={displayName}
         style={{
-          width,
-          height,
+          flex: 1,
           borderRadius: 16,
           overflow: "hidden",
           alignItems: "center",
@@ -225,12 +222,10 @@ export const DMCallRingingTile = observer(
   ({
     userId,
     displayName,
-    width,
     height,
   }: {
     userId: string;
     displayName: string;
-    width: number;
     height: number;
   }) => {
     const app = useAppStore();
@@ -241,8 +236,7 @@ export const DMCallRingingTile = observer(
     return (
       <Box
         style={{
-          width,
-          height,
+          flex: 1,
           borderRadius: 16,
           overflow: "hidden",
           alignItems: "center",

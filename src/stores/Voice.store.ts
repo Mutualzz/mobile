@@ -1,7 +1,13 @@
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { Logger } from "@mutualzz/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { makeAutoObservable, observable, reaction, runInAction } from "mobx";
+import {
+  comparer,
+  makeAutoObservable,
+  observable,
+  reaction,
+  runInAction,
+} from "mobx";
 import { makePersistable } from "mobx-persist-store";
 import type {
   Snowflake,
@@ -50,20 +56,30 @@ import { AppState, Platform, type AppStateStatus } from "react-native";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import {
   addHeadsetListener,
+  canBypassHeadset,
   isAudioRouteAvailable,
+  isBluetoothConnected,
   isHeadsetConnected,
   resetAudioRoute,
+  setHeadsetBypassed,
   setSpeakerOn,
 } from "audio-route";
+import type {
+  VoiceAudioOutput,
+  VoiceLiveActivityProps,
+} from "voice-live-activity";
 import type { MediaStream } from "react-native-webrtc";
 import { mediaDevices } from "react-native-webrtc";
 import i18n from "../i18n";
 import { Channel } from "@stores/objects/Channel";
+import { Expression } from "@stores/objects/Expression";
 import {
   canPublishScreenShare,
+  onScreenBroadcastStarted,
   onScreenBroadcastStopped,
   stopScreenBroadcast,
   waitForScreenBroadcastStart,
+  waitUntilAppActive,
 } from "@utils/screenBroadcast";
 
 export type CallPlayerCorner =
@@ -109,6 +125,9 @@ interface VoiceStateSyncPayload {
 }
 
 const VOICE_JOIN_TIMEOUT_MS = 30_000;
+const VOICE_CLOSE_REMOVED = 4000;
+const VOICE_REASON_KICKED = "Kicked from voice";
+const LATE_BROADCAST_WINDOW_MS = 10_000;
 
 function serializeVolumeMap(value: unknown) {
   if (!(value instanceof Map)) return {};
@@ -149,6 +168,7 @@ export class VoiceStore {
   connectionError: string | null = null;
   currentVoiceTarget: VoiceTarget | null = null;
   failedChannelId: Snowflake | null = null;
+  kickedChannelId: Snowflake | null = null;
   currentSessionId: string | null = null;
   selfMute = false;
   selfDeaf = false;
@@ -177,6 +197,7 @@ export class VoiceStore {
   soundboardVolume = 100;
   speakerOn = true;
   headsetConnected = isHeadsetConnected();
+  headsetBypassed = false;
   readonly audioRouteAvailable = isAudioRouteAvailable();
   soundboardMutedByUser = observable.map<string, boolean>();
   soundboardRecentPlays = observable.array<string>([]);
@@ -199,6 +220,8 @@ export class VoiceStore {
   private readonly logger = new Logger({ tag: "VoiceStore" });
   private abortController: AbortController | null = null;
   private screenShareAbort: AbortController | null = null;
+  private lateBroadcastUntil = 0;
+
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private joinTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private cameraProducerByUser = new Map<string, string>();
@@ -218,6 +241,13 @@ export class VoiceStore {
       toggleDeaf: () => this.setDeaf(!this.selfDeaf),
       disconnect: () => {
         void this.hangupCurrentDmCall();
+      },
+      toggleSpeaker: () => this.switchAudioOutput(),
+      startScreenShare: () => {
+        void this.startScreenShareWhenActive();
+      },
+      stopScreenShare: () => {
+        void this.stopScreenShare();
       },
     };
     bindVoiceLiveActivityHandlers(voiceLiveActivityHandlers);
@@ -250,7 +280,7 @@ export class VoiceStore {
 
     this.session = new MediasoupSession({
       callbacks: {
-        onSocketClosed: (reason) => {
+        onSocketClosed: (reason, code) => {
           const reasonLower = String(reason ?? "").toLowerCase();
           if (reasonLower.includes("moved to another voice channel")) {
             runInAction(() => {
@@ -267,8 +297,10 @@ export class VoiceStore {
             reasonLower.includes("superseded") ||
             reasonLower.includes("minecraft") ||
             reasonLower.includes("different device");
+          const removedByServer = code === VOICE_CLOSE_REMOVED;
           const canAutoRejoin =
             !isSuperseded &&
+            !removedByServer &&
             this.connectionStatus === "connected" &&
             !!this.currentVoiceTarget &&
             this.app.isGatewayReady &&
@@ -280,8 +312,14 @@ export class VoiceStore {
               : (reason ?? i18n.t("voice.errors.closed", { ns: "chat" }));
             this.cameraEnabled = false;
             if (!canAutoRejoin) {
+              this.kickedChannelId =
+                removedByServer && reason === VOICE_REASON_KICKED
+                  ? (this.currentVoiceTarget?.channelId ?? null)
+                  : null;
               this.connectionStatus = "idle";
               this.currentVoiceTarget = null;
+              this.pendingEndpoint = null;
+              this.pendingToken = null;
             }
           });
           this.abortAndTeardown();
@@ -399,9 +437,10 @@ export class VoiceStore {
       { autoBind: true },
     );
 
-    addHeadsetListener((connected) =>
+    addHeadsetListener((connected, bypassed) =>
       runInAction(() => {
         this.headsetConnected = connected;
+        this.headsetBypassed = bypassed;
       }),
     );
 
@@ -429,6 +468,32 @@ export class VoiceStore {
       },
       { delay: VIDEO_STATE_SYNC_DELAY_MS },
     );
+
+    reaction(
+      () => [
+        this.speakerOn,
+        this.headsetConnected,
+        this.headsetBypassed,
+        this.isSharingScreen,
+        this.channel?.name,
+        this.channel?.icon,
+        this.channel?.iconEmojiName,
+        this.channel?.iconEmojiId,
+        this.currentChannelId
+          ? this.app.voiceStates
+              .getAllByChannel(this.currentChannelId)
+              .map((state) => state.userId)
+              .join(",")
+          : "",
+      ],
+      () => void this.syncVoicePresenceUi(),
+      { equals: comparer.shallow },
+    );
+
+    onScreenBroadcastStarted(() => {
+      if (this.isSharingScreen || Date.now() > this.lateBroadcastUntil) return;
+      void this.startScreenShare({ broadcastRunning: true });
+    });
 
     onScreenBroadcastStopped(() => {
       if (this.screenLive || this.screenShareStarting)
@@ -490,6 +555,10 @@ export class VoiceStore {
 
   get currentSpaceId() {
     return this.currentVoiceTarget?.spaceId ?? null;
+  }
+
+  clearKickedNotice() {
+    this.kickedChannelId = null;
   }
 
   isJoinedToChannel(channelId: Snowflake) {
@@ -758,6 +827,22 @@ export class VoiceStore {
 
   toggleSpeaker() {
     this.setSpeakerOutput(!this.speakerOn);
+  }
+
+  get canBypassHeadset() {
+    return this.connectionStatus === "connected" && canBypassHeadset();
+  }
+
+  setHeadsetBypassed(bypassed: boolean) {
+    if (!this.canBypassHeadset) return;
+    this.headsetBypassed = bypassed;
+    setHeadsetBypassed(bypassed);
+  }
+
+  switchAudioOutput() {
+    if (this.headsetConnected || this.headsetBypassed)
+      this.setHeadsetBypassed(!this.headsetBypassed);
+    else this.toggleSpeaker();
   }
 
   setSpeakerOutput(speakerOn: boolean) {
@@ -1138,6 +1223,7 @@ export class VoiceStore {
       this.connectionStatus = "connecting";
       this.connectionError = null;
       this.failedChannelId = null;
+      this.kickedChannelId = null;
       this.selfMute = selfMute;
       this.selfDeaf = selfDeaf;
     });
@@ -1195,6 +1281,7 @@ export class VoiceStore {
       this.connectionStatus = "connecting";
       this.connectionError = null;
       this.failedChannelId = null;
+      this.kickedChannelId = null;
       this.selfMute = selfMute;
       this.selfDeaf = selfDeaf;
     });
@@ -1244,6 +1331,7 @@ export class VoiceStore {
   async leave(options?: { skipCallCleanup?: boolean }) {
     runInAction(() => {
       this.failedChannelId = null;
+      this.kickedChannelId = null;
     });
     if (this.connectionStatus === "failed" && !this.currentVoiceTarget) {
       runInAction(() => {
@@ -1739,7 +1827,13 @@ export class VoiceStore {
     void this.startScreenShare();
   }
 
-  async startScreenShare() {
+  private async startScreenShareWhenActive() {
+    if (this.isSharingScreen) return;
+    if (await waitUntilAppActive()) await this.startScreenShare();
+  }
+
+  async startScreenShare(options?: { broadcastRunning?: boolean }) {
+    this.lateBroadcastUntil = 0;
     const callController = this.abortController;
     if (this.connectionStatus !== "connected" || !callController) return;
     if (!this.canShareScreen) return;
@@ -1753,9 +1847,12 @@ export class VoiceStore {
     });
 
     try {
-      if (Platform.OS === "ios") {
-        const started = await waitForScreenBroadcastStart(controller.signal);
-        if (!started || controller.signal.aborted) return;
+      if (Platform.OS === "ios" && !options?.broadcastRunning) {
+        const result = await waitForScreenBroadcastStart(controller.signal);
+        if (controller.signal.aborted) return;
+        if (result === "dismissed")
+          this.lateBroadcastUntil = Date.now() + LATE_BROADCAST_WINDOW_MS;
+        if (result !== "started") return;
       }
       await this.session.startScreenShare(controller.signal, () => {
         void this.stopScreenShare();
@@ -2119,7 +2216,74 @@ export class VoiceStore {
     };
   }
 
-  private async getVoicePresenceProps() {
+  private get audioOutput(): VoiceAudioOutput {
+    if (!this.audioRouteAvailable) return "";
+    if (this.headsetBypassed) return "speaker";
+    if (this.headsetConnected)
+      return isBluetoothConnected() ? "bluetooth" : "headset";
+    return this.speakerOn ? "speaker" : "phone";
+  }
+
+  private async resolveVoiceChannelIcon(channel: Channel | null) {
+    const emoji = channel?.iconEmoji;
+    if (emoji?.type === "unicode")
+      return { channelEmoji: emoji.value, channelIconFileName: "" };
+
+    let cacheKey: string | null = null;
+    let iconUrl: string | null = null;
+    if (emoji?.type === "expression") {
+      const { id, assetHash } = emoji.expression;
+      cacheKey = `emoji-${id}-${assetHash}`;
+      iconUrl = Expression.constructUrl(
+        id,
+        false,
+        assetHash,
+        128,
+        ImageFormat.PNG,
+      );
+    } else if (channel?.spaceId && channel.icon) {
+      cacheKey = `channel-${channel.id}-${channel.icon}`;
+      iconUrl = Channel.constructIconUrl(
+        channel.id,
+        false,
+        channel.icon,
+        128,
+        ImageFormat.PNG,
+      );
+    }
+    return {
+      channelEmoji: "",
+      channelIconFileName: await resolveVoiceLiveActivityIcon({
+        cacheKey,
+        iconUrl,
+      }),
+    };
+  }
+
+  private async getVoicePresenceProps(): Promise<VoiceLiveActivityProps> {
+    const channel = this.channel ?? null;
+    const [identity, channelIcon] = await Promise.all([
+      this.getVoiceIdentityProps(),
+      this.resolveVoiceChannelIcon(channel),
+    ]);
+    return {
+      ...identity,
+      ...channelIcon,
+      title: channel?.spaceId
+        ? identity.channelName
+        : identity.spaceName || identity.channelName,
+      channelIconRounded: Boolean(
+        !channelIcon.channelEmoji &&
+        !channel?.iconEmojiId &&
+        channel?.flags.has("RoundedIcon"),
+      ),
+      audioOutput: this.audioOutput,
+      canShareScreen: this.canShareScreen,
+      sharingScreen: this.isSharingScreen,
+    };
+  }
+
+  private async getVoiceIdentityProps() {
     const channel = this.channel;
     const callSubtitle = i18n.t("call.inCall", { ns: "chat" });
     const participants = await this.resolveVoiceParticipantIcons(
@@ -2243,7 +2407,7 @@ export class VoiceStore {
     if (!channelId) return "com.mutualzz.app://";
     const spaceId = this.currentVoiceTarget?.spaceId;
     if (spaceId == null) {
-      return `com.mutualzz.app:///me/${channelId}`;
+      return `com.mutualzz.app:///widget?channelId=${channelId}`;
     }
     return `com.mutualzz.app://spaces/channel/${channelId}?voice=1`;
   }
@@ -2288,6 +2452,9 @@ export class VoiceStore {
     }
 
     resetAudioRoute();
+    runInAction(() => {
+      this.headsetBypassed = false;
+    });
 
     try {
       await deactivateVoiceAudioSession();

@@ -97,7 +97,7 @@ interface AvailableScreenProducer {
 }
 
 export interface MediasoupSessionCallbacks {
-  onSocketClosed: (reason?: string) => void;
+  onSocketClosed: (reason?: string, code?: number) => void;
   onRemoteCameraStream: (
     userId: string,
     producerId: string,
@@ -1228,7 +1228,7 @@ export class MediasoupSession {
         ws.onclose = (event) => {
           const reason = event.reason || "Voice connection closed";
           try {
-            this.callbacks.onSocketClosed(reason);
+            this.callbacks.onSocketClosed(reason, event.code);
           } catch {
             // ignore
           }
