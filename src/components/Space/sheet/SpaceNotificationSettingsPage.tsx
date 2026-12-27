@@ -4,11 +4,7 @@ import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
 import { SPACE_MUTE_DURATIONS } from "@components/Space/sheet/spaceMuteDurations";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
-import {
-  DEFAULT_NOTIFICATION_LEVEL,
-  isNotificationMuteActive,
-  NotificationLevel,
-} from "@mutualzz/types";
+import { isNotificationMuteActive, NotificationLevel } from "@mutualzz/types";
 import type { PatchSpaceNotificationSettings } from "@mutualzz/validators";
 import type { Space } from "@stores/objects/Space";
 import { observer } from "mobx-react-lite";
@@ -71,7 +67,7 @@ const SpaceNotificationSettingsPage = observer(
     const page = useSheetPage();
     const patchSpaceNotifications = usePatchSpaceNotifications(space);
     const spaceSettings = app.spaceNotifications.get(space.id);
-    const level = spaceSettings?.level ?? DEFAULT_NOTIFICATION_LEVEL;
+    const level = app.spaceNotifications.getSpaceLevel(space.id);
     const isMuted = isNotificationMuteActive(spaceSettings?.mutedUntil);
 
     const openMuteDuration = () =>
