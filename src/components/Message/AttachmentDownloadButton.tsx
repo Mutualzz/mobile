@@ -1,14 +1,16 @@
 import { IconButton } from "@components/IconButton";
 import { useAppStore } from "@hooks/useStores";
-import type { APIAttachment } from "@mutualzz/types";
 import { CircularProgress } from "@mutualzz/ui-native";
-import { shareAttachment } from "@utils/attachments";
+import {
+  type DownloadableAttachment,
+  shareAttachment,
+} from "@utils/attachments";
 import { DownloadSimpleIcon } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface Props {
-  attachment: APIAttachment;
+  attachment: DownloadableAttachment;
   iconSize?: number;
   color?: string;
 }

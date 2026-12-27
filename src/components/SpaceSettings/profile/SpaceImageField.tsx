@@ -38,7 +38,7 @@ const extensionForMime = (mime: string) => {
 
 export const appendImageDraft = (
   formData: FormData,
-  field: "banner" | "inviteBackground",
+  field: string,
   draft: SpaceImageDraft,
 ) => {
   if (draft.remove) {
