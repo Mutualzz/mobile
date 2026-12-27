@@ -2,6 +2,7 @@ import { RoleName } from "@components/Role/RoleName";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { Button } from "@components/Button";
+import { IconButton } from "@components/IconButton";
 import type {
   ChannelOverwriteDrafts,
   OverwriteTarget,
@@ -15,7 +16,9 @@ import { type PermissionFlag } from "@mutualzz/bitfield";
 import {
   filterPermissionGroups,
   getOverwriteState,
+  makeOverwriteKey,
   toggleOverwriteState,
+  type ChannelAccessEntry,
   type OverwriteState,
 } from "@mutualzz/client";
 import {
@@ -24,15 +27,17 @@ import {
 } from "@mutualzz/i18n";
 import { ChannelType } from "@mutualzz/types";
 import { formatColor } from "@mutualzz/ui-core";
-import { InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
+import { Box, InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
 import { useScaledSquareSize } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
 import {
+  ArrowsClockwiseIcon,
   CheckIcon,
   MagnifyingGlassIcon,
   MinusIcon,
   PlusIcon,
   ShieldIcon,
+  SlidersHorizontalIcon,
   TrashIcon,
   XIcon,
   type IconProps,
@@ -197,7 +202,9 @@ const OverwriteEditorPage = observer(
     const [search, setSearch] = useState("");
     const scrollRef = useRef<ScrollView>(null);
     const categoryOffsets = useRef<Record<string, number>>({});
-    const draft = drafts.drafts.get(targetKey);
+    const draft = drafts.draft(targetKey);
+    const canRemove =
+      targetKey !== drafts.everyoneKey && drafts.drafts.has(targetKey);
 
     const permissionGroups = useMemo(() => {
       const kind = CHANNEL_TYPE_KIND[drafts.channel.type];
@@ -226,10 +233,8 @@ const OverwriteEditorPage = observer(
       }, JUMP_DELAY_MS);
     };
 
-    if (!draft) return null;
-
     const removeTarget = () => {
-      void drafts.remove(targetKey);
+      drafts.remove(targetKey);
       page.pop();
     };
 
@@ -298,6 +303,12 @@ const OverwriteEditorPage = observer(
                   <SheetSection label={group.title}>
                     {group.items.map((item) => {
                       const current = getOverwriteState(draft, item.flag);
+                      const inherited = drafts.inheritedState(
+                        targetKey,
+                        item.flag,
+                      );
+                      const showInherited =
+                        current === "neutral" && inherited !== "neutral";
                       const setState = (next: OverwriteState) =>
                         drafts.update(
                           targetKey,
@@ -308,7 +319,28 @@ const OverwriteEditorPage = observer(
                         <SheetRow
                           key={item.flag}
                           label={item.label}
-                          description={item.description}
+                          descriptionNode={
+                            <Box gap={0.5}>
+                              <Typography level="body-xs" textColor="muted">
+                                {item.description}
+                              </Typography>
+                              {showInherited ? (
+                                <Typography
+                                  level="body-xs"
+                                  variant="plain"
+                                  color={
+                                    inherited === "allow" ? "success" : "danger"
+                                  }
+                                >
+                                  {t(
+                                    inherited === "allow"
+                                      ? "channels.permissions.inheritedAllow"
+                                      : "channels.permissions.inheritedDeny",
+                                  )}
+                                </Typography>
+                              ) : null}
+                            </Box>
+                          }
                           end={
                             <View style={styles.trio}>
                               <TrioButton
@@ -352,14 +384,16 @@ const OverwriteEditorPage = observer(
                 </View>
               ))
             )}
-            <SheetSection>
-              <SheetRow
-                label={tCommon("remove")}
-                icon={TrashIcon}
-                danger
-                onPress={removeTarget}
-              />
-            </SheetSection>
+            {canRemove ? (
+              <SheetSection>
+                <SheetRow
+                  label={tCommon("remove")}
+                  icon={TrashIcon}
+                  danger
+                  onPress={removeTarget}
+                />
+              </SheetSection>
+            ) : null}
             <SaveError drafts={drafts} />
           </SheetSections>
         </ScrollView>
@@ -369,10 +403,17 @@ const OverwriteEditorPage = observer(
 );
 
 const AddTargetPage = observer(
-  ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
+  ({
+    drafts,
+    existingKeys,
+    onPick,
+  }: {
+    drafts: ChannelOverwriteDrafts;
+    existingKeys: Set<string>;
+    onPick: (id: string, kind: "role" | "member") => void;
+  }) => {
     const { t } = useTranslation("space");
     const { theme } = useTheme();
-    const openEditor = useOverwriteEditorPage();
     const [search, setSearch] = useState("");
     const space = drafts.channel.space;
 
@@ -388,23 +429,18 @@ const AddTargetPage = observer(
     const roles =
       space?.roles.assignable.filter(
         (role) =>
-          !drafts.drafts.has(`r:${role.id}`) &&
+          !existingKeys.has(makeOverwriteKey(role.id, "role")) &&
           (!query ||
             markdownToPlainText(role.name).toLowerCase().includes(query)),
       ) ?? [];
     const members =
       space?.members.all.filter(
         (member) =>
-          !drafts.drafts.has(`u:${member.id}`) &&
+          !existingKeys.has(makeOverwriteKey(member.id, "member")) &&
           (!query ||
             member.displayName.toLowerCase().includes(query) ||
             member.user?.username.toLowerCase().includes(query)),
       ) ?? [];
-
-    const pick = (id: string, kind: "role" | "member") => {
-      const key = drafts.add(id, kind);
-      openEditor(drafts, key, "replace");
-    };
 
     return (
       <SheetPage scrollable={false}>
@@ -436,7 +472,7 @@ const AddTargetPage = observer(
                           color={role.color || theme.colors.info}
                         />
                       }
-                      onPress={() => pick(role.id, "role")}
+                      onPress={() => onPick(role.id, "role")}
                     />
                   ))}
                 </SheetSection>
@@ -456,7 +492,7 @@ const AddTargetPage = observer(
                           size={TARGET_AVATAR_SIZE}
                         />
                       }
-                      onPress={() => pick(member.id, "member")}
+                      onPress={() => onPick(member.id, "member")}
                     />
                   ))}
                 </SheetSection>
@@ -474,15 +510,263 @@ const AddTargetPage = observer(
   },
 );
 
+const AddOverwriteTargetPage = observer(
+  ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
+    const openEditor = useOverwriteEditorPage();
+
+    return (
+      <AddTargetPage
+        drafts={drafts}
+        existingKeys={new Set([drafts.everyoneKey, ...drafts.drafts.keys()])}
+        onPick={(id, kind) =>
+          openEditor(drafts, drafts.add(id, kind), "replace")
+        }
+      />
+    );
+  },
+);
+
+const AddAccessTargetPage = observer(
+  ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
+    const page = useSheetPage();
+    const ownerId = drafts.channel.space?.ownerId;
+
+    return (
+      <AddTargetPage
+        drafts={drafts}
+        existingKeys={
+          new Set([
+            drafts.everyoneKey,
+            ...(ownerId ? [makeOverwriteKey(ownerId, "member")] : []),
+            ...drafts.access.entries.map((entry) => entry.key),
+          ])
+        }
+        onPick={(id, kind) => {
+          drafts.grant(id, kind);
+          page.pop();
+        }}
+      />
+    );
+  },
+);
+
+const AccessRow = observer(
+  ({
+    drafts,
+    entry,
+    note,
+  }: {
+    drafts: ChannelOverwriteDrafts;
+    entry: Pick<ChannelAccessEntry, "key" | "isAdministrator">;
+    note?: string;
+  }) => {
+    const { t } = useTranslation("space");
+    const target = drafts.target(entry.key);
+    const removeLabel = t("channels.permissions.removeAccess");
+
+    return (
+      <SheetRow
+        label={target.label}
+        labelNode={
+          target.roleName ? (
+            <RoleName name={target.roleName} spaceId={drafts.channel.spaceId} />
+          ) : undefined
+        }
+        description={note}
+        start={<TargetStart drafts={drafts} target={target} />}
+        end={
+          note ? null : (
+            <IconButton
+              size="sm"
+              variant="plain"
+              color="danger"
+              accessibilityLabel={`${removeLabel}, ${target.label}`}
+              disabled={drafts.saving}
+              onPress={() => drafts.revoke(entry.key)}
+            >
+              <XIcon weight="bold" />
+            </IconButton>
+          )
+        }
+      />
+    );
+  },
+);
+
+const AccessSections = observer(
+  ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
+    const { t } = useTranslation(["space", "chat"]);
+    const page = useSheetPage();
+    const { channel, access } = drafts;
+    const { space, isCategory } = channel;
+    if (!space) return null;
+
+    const roleEntries = access.entries
+      .filter((entry) => entry.kind === "role")
+      .sort(
+        (first, second) =>
+          (space.roles.get(second.id)?.position ?? 0) -
+          (space.roles.get(first.id)?.position ?? 0),
+      );
+    const memberEntries = access.entries.filter(
+      (entry) => entry.kind === "member" && entry.id !== space.ownerId,
+    );
+
+    const openAddAccess = () =>
+      page.push(<AddAccessTargetPage drafts={drafts} />, {
+        key: `channel-access-add-${channel.id}`,
+        title: t("space:channels.permissions.addTargets"),
+        subtitle: t("space:channels.permissions.selectTargetHint"),
+        size: "tall",
+      });
+
+    return (
+      <>
+        <SheetSection>
+          <SheetRow
+            label={t(
+              isCategory
+                ? "space:channels.permissions.privateCategory"
+                : "space:channels.permissions.private",
+            )}
+            description={t(
+              isCategory
+                ? "space:channels.permissions.privateCategoryHint"
+                : "space:channels.permissions.privateHint",
+            )}
+            switchValue={access.isPrivate}
+            disabled={drafts.saving}
+            onPress={() => drafts.setPrivate(!access.isPrivate)}
+          />
+        </SheetSection>
+        {access.isPrivate ? (
+          <>
+            <SheetSection label={t("space:channels.permissions.whoCanAccess")}>
+              <SheetRow
+                label={t("space:channels.permissions.addTargets")}
+                icon={PlusIcon}
+                disabled={drafts.saving}
+                onPress={openAddAccess}
+              />
+            </SheetSection>
+            <SheetSection label={t("space:channels.permissions.roles")}>
+              {roleEntries.map((entry) => (
+                <AccessRow
+                  key={entry.key}
+                  drafts={drafts}
+                  entry={entry}
+                  note={
+                    entry.isAdministrator
+                      ? t("space:roles.permissions.flags.Administrator.label")
+                      : undefined
+                  }
+                />
+              ))}
+            </SheetSection>
+            <SheetSection label={t("space:channels.permissions.members")}>
+              <SheetRow
+                label={
+                  space.members.get(space.ownerId)?.displayName ??
+                  space.owner?.displayName ??
+                  space.ownerId
+                }
+                description={t("chat:owner")}
+                start={
+                  <UserAvatar
+                    user={space.members.get(space.ownerId)?.user ?? space.owner}
+                    size={TARGET_AVATAR_SIZE}
+                  />
+                }
+              />
+              {memberEntries.map((entry) => (
+                <AccessRow key={entry.key} drafts={drafts} entry={entry} />
+              ))}
+            </SheetSection>
+          </>
+        ) : null}
+      </>
+    );
+  },
+);
+
+const CategorySyncSection = observer(
+  ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
+    const { t } = useTranslation("space");
+    if (!drafts.category) return null;
+    const category = markdownToPlainText(drafts.category.name ?? "");
+
+    return (
+      <SheetSection>
+        <SheetRow
+          label={t(
+            drafts.isSynced
+              ? "channels.permissions.synced"
+              : "channels.permissions.notSynced",
+            { category },
+          )}
+          description={t(
+            drafts.isSynced
+              ? "channels.permissions.syncedHint"
+              : "channels.permissions.notSyncedHint",
+          )}
+        />
+        {drafts.isSynced ? null : (
+          <SheetRow
+            label={t("channels.permissions.sync")}
+            icon={ArrowsClockwiseIcon}
+            disabled={drafts.saving}
+            onPress={drafts.syncWithCategory}
+          />
+        )}
+      </SheetSection>
+    );
+  },
+);
+
 const ChannelPermissionsPage = observer(
   ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
     const { t } = useTranslation("space");
     const page = useSheetPage();
+
+    const openAdvanced = () =>
+      page.push(<AdvancedPermissionsPage drafts={drafts} />, {
+        key: `channel-permissions-advanced-${drafts.channel.id}`,
+        title: t("channels.permissions.advanced"),
+        size: "tall",
+      });
+
+    return (
+      <SheetPage
+        footer={
+          drafts.isDirty ? <OverwriteFooter drafts={drafts} /> : undefined
+        }
+      >
+        <SheetSections>
+          <CategorySyncSection drafts={drafts} />
+          <AccessSections drafts={drafts} />
+          <SheetSection>
+            <SheetRow
+              label={t("channels.permissions.advanced")}
+              icon={SlidersHorizontalIcon}
+              caret
+              onPress={openAdvanced}
+            />
+          </SheetSection>
+          <SaveError drafts={drafts} />
+        </SheetSections>
+      </SheetPage>
+    );
+  },
+);
+
+const AdvancedPermissionsPage = observer(
+  ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
+    const { t } = useTranslation("space");
+    const page = useSheetPage();
     const openEditor = useOverwriteEditorPage();
-    const targets = drafts.targets;
 
     const openAddTarget = () =>
-      page.push(<AddTargetPage drafts={drafts} />, {
+      page.push(<AddOverwriteTargetPage drafts={drafts} />, {
         key: `channel-overwrite-add-${drafts.channel.id}`,
         title: t("channels.permissions.addOverwrite"),
         subtitle: t("channels.permissions.selectTargetHint"),
@@ -497,7 +781,7 @@ const ChannelPermissionsPage = observer(
       >
         <SheetSections>
           <SheetSection label={t("channels.overwrites")}>
-            {targets.map((target) => (
+            {drafts.targets.map((target) => (
               <SheetRow
                 key={target.key}
                 label={target.label}
@@ -521,11 +805,6 @@ const ChannelPermissionsPage = observer(
               onPress={openAddTarget}
             />
           </SheetSection>
-          {targets.length === 0 ? (
-            <Typography level="body-sm" textColor="muted">
-              {t("channels.permissions.noOverwritesYet")}
-            </Typography>
-          ) : null}
           <SaveError drafts={drafts} />
         </SheetSections>
       </SheetPage>
@@ -549,10 +828,8 @@ function useOverwriteEditorPage() {
         header: "entity",
         size: "tall",
         entity: {
-          avatar: target ? (
-            <TargetStart drafts={drafts} target={target} />
-          ) : undefined,
-          name: target?.label ?? targetKey,
+          avatar: <TargetStart drafts={drafts} target={target} />,
+          name: target.label,
         },
       });
     },
