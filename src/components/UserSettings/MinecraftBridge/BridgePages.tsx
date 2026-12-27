@@ -186,7 +186,7 @@ const DeleteBridgePage = observer(
   },
 );
 
-const LinkAccountPage = observer(
+export const LinkAccountPage = observer(
   ({ spaceId, bridgeId }: { spaceId: string; bridgeId: string }) => {
     const { t } = useTranslation("settings");
     const app = useAppStore();

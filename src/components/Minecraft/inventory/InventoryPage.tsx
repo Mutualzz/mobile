@@ -1,5 +1,7 @@
 import { Button } from "@components/Button";
+import { LinkAccountPage } from "@components/UserSettings/MinecraftBridge/BridgePages";
 import {
+  useBridgeDetail,
   useBridgeServerLabel,
   useInventoryEdits,
   useMyBridgeInventory,
@@ -26,6 +28,7 @@ const InventoryPageLayout = ({
   isLoading,
   live,
   emptyMessage,
+  emptyAction,
   actions,
   labelFor,
   editingFor,
@@ -34,6 +37,7 @@ const InventoryPageLayout = ({
   isLoading: boolean;
   live: boolean;
   emptyMessage: string | null;
+  emptyAction?: ReactNode;
   actions?: ReactNode;
   labelFor: (serverId: string) => string;
   editingFor?: (serverId: string) => ServerEditing | undefined;
@@ -50,6 +54,7 @@ const InventoryPageLayout = ({
           {emptyMessage}
         </Typography>
       ) : null}
+      {!isLoading && emptyAction}
       {inventories.map((snapshot) => (
         <ServerInventory
           key={snapshot.serverId}
@@ -67,12 +72,24 @@ const MyInventoryPage = observer(({ bridgeId }: { bridgeId: string }) => {
   const { t } = useTranslation("settings");
   const { link, inventories, isLoading, live } = useMyBridgeInventory(bridgeId);
   const labelFor = useBridgeServerLabel(bridgeId);
-  const { setTitle } = useSheetPage();
+  const { setTitle, stack } = useSheetPage();
+  const { data: bridge } = useBridgeDetail(bridgeId);
+  const spaceId = bridge?.spaceId;
   const minecraftName = link?.minecraftName ?? "";
 
   useEffect(() => {
-    setTitle(t("minecraftBridge.inventoryTitle", { name: minecraftName }));
+    setTitle(
+      minecraftName
+        ? t("minecraftBridge.inventoryTitle", { name: minecraftName })
+        : t("minecraftBridge.inventoryButton"),
+    );
   }, [setTitle, t, minecraftName]);
+
+  const openLinkAccount = (linkSpaceId: string) =>
+    stack(<LinkAccountPage spaceId={linkSpaceId} bridgeId={bridgeId} />, {
+      key: "bridge-link-account",
+      title: t("minecraftBridge.linkTitle"),
+    });
 
   const emptyMessage = !link
     ? t("minecraftBridge.inventoryNotLinked")
@@ -86,6 +103,25 @@ const MyInventoryPage = observer(({ bridgeId }: { bridgeId: string }) => {
       isLoading={isLoading}
       live={live}
       emptyMessage={emptyMessage}
+      emptyAction={
+        !link &&
+        spaceId && (
+          <Box style={{ alignItems: "flex-start", gap: 8 }}>
+            <Button
+              size="sm"
+              disabled={!bridge?.hubConnected}
+              onPress={() => openLinkAccount(spaceId)}
+            >
+              {t("minecraftBridge.linkAccount")}
+            </Button>
+            {!bridge?.hubConnected && (
+              <Typography level="body-xs" textColor="muted">
+                {t("minecraftBridge.hubDisconnected")}
+              </Typography>
+            )}
+          </Box>
+        )
+      }
       labelFor={labelFor}
     />
   );
@@ -193,7 +229,7 @@ export function useMyInventorySheet() {
     (bridgeId: string) =>
       show(<MyInventoryPage bridgeId={bridgeId} />, {
         key: `bridge-inventory-${bridgeId}`,
-        title: t("minecraftBridge.inventoryTitle", { name: "" }),
+        title: t("minecraftBridge.inventoryButton"),
         size: "tall",
       }),
     [show, t],

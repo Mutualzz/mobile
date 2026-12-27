@@ -11,7 +11,7 @@ import { useAppStore } from "@hooks/useStores";
 import type { BridgeDetail } from "@app-types/bridge";
 import type { BridgeFeedEntry } from "@stores/BridgeChat.store";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useBridgePlayersSheet } from "@components/Bridge/BridgePlayersPage";
 import { useMyInventorySheet } from "@components/Minecraft/inventory/InventoryPage";
 import { BackpackIcon, CubeIcon, UsersIcon } from "phosphor-react-native";
@@ -108,7 +108,6 @@ export const BridgeChatView = observer(
     const { theme } = useTheme();
     const headerIconSize = useChatHeaderIconSize();
     const app = useAppStore();
-    const queryClient = useQueryClient();
     const openMyInventory = useMyInventorySheet();
     const openPlayers = useBridgePlayersSheet();
     const composerVisible = useScreenComposer();
@@ -130,7 +129,6 @@ export const BridgeChatView = observer(
     const bridgesQuery = useQuery({
       queryKey: ["me", "bridges", bridgeId],
       queryFn: () => app.rest.get<BridgeDetail>(`/@me/bridges/${bridgeId}`),
-      refetchInterval: 15_000,
     });
 
     const historyQuery = useQuery({
@@ -164,7 +162,14 @@ export const BridgeChatView = observer(
         lastAckedId: bridge.lastAckedId ?? null,
         unread: Boolean(bridge.unread),
       });
-    }, [bridge, bridgeId, app.bridgeChat]);
+    }, [
+      bridgeId,
+      bridge?.id,
+      bridge?.lastMessageId,
+      bridge?.lastAckedId,
+      bridge?.unread,
+      app.bridgeChat,
+    ]);
 
     useEffect(() => {
       const last = entries.filter((e) => !e.pending && !e.failed).at(-1);
@@ -174,13 +179,10 @@ export const BridgeChatView = observer(
       app.bridgeChat.markAcked(bridgeId, last.id);
       void app.rest
         .post(`/@me/bridges/${bridgeId}/ack`, { lastAckedId: last.id })
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: ["me", "bridges"] });
-        })
         .catch(() => {
           return;
         });
-    }, [bridgeId, entries.length, app, queryClient]);
+    }, [bridgeId, entries.length, app]);
 
     const sendMutation = useMutation({
       mutationFn: (content: string) =>
@@ -266,7 +268,6 @@ export const BridgeChatView = observer(
         returnToSpaceId ?? bridgesQuery.data?.spaceId ?? undefined;
       if (spaceId) {
         app.spaces.setActive(spaceId);
-        app.spaces.setSidebarTab(spaceId, "bridges");
         app.setSpacesDrawerOpen(true);
         return;
       }

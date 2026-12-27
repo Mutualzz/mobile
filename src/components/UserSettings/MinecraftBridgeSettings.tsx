@@ -31,8 +31,6 @@ import { ScrollView } from "react-native";
 
 type BridgeTab = "servers" | "players";
 
-const tabs: BridgeTab[] = ["servers", "players"];
-
 const knownServerIdsOf = (detail: BridgeDetail) =>
   [
     ...new Set([
@@ -48,9 +46,15 @@ export const MinecraftBridgeSettings = observer(
     const { t } = useTranslation("settings");
     const app = useAppStore();
     const { openCreateBridge } = useBridgeSheets();
+    const me = app.spaces.get(spaceId)?.members.me;
+    const canCreate = !!me?.hasPermission("ManageSpace");
+    const canManage = !!me?.hasMinecraftPermission("ManageMinecraftBridge");
+    const canBan = !!me?.hasMinecraftPermission("BanMinecraftPlayers");
+    const tabs: BridgeTab[] = canManage ? ["servers", "players"] : ["players"];
     const spaceBridgePath = `/spaces/${spaceId}/bridge`;
 
-    const [currentTab, setCurrentTab] = useState<BridgeTab>("servers");
+    const [selectedTab, setCurrentTab] = useState<BridgeTab>("servers");
+    const currentTab = canManage ? selectedTab : "players";
     const [freshConfig, setFreshConfig] = useState<PluginConfig | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -117,9 +121,17 @@ export const MinecraftBridgeSettings = observer(
         {!bridge ? (
           <BridgeCard>
             <Typography level="body-md">
-              {t("minecraftBridge.getStartedHint")}
+              {t(
+                canCreate
+                  ? "minecraftBridge.getStartedHint"
+                  : "minecraftBridge.noBridgesMember",
+              )}
             </Typography>
-            <Button onPress={openCreate}>{t("minecraftBridge.create")}</Button>
+            {canCreate && (
+              <Button onPress={openCreate}>
+                {t("minecraftBridge.create")}
+              </Button>
+            )}
           </BridgeCard>
         ) : (
           <>
@@ -127,11 +139,12 @@ export const MinecraftBridgeSettings = observer(
               spaceId={spaceId}
               bridge={bridge}
               link={link}
+              canManage={canManage}
               onRemoved={resetAfterBridgeDelete}
               onError={setError}
             />
 
-            {setupIncomplete && (
+            {canManage && setupIncomplete && (
               <BridgeCard style={{ gap: 8 }}>
                 <Typography level="label-sm" weight="bold">
                   {t("minecraftBridge.checklist.title")}
@@ -158,30 +171,32 @@ export const MinecraftBridgeSettings = observer(
               </BridgeCard>
             )}
 
-            {freshConfig && (
+            {canManage && freshConfig && (
               <FreshConfigCard bridgeId={bridge.id} config={freshConfig} />
             )}
 
-            <Paper
-              style={{
-                padding: 8,
-                borderRadius: 12,
-                flexDirection: "row",
-                gap: 6,
-              }}
-              elevation={app.settings?.preferEmbossed ? 3 : 0}
-            >
-              {tabs.map((tab) => (
-                <Button
-                  key={tab}
-                  size="sm"
-                  variant={currentTab === tab ? "soft" : "plain"}
-                  onPress={() => setCurrentTab(tab)}
-                >
-                  {t(`minecraftBridge.tabs.${tab}`)}
-                </Button>
-              ))}
-            </Paper>
+            {tabs.length > 1 && (
+              <Paper
+                style={{
+                  padding: 8,
+                  borderRadius: 12,
+                  flexDirection: "row",
+                  gap: 6,
+                }}
+                elevation={app.settings?.preferEmbossed ? 3 : 0}
+              >
+                {tabs.map((tab) => (
+                  <Button
+                    key={tab}
+                    size="sm"
+                    variant={currentTab === tab ? "soft" : "plain"}
+                    onPress={() => setCurrentTab(tab)}
+                  >
+                    {t(`minecraftBridge.tabs.${tab}`)}
+                  </Button>
+                ))}
+              </Paper>
+            )}
 
             {currentTab === "servers" && (
               <Box style={{ gap: 12 }}>
@@ -218,11 +233,14 @@ export const MinecraftBridgeSettings = observer(
                   <BridgeMembersSection
                     spaceId={spaceId}
                     bridgeId={bridge.id}
+                    canBan={canBan}
                   />
                 </BridgeCard>
-                <BridgeCard>
-                  <BridgeBansSection spaceId={spaceId} bridgeId={bridge.id} />
-                </BridgeCard>
+                {canBan && (
+                  <BridgeCard>
+                    <BridgeBansSection spaceId={spaceId} bridgeId={bridge.id} />
+                  </BridgeCard>
+                )}
               </Box>
             )}
           </>

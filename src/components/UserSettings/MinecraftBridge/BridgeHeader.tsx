@@ -15,12 +15,14 @@ export const BridgeHeader = observer(
     spaceId,
     bridge,
     link,
+    canManage,
     onRemoved,
     onError,
   }: {
     spaceId: string;
     bridge: BridgeDetail;
     link?: MinecraftLink | null;
+    canManage: boolean;
     onRemoved: () => void;
     onError: (message: string | null) => void;
   }) => {
@@ -74,7 +76,7 @@ export const BridgeHeader = observer(
 
     return (
       <BridgeCard>
-        {renaming ? (
+        {canManage && renaming ? (
           <Box style={{ gap: 8 }}>
             <Typography level="body-sm" weight="bold">
               {t("minecraftBridge.bridgeName")}
@@ -122,37 +124,39 @@ export const BridgeHeader = observer(
                 {statusLabel}
               </Typography>
             </Box>
-            <Box style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              <Button
-                size="sm"
-                variant="soft"
-                color="neutral"
-                onPress={startRenaming}
-              >
-                {t("minecraftBridge.rename")}
-              </Button>
-              <Button
-                size="sm"
-                variant="soft"
-                color="warning"
-                disabled={archiveMutation.isPending}
-                onPress={() =>
-                  archiveMutation.mutate(bridge.status === 1 ? 0 : 1)
-                }
-              >
-                {bridge.status === 1
-                  ? t("minecraftBridge.restore")
-                  : t("minecraftBridge.archive")}
-              </Button>
-              <Button
-                size="sm"
-                variant="soft"
-                color="danger"
-                onPress={openDelete}
-              >
-                {t("minecraftBridge.delete")}
-              </Button>
-            </Box>
+            {canManage && (
+              <Box style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  color="neutral"
+                  onPress={startRenaming}
+                >
+                  {t("minecraftBridge.rename")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  color="warning"
+                  disabled={archiveMutation.isPending}
+                  onPress={() =>
+                    archiveMutation.mutate(bridge.status === 1 ? 0 : 1)
+                  }
+                >
+                  {bridge.status === 1
+                    ? t("minecraftBridge.restore")
+                    : t("minecraftBridge.archive")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  color="danger"
+                  onPress={openDelete}
+                >
+                  {t("minecraftBridge.delete")}
+                </Button>
+              </Box>
+            )}
           </Box>
         )}
 

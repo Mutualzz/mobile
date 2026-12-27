@@ -62,7 +62,10 @@ const BridgePlayersPage = observer(({ bridgeId }: { bridgeId: string }) => {
   const [search, setSearch] = useState("");
 
   const spaceId = bridge?.spaceId;
-  const isAdmin = bridge?.role === "admin" && Boolean(spaceId);
+  const me = spaceId ? app.spaces.get(spaceId)?.members.me : null;
+  const canSeeOffline =
+    !!me?.hasMinecraftPermission("ManageMinecraftInventories") ||
+    !!me?.hasMinecraftPermission("BanMinecraftPlayers");
   const rawPlayers = app.bridgeChat.playersFor(bridgeId);
 
   useEffect(() => {
@@ -99,7 +102,7 @@ const BridgePlayersPage = observer(({ bridgeId }: { bridgeId: string }) => {
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) =>
       lastPage.hasMore ? pages.length * KNOWN_PAGE_SIZE : undefined,
-    enabled: isAdmin,
+    enabled: canSeeOffline,
   });
 
   const offlineTotal = knownQuery.data?.pages[0]?.total ?? 0;
@@ -140,14 +143,13 @@ const BridgePlayersPage = observer(({ bridgeId }: { bridgeId: string }) => {
 
   const openActions = (
     player: BridgeOnlinePlayer,
-    options: { lastSeenAt?: string; canKick: boolean },
+    options: { lastSeenAt?: string; isKickSupported: boolean },
   ) =>
     openPlayerActions({
       player,
       bridgeId,
       spaceId,
-      isAdmin,
-      canKick: options.canKick,
+      isKickSupported: options.isKickSupported,
       lastSeenAt: options.lastSeenAt,
     });
 
@@ -198,7 +200,7 @@ const BridgePlayersPage = observer(({ bridgeId }: { bridgeId: string }) => {
                     caret
                     onPress={() =>
                       openActions(player, {
-                        canKick:
+                        isKickSupported:
                           bridge?.moderationServers?.includes(
                             player.serverId,
                           ) ?? false,
@@ -229,7 +231,7 @@ const BridgePlayersPage = observer(({ bridgeId }: { bridgeId: string }) => {
                         onPress={() =>
                           openActions(player, {
                             lastSeenAt: known.lastSeenAt,
-                            canKick: false,
+                            isKickSupported: false,
                           })
                         }
                       />

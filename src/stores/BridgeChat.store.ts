@@ -234,6 +234,12 @@ export class BridgeChatStore {
     });
   });
 
+  applyRemoteAck = action((bridgeId: string, lastAckedId: string) => {
+    const lastMessageId = this.unreadByBridge.get(bridgeId)?.lastMessageId;
+    if (lastMessageId && lastMessageId !== lastAckedId) return;
+    this.markAcked(bridgeId, lastAckedId);
+  });
+
   touchLastMessage = action((bridgeId: string, messageId: string) => {
     const prev = this.unreadByBridge.get(bridgeId);
     const lastAckedId = prev?.lastAckedId ?? null;

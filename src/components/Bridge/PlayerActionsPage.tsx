@@ -29,13 +29,13 @@ export interface PlayerActionsTarget {
   player: BridgeOnlinePlayer;
   bridgeId: string;
   spaceId?: string;
-  isAdmin: boolean;
-  canKick: boolean;
+  isKickSupported: boolean;
   lastSeenAt?: string;
 }
 
 const PlayerActionsPage = observer(
-  ({ player, bridgeId, spaceId, isAdmin, canKick }: PlayerActionsTarget) => {
+  ({ player, bridgeId, spaceId, isKickSupported }: PlayerActionsTarget) => {
+    const app = useAppStore();
     const { t } = useTranslation("settings");
     const openInventory = usePlayerInventoryPage();
     const openModeration = usePlayerModerationPage();
@@ -70,7 +70,18 @@ const PlayerActionsPage = observer(
       });
     };
 
-    const canModerate = isAdmin && Boolean(spaceId);
+    const me = spaceId ? app.spaces.get(spaceId)?.members.me : null;
+    const linkedUserId = player.linkedUser?.id;
+    const canViewInventory = !!me?.hasMinecraftPermission(
+      "ManageMinecraftInventories",
+    );
+    const canKick =
+      isKickSupported &&
+      !!me?.canActOnMinecraftPlayer("KickMinecraftPlayers", linkedUserId);
+    const canBan = !!me?.canActOnMinecraftPlayer(
+      "BanMinecraftPlayers",
+      linkedUserId,
+    );
 
     return (
       <SheetPage>
@@ -96,7 +107,7 @@ const PlayerActionsPage = observer(
               onPress={() => void copy(player.uuid, "uuid")}
             />
           </SheetSection>
-          {canModerate && spaceId ? (
+          {canViewInventory && spaceId ? (
             <SheetSection>
               <SheetRow
                 label={t("minecraftBridge.inventoryView")}
@@ -113,7 +124,7 @@ const PlayerActionsPage = observer(
               />
             </SheetSection>
           ) : null}
-          {canModerate ? (
+          {canKick || canBan ? (
             <SheetSection>
               {canKick ? (
                 <SheetRow
@@ -123,12 +134,14 @@ const PlayerActionsPage = observer(
                   onPress={() => moderate("kick")}
                 />
               ) : null}
-              <SheetRow
-                label={t("minecraftBridge.ban")}
-                icon={GavelIcon}
-                danger
-                onPress={() => moderate("ban")}
-              />
+              {canBan ? (
+                <SheetRow
+                  label={t("minecraftBridge.ban")}
+                  icon={GavelIcon}
+                  danger
+                  onPress={() => moderate("ban")}
+                />
+              ) : null}
             </SheetSection>
           ) : null}
         </SheetSections>

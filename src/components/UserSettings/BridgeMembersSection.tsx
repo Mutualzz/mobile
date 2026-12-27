@@ -36,7 +36,15 @@ interface BridgeBanRow {
 }
 
 export const BridgeMembersSection = observer(
-  ({ spaceId, bridgeId }: { spaceId: string; bridgeId: string }) => {
+  ({
+    spaceId,
+    bridgeId,
+    canBan,
+  }: {
+    spaceId: string;
+    bridgeId: string;
+    canBan: boolean;
+  }) => {
     const { t } = useTranslation("settings");
     const { t: tChat } = useTranslation("chat");
     const app = useAppStore();
@@ -132,7 +140,7 @@ export const BridgeMembersSection = observer(
                     {minecraftName ? ` · ${minecraftName}` : ""}
                   </Typography>
                 </Box>
-                {minecraftUuid && minecraftName && (
+                {canBan && minecraftUuid && minecraftName && (
                   <Button
                     size="sm"
                     color="danger"
