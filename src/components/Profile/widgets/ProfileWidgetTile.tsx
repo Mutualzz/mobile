@@ -127,6 +127,9 @@ export function ProfileWidgetTile({
           overflow: "hidden",
           ...(chrome.glassBlur > 0 ? { backgroundColor: "transparent" } : {}),
           ...(solidFill ? { backgroundColor: solidFill } : {}),
+          ...(appearance?.hideOutline
+            ? { borderWidth: 0, elevation: 0, shadowOpacity: 0 }
+            : {}),
           ...chrome.frame,
           opacity: frameOpacity < 1 ? frameOpacity : undefined,
         }}

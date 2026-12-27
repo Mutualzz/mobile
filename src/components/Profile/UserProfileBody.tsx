@@ -1,3 +1,4 @@
+import { shownProfileWidgets } from "@components/Profile/widgets/profileWidgetModel";
 import { CosmeticPressScope } from "@components/Cosmetics/CosmeticMotion";
 import {
   CosmeticProfileFrame,
@@ -51,7 +52,7 @@ import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { User } from "@stores/objects/User";
 import { useScaledProfileMetrics } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
-import { TrashIcon } from "phosphor-react-native";
+import { ScrollIcon, TrashIcon } from "phosphor-react-native";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -173,9 +174,12 @@ export const UserProfileBody = observer(
       (block): block is ProfileHeaderBlock => block.type === "header",
     );
 
+    const profileWidgets = displayProfile
+      ? shownProfileWidgets(displayProfile)
+      : [];
+
     const hasWidget = (type: string) =>
-      displayProfile?.mobileBlocks.some((block) => block.type === type) ??
-      false;
+      profileWidgets.some((block) => block.type === type);
 
     const isPresenceActive =
       presence?.status === "online" ||
@@ -460,6 +464,23 @@ export const UserProfileBody = observer(
                             ) : null}
                           </ProfileScrim>
 
+                          {member?.showsPendingRulesBadge ? (
+                            <Box
+                              flexDirection="row"
+                              alignItems="center"
+                              gap={1.5}
+                            >
+                              <ScrollIcon
+                                size={16}
+                                weight="fill"
+                                color={theme.colors.warning}
+                              />
+                              <Typography level="body-xs" textColor="secondary">
+                                {t("space:moderation.pendingRules")}
+                              </Typography>
+                            </Box>
+                          ) : null}
+
                           {member && !hasWidget("roles") ? (
                             <UserRolesCard member={member} />
                           ) : null}
@@ -488,15 +509,13 @@ export const UserProfileBody = observer(
 
                           {!profileRestricted &&
                             displayProfile &&
-                            (displayProfile.mobileBlocks.some(
-                              isVisitorVisibleWidget,
-                            ) ? (
+                            (profileWidgets.some(isVisitorVisibleWidget) ? (
                               <ProfileViewMemberContext.Provider
                                 value={viewMember}
                               >
                                 <View style={styles.widgetGrid}>
                                   <ProfileWidgetGrid
-                                    blocks={displayProfile.mobileBlocks}
+                                    blocks={profileWidgets}
                                     profile={displayProfile}
                                     user={user}
                                   />

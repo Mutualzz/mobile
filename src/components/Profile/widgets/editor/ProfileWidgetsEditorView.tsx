@@ -6,13 +6,13 @@ import { ProfileWidgetPalette } from "@components/Profile/widgets/editor/Profile
 import { ProfileWidgetsEmptyEditor } from "@components/Profile/widgets/editor/ProfileWidgetsEmptyEditor";
 import {
   addMobileWidget,
-  copyDesktopBlocksToMobile,
   removeMobileWidget,
   updateMobileWidget,
 } from "@components/Profile/widgets/editor/profileWidgetEditor.utils";
 import { useWidgetEditSheet } from "@components/Profile/widgets/editor/WidgetEditPage";
 import { SettingsScreen } from "@components/UserSettings/SettingsScreen";
-import type { APIMobileProfileBlock, APIProfileBlock } from "@mutualzz/types";
+import { useAppStore } from "@hooks/useStores";
+import type { APIMobileProfileBlock } from "@mutualzz/types";
 import { Typography, useTheme } from "@mutualzz/ui-native";
 import type { AccountStore } from "@stores/Account.store";
 import type { UserProfile } from "@stores/objects/UserProfile";
@@ -43,7 +43,7 @@ interface Props {
   ) => void;
   profile: UserProfile;
   account: AccountStore;
-  desktopBlocks: readonly APIProfileBlock[];
+  desktopBlockIds: ReadonlySet<string>;
   mainBlocks?: readonly APIMobileProfileBlock[];
   history: ProfileWidgetsEditorHistory;
   saving: boolean;
@@ -58,7 +58,7 @@ export const ProfileWidgetsEditorView = observer(
     onChangeBlocks,
     profile,
     account,
-    desktopBlocks,
+    desktopBlockIds,
     mainBlocks,
     history,
     saving,
@@ -68,6 +68,7 @@ export const ProfileWidgetsEditorView = observer(
   }: Props) => {
     const { t } = useTranslation("settings");
     const { theme } = useTheme();
+    const app = useAppStore();
     const insets = useSafeAreaInsets();
     const openWidgetEdit = useWidgetEditSheet();
     const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -76,14 +77,36 @@ export const ProfileWidgetsEditorView = observer(
     const changeBlocks = (update: WidgetBlocksUpdate) =>
       onChangeBlocks(update, { separate: true });
 
+    const removeWidget = async (blockId: string) => {
+      if (!desktopBlockIds.has(blockId)) {
+        changeBlocks((current) => removeMobileWidget(current, blockId));
+        return;
+      }
+
+      const choice = await app.dialogs.choose({
+        title: t("profile.editor.removeWidgetTitle"),
+        description: t("profile.editor.removeWidgetDescription"),
+        actions: [
+          { label: t("profile.editor.hideOnMobile") },
+          { label: t("profile.editor.deleteEverywhere"), danger: true },
+        ],
+      });
+      if (choice === 0) {
+        changeBlocks((current) =>
+          updateMobileWidget(current, blockId, { mobileHidden: true }),
+        );
+      } else if (choice === 1) {
+        changeBlocks((current) => removeMobileWidget(current, blockId));
+      }
+    };
+
     const editBlock = (block: APIMobileProfileBlock) =>
       openWidgetEdit(block, profile, {
         onUpdate: (blockId, patch) =>
           onChangeBlocks((current) =>
             updateMobileWidget(current, blockId, patch),
           ),
-        onDelete: (blockId) =>
-          changeBlocks((current) => removeMobileWidget(current, blockId)),
+        onDelete: (blockId) => void removeWidget(blockId),
       });
 
     return (
@@ -129,14 +152,6 @@ export const ProfileWidgetsEditorView = observer(
                   ? () => changeBlocks(() => [...mainBlocks])
                   : undefined
               }
-              onCopyFromDesktop={
-                desktopBlocks.length > 0
-                  ? () =>
-                      changeBlocks(() =>
-                        copyDesktopBlocksToMobile([...desktopBlocks]),
-                      )
-                  : undefined
-              }
             />
           ) : (
             <>
@@ -172,10 +187,7 @@ export const ProfileWidgetsEditorView = observer(
                   onEdit: editBlock,
                   onStartArranging: () => setArranging(true),
                   onReorder: (next) => changeBlocks(() => next),
-                  onDelete: (blockId) =>
-                    changeBlocks((current) =>
-                      removeMobileWidget(current, blockId),
-                    ),
+                  onDelete: (blockId) => void removeWidget(blockId),
                   onChangeSize: (blockId, size) =>
                     changeBlocks((current) =>
                       updateMobileWidget(current, blockId, { size }),

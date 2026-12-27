@@ -4,7 +4,7 @@ import { UserProfileBody } from "@components/Profile/UserProfileBody";
 import { useUserProfileView } from "@components/Profile/useUserProfileView";
 import { SheetHeader, SheetHeroButton } from "@components/Sheet/SheetHeader";
 import { useAppNavigation } from "@hooks/useAppNavigation";
-import { useSheetPageScope } from "@hooks/useSheet";
+import { useSheetPage, useSheetPageScope } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import { useUserActions } from "@hooks/useUserActions";
 import { useUserRelationshipActions } from "@hooks/useUserRelationshipActions";
@@ -41,6 +41,7 @@ export const UserProfileSheet = observer(
     const { navigate } = useAppNavigation();
     const { open: openUserActions } = useUserActions();
     const pageScope = useSheetPageScope();
+    const { closeAll: closeAllSheets } = useSheetPage();
 
     const isSelf =
       app.account?.id != null && String(app.account.id) === String(user.id);
@@ -80,7 +81,7 @@ export const UserProfileSheet = observer(
       ("viewerCanDm" in user && user.viewerCanDm === false);
 
     const leave = async () => {
-      await pageScope?.close();
+      await closeAllSheets();
     };
 
     const [draft, setDraft] = useState("");

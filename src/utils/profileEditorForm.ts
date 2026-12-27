@@ -1,12 +1,12 @@
 import {
-  isShownWidgetBlock,
-  sortWidgetBlocks,
-} from "@components/Profile/widgets/profileWidget.constants";
+  widgetsFromProfile,
+  type ProfileMobileWidget,
+} from "@components/Profile/widgets/profileWidgetModel";
 import type {
   APIBadgeSettings,
   APIDisplayNameStyle,
-  APIMobileProfileBlock,
   APIProfileBlock,
+  APIProfileMobileLayoutEntry,
   APIProfileTheme,
   APITypingEmojis,
   APIUserProfileSnapshot,
@@ -34,37 +34,31 @@ export interface MainProfileForm {
   badgeSettings: APIBadgeSettings | null;
   music: ProfileMusicDraft;
   blocks: APIProfileBlock[];
-  mobileBlocks: APIMobileProfileBlock[];
+  mobileBlocks: ProfileMobileWidget[];
 }
 
-export const toEditableMobileBlocks = (
-  blocks: readonly APIMobileProfileBlock[] | null | undefined,
-): APIMobileProfileBlock[] =>
-  sortWidgetBlocks(
-    JSON.parse(JSON.stringify(blocks ?? [])) as APIMobileProfileBlock[],
-  )
-    .filter(isShownWidgetBlock)
-    .map((block, index) => ({ ...block, order: index }));
-
 export const formFromProfile = (
-  source: Omit<APIUserProfileSnapshot, "mobileBlocks"> & {
-    mobileBlocks?: APIMobileProfileBlock[] | null;
+  source: Omit<APIUserProfileSnapshot, "mobileLayout"> & {
+    mobileLayout?: APIProfileMobileLayoutEntry[] | null;
   },
-): MainProfileForm => ({
-  bio: source.bio ?? "",
-  pronouns: source.pronouns ?? "",
-  banner: source.banner ?? null,
-  backgroundColor: source.backgroundColor ?? "",
-  backgroundImage: source.backgroundImage ?? null,
-  backgroundImageFit: source.backgroundImageFit ?? null,
-  pageFontFamily: source.pageFontFamily ?? "",
-  theme: source.theme ?? null,
-  displayNameStyle: source.displayNameStyle ?? null,
-  typingEmojis: source.typingEmojis ?? null,
-  typingEmojiAnimation: source.typingEmojiAnimation ?? null,
-  typingText: source.typingText ?? null,
-  badgeSettings: source.badgeSettings ?? null,
-  music: createProfileMusicDraft(source.profileMusic),
-  blocks: JSON.parse(JSON.stringify(source.blocks ?? [])) as APIProfileBlock[],
-  mobileBlocks: toEditableMobileBlocks(source.mobileBlocks),
-});
+): MainProfileForm => {
+  const { blocks, widgets } = widgetsFromProfile(source);
+  return {
+    bio: source.bio ?? "",
+    pronouns: source.pronouns ?? "",
+    banner: source.banner ?? null,
+    backgroundColor: source.backgroundColor ?? "",
+    backgroundImage: source.backgroundImage ?? null,
+    backgroundImageFit: source.backgroundImageFit ?? null,
+    pageFontFamily: source.pageFontFamily ?? "",
+    theme: source.theme ?? null,
+    displayNameStyle: source.displayNameStyle ?? null,
+    typingEmojis: source.typingEmojis ?? null,
+    typingEmojiAnimation: source.typingEmojiAnimation ?? null,
+    typingText: source.typingText ?? null,
+    badgeSettings: source.badgeSettings ?? null,
+    music: createProfileMusicDraft(source.profileMusic),
+    blocks,
+    mobileBlocks: widgets,
+  };
+};

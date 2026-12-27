@@ -95,6 +95,7 @@ export const WidgetDrawModal = observer(
                 initial={parseDrawCanvasState(
                   block.paths,
                   block.backgroundColor,
+                  block.svgData,
                 )}
                 onCancel={onClose}
                 onSave={(state) => {

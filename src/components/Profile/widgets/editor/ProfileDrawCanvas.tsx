@@ -132,16 +132,16 @@ export function ProfileDrawCanvas({
       const size = layoutSizeRef.current;
       const scale = size / canvasSize;
 
-      setCurrentPath((prev) => {
-        const logicalX = Math.max(0, Math.min(canvasSize, x / scale));
-        const logicalY = Math.max(0, Math.min(canvasSize, y / scale));
-        const next =
-          start || !prev
-            ? `M ${logicalX} ${logicalY}`
-            : `${prev} L ${logicalX} ${logicalY}`;
-        currentPathRef.current = next;
-        return next;
-      });
+      const logicalX = Math.max(0, Math.min(canvasSize, x / scale));
+      const logicalY = Math.max(0, Math.min(canvasSize, y / scale));
+      const previousPath = currentPathRef.current;
+      const nextPath =
+        start || !previousPath
+          ? `M ${logicalX} ${logicalY}`
+          : `${previousPath} L ${logicalX} ${logicalY}`;
+
+      currentPathRef.current = nextPath;
+      setCurrentPath(nextPath);
     },
     [canvasSize],
   );
@@ -184,19 +184,19 @@ export function ProfileDrawCanvas({
   );
 
   const undo = () => {
-    setStrokes((current) => {
-      if (current.length === 0) return current;
-      setRedoStack((redo) => [...redo, current[current.length - 1]]);
-      return current.slice(0, -1);
-    });
+    const undoneStroke = strokes.at(-1);
+    if (!undoneStroke) return;
+
+    setStrokes(strokes.slice(0, -1));
+    setRedoStack([...redoStack, undoneStroke]);
   };
 
   const redo = () => {
-    setRedoStack((redo) => {
-      if (redo.length === 0) return redo;
-      setStrokes((current) => [...current, redo[redo.length - 1]]);
-      return redo.slice(0, -1);
-    });
+    const redoneStroke = redoStack.at(-1);
+    if (!redoneStroke) return;
+
+    setRedoStack(redoStack.slice(0, -1));
+    setStrokes([...strokes, redoneStroke]);
   };
 
   const clear = () => {

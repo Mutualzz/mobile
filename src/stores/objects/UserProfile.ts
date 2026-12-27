@@ -1,5 +1,5 @@
 import type {
-  APIMobileProfileBlock,
+  APIProfileMobileLayoutEntry,
   APIProfileBlock,
   APIBadgeSettings,
   APIDisplayNameStyle,
@@ -34,7 +34,7 @@ export class UserProfile {
   badgeSettings?: APIBadgeSettings | null;
   profileMusic?: APIProfileMusic | null;
   blocks: APIProfileBlock[];
-  mobileBlocks: APIMobileProfileBlock[];
+  mobileLayout: APIProfileMobileLayoutEntry[];
   updatedAt: Date;
 
   constructor(profile: APIUserProfile) {
@@ -55,7 +55,7 @@ export class UserProfile {
     this.badgeSettings = profile.badgeSettings ?? null;
     this.profileMusic = profile.profileMusic ?? null;
     this.blocks = profile.blocks ?? [];
-    this.mobileBlocks = profile.mobileBlocks ?? [];
+    this.mobileLayout = profile.mobileLayout ?? [];
     this.updatedAt = new Date(profile.updatedAt);
 
     makeAutoObservable(this, {}, { autoBind: true });
@@ -78,7 +78,7 @@ export class UserProfile {
     this.badgeSettings = profile.badgeSettings ?? null;
     this.profileMusic = profile.profileMusic ?? null;
     this.blocks = profile.blocks ?? [];
-    this.mobileBlocks = profile.mobileBlocks ?? [];
+    this.mobileLayout = profile.mobileLayout ?? [];
     this.updatedAt = new Date(profile.updatedAt);
     return this;
   }

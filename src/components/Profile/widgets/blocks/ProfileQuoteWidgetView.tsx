@@ -97,7 +97,7 @@ export function ProfileQuoteWidgetView({ block, size, ownerId }: Props) {
         gap: 8,
         padding: resolveWidgetPadding(block, 12),
         borderRadius: resolveProfileBlockCornerRadius(block, "mobile"),
-        borderWidth: 1,
+        borderWidth: block.appearance?.hideOutline ? 0 : 1,
         borderColor: styles.border as string,
         backgroundColor: hasCustomBackground
           ? "transparent"

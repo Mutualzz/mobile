@@ -14,7 +14,11 @@ import {
   prepareMobileBlocksForSave,
   validateMobileBlocksForSave,
 } from "@components/Profile/widgets/editor/profileWidgetEditor.utils";
-import { toEditableMobileBlocks } from "@utils/profileEditorForm";
+import {
+  applyMobileWidgets,
+  widgetsFromProfile,
+  type ProfileMobileWidget,
+} from "@components/Profile/widgets/profileWidgetModel";
 import {
   SettingsActionRow,
   SettingsScroll,
@@ -28,6 +32,7 @@ import {
   type APITypingEmojis,
   type TypingEmojiAnimation,
   type APIMobileProfileBlock,
+  type APIProfileMobileLayoutEntry,
   type APIProfileBlock,
   type APIProfileMusic,
   type APISpaceMemberProfileSnapshot,
@@ -98,7 +103,8 @@ interface SpaceProfileForm {
   typingText: string | null;
   badgeSettings: APIBadgeSettings | null;
   music: ProfileMusicDraft;
-  mobileBlocks: APIMobileProfileBlock[];
+  mobileBlocks: ProfileMobileWidget[];
+  baseBlocks: APIProfileBlock[];
   blocksOverride?: APIProfileBlock[] | null;
 }
 
@@ -147,11 +153,14 @@ const formFromProfile = (
     typingText?: string | null;
     badgeSettings?: APIBadgeSettings | null;
     profileMusic?: APIProfileMusic | null;
-    mobileBlocks?: APIMobileProfileBlock[] | null;
+    blocks?: APIProfileBlock[] | null;
+    mobileLayout?: APIProfileMobileLayoutEntry[] | null;
   },
   nickname: string,
   avatar: string | null,
-): SpaceProfileForm => ({
+): SpaceProfileForm => {
+  const { blocks, widgets } = widgetsFromProfile(profile);
+  return {
   nickname,
   avatar,
   banner: profile.banner ?? null,
@@ -168,8 +177,10 @@ const formFromProfile = (
   typingText: profile.typingText ?? null,
   badgeSettings: profile.badgeSettings ?? null,
   music: createProfileMusicDraft(profile.profileMusic),
-  mobileBlocks: toEditableMobileBlocks(profile.mobileBlocks),
-});
+  mobileBlocks: widgets,
+  baseBlocks: blocks,
+  };
+};
 
 const SpaceWidgetsSessionBridge = ({
   session,
@@ -385,9 +396,12 @@ export const SpaceProfileEditor = observer(
         case "badges":
           return patchForm({ badgeSettings: mainForm.badgeSettings });
         case "layout":
-          return patchForm({ blocksOverride: null });
         case "widgets":
-          return patchForm({ mobileBlocks: mainForm.mobileBlocks });
+          return patchForm({
+            blocksOverride: null,
+            mobileBlocks: mainForm.mobileBlocks,
+            baseBlocks: mainForm.baseBlocks,
+          });
       }
     };
 
@@ -548,12 +562,17 @@ export const SpaceProfileEditor = observer(
             ? buildProfileMusicSaveFields(form.music)
             : buildProfileMusicSaveFields(EMPTY_PROFILE_MUSIC_DRAFT)
           : {}),
-        ...(form.blocksOverride !== undefined
-          ? { blocks: form.blocksOverride }
-          : {}),
-        mobileBlocks: widgetsOverridden
-          ? prepareMobileBlocksForSave(form.mobileBlocks)
-          : null,
+        ...(widgetsOverridden
+          ? applyMobileWidgets(
+              form.baseBlocks,
+              prepareMobileBlocksForSave(form.mobileBlocks),
+            )
+          : form.blocksOverride !== undefined
+            ? {
+                blocks: form.blocksOverride,
+                ...(form.blocksOverride === null ? { mobileLayout: null } : {}),
+              }
+            : {}),
       };
 
       try {
@@ -595,12 +614,15 @@ export const SpaceProfileEditor = observer(
 
     const mergedProfile =
       app.profiles.getMergedSpaceProfile(space.id, userId) ?? mainProfile;
+    const shownWidgetCount = form.mobileBlocks.filter(
+      (widget) => !widget.mobileHidden,
+    ).length;
 
     const widgetsSession: SpaceWidgetsSession = {
       spaceId: space.id,
       blocks: form.mobileBlocks,
       mainBlocks: mainForm.mobileBlocks,
-      desktopBlocks: spaceProfile?.blocks ?? mainProfile.blocks,
+      desktopBlockIds: new Set(form.baseBlocks.map((block) => block.id)),
       profile: mainProfile,
       previewProfile: {
         userId,
@@ -616,8 +638,7 @@ export const SpaceProfileEditor = observer(
         displayNameStyle: form.displayNameStyle,
         badgeSettings: form.badgeSettings,
         profileMusic: mergedProfile.profileMusic,
-        blocks: form.blocksOverride ?? mergedProfile.blocks,
-        mobileBlocks: form.mobileBlocks,
+        ...applyMobileWidgets(form.baseBlocks, form.mobileBlocks),
         updatedAt: mergedProfile.updatedAt,
       },
       member,
@@ -644,9 +665,9 @@ export const SpaceProfileEditor = observer(
           <SheetRow
             label={t("profile.editor.editWidgets")}
             description={
-              form.mobileBlocks.length > 0
+              shownWidgetCount > 0
                 ? t("profile.editor.widgetCount", {
-                    count: form.mobileBlocks.length,
+                    count: shownWidgetCount,
                   })
                 : t("profile.editor.noWidgetsYet")
             }

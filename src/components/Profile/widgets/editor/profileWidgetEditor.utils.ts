@@ -175,9 +175,9 @@ const normalizeEmbedUrl = (url: string | null | undefined) => {
   }
 };
 
-export function prepareMobileBlocksForSave(
-  blocks: APIMobileProfileBlock[],
-): APIMobileProfileBlock[] {
+export function prepareMobileBlocksForSave<
+  Widget extends APIMobileProfileBlock,
+>(blocks: Widget[]): Widget[] {
   return blocks
     .filter((block) => {
       if (block.type === "image") return block.src.trim() !== "";
@@ -205,7 +205,7 @@ export function prepareMobileBlocksForSave(
         return { ...block, url: normalizeEmbedUrl(block.url) };
       }
       return block;
-    });
+    }) as Widget[];
 }
 
 export function validateMobileBlocksForSave(
@@ -232,76 +232,4 @@ export function validateMobileBlocksForSave(
   }
 
   return null;
-}
-
-const DESKTOP_SMALL_MAX_WIDTH = 34;
-const DESKTOP_LARGE_MIN_HEIGHT = 30;
-const DESKTOP_LARGE_MIN_AREA = 1500;
-const ROW_OVERLAP_RATIO = 0.5;
-
-const desktopReadingOrder = (blocks: APIProfileBlock[]) => {
-  const byTop = [...blocks].sort((a, b) => a.y - b.y || a.x - b.x);
-  const rows: APIProfileBlock[][] = [];
-
-  for (const block of byTop) {
-    const row = rows[rows.length - 1];
-    const rowTop = row ? Math.min(...row.map((member) => member.y)) : 0;
-    const rowBottom = row
-      ? Math.max(...row.map((member) => member.y + member.height))
-      : 0;
-    const overlap = row
-      ? Math.min(rowBottom, block.y + block.height) - block.y
-      : 0;
-    const joinsRow =
-      !!row &&
-      block.y < rowBottom &&
-      overlap >= Math.min(block.height, rowBottom - rowTop) * ROW_OVERLAP_RATIO;
-
-    if (joinsRow) row.push(block);
-    else rows.push([block]);
-  }
-
-  return rows.flatMap((row) => [...row].sort((a, b) => a.x - b.x));
-};
-
-const desktopFootprintSize = (block: APIProfileBlock): ProfileBlockSize => {
-  if (block.width <= DESKTOP_SMALL_MAX_WIDTH) return "s";
-  if (
-    block.height >= DESKTOP_LARGE_MIN_HEIGHT ||
-    block.width * block.height >= DESKTOP_LARGE_MIN_AREA
-  )
-    return "l";
-  return "m";
-};
-
-const nearestSupportedSize = (
-  type: ProfileBlockType,
-  size: ProfileBlockSize,
-): ProfileBlockSize => {
-  const supported = getSupportedWidgetSizes(type);
-  if (supported.includes(size)) return size;
-  return size === "s" ? supported[0] : supported[supported.length - 1];
-};
-
-export function copyDesktopBlocksToMobile(
-  blocks: APIProfileBlock[],
-): APIMobileProfileBlock[] {
-  return desktopReadingOrder(
-    blocks.filter((block) => isShownWidgetBlock(block)),
-  ).map((block, index) => {
-    const {
-      x: _x,
-      y: _y,
-      width: _width,
-      height: _height,
-      zIndex: _z,
-      ...content
-    } = block;
-    return {
-      ...content,
-      id: Snowflake.generate(),
-      size: nearestSupportedSize(block.type, desktopFootprintSize(block)),
-      order: index,
-    } as APIMobileProfileBlock;
-  });
 }

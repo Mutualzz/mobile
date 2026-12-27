@@ -1,5 +1,13 @@
-import { createColor, formatColor, handleColor } from "@mutualzz/ui-core";
-import type { DrawCanvasState, DrawStroke } from "./ProfileDrawCanvas";
+import {
+  createColor,
+  formatColor,
+  getProfileDrawSvgSize,
+  handleColor,
+  isProfileDrawSketchPaths,
+  isProfileDrawStrokeState,
+  profileDrawSketchPathsToStrokes,
+} from "@mutualzz/ui-core";
+import type { DrawCanvasState } from "./ProfileDrawCanvas";
 import { PROFILE_DRAW_CANVAS_SIZE } from "./drawCanvas.constants";
 
 const DEFAULT_BACKGROUND = "#1a1a2e";
@@ -15,7 +23,10 @@ export const BRUSH_COLORS = [
   "#a855f7",
 ] as const;
 
-export function normalizeHexColor(color: string, fallback = DEFAULT_BACKGROUND) {
+export function normalizeHexColor(
+  color: string,
+  fallback = DEFAULT_BACKGROUND,
+) {
   try {
     return formatColor(handleColor(color).hex);
   } catch {
@@ -30,10 +41,10 @@ export function brushContrastsWithBackground(
 ) {
   try {
     const brushLightness = createColor(handleColor(brush).hex).lightness();
-    const backgroundLightness = createColor(handleColor(background).hex).lightness();
-    return (
-      Math.abs(brushLightness - backgroundLightness) >= minLightnessDelta
-    );
+    const backgroundLightness = createColor(
+      handleColor(background).hex,
+    ).lightness();
+    return Math.abs(brushLightness - backgroundLightness) >= minLightnessDelta;
   } catch {
     return true;
   }
@@ -74,49 +85,12 @@ export function visibleBrushColors(background: string) {
   );
 }
 
-interface SketchCanvasPath {
-  drawMode?: boolean;
-  strokeColor?: string;
-  strokeWidth?: number;
-  paths?: string[];
-}
-
-function isDrawCanvasState(value: unknown): value is DrawCanvasState {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    Array.isArray((value as DrawCanvasState).strokes)
-  );
-}
-
-function convertSketchPathsToState(
-  paths: SketchCanvasPath[],
-  backgroundColor: string,
-): DrawCanvasState {
-  const strokes: DrawStroke[] = [];
-
-  for (const entry of paths) {
-    if (!entry.paths?.length) continue;
-
-    strokes.push({
-      d: entry.paths.join(" "),
-      color: entry.drawMode
-        ? backgroundColor
-        : (entry.strokeColor ?? getDefaultBrushColor(backgroundColor)),
-      width: entry.strokeWidth ?? 4,
-    });
-  }
-
-  return {
-    strokes,
-    backgroundColor,
-    canvasSize: PROFILE_DRAW_CANVAS_SIZE,
-  };
-}
+const DESKTOP_DRAW_CANVAS_SIZE = 380;
 
 export function parseDrawCanvasState(
   paths: string | null,
   backgroundColor?: string | null,
+  svgData?: string | null,
 ): DrawCanvasState | null {
   if (!paths) return null;
 
@@ -125,7 +99,7 @@ export function parseDrawCanvasState(
   try {
     const parsed: unknown = JSON.parse(paths);
 
-    if (isDrawCanvasState(parsed)) {
+    if (isProfileDrawStrokeState(parsed)) {
       return {
         strokes: parsed.strokes,
         backgroundColor: parsed.backgroundColor ?? resolvedBackground,
@@ -133,8 +107,17 @@ export function parseDrawCanvasState(
       };
     }
 
-    if (Array.isArray(parsed)) {
-      return convertSketchPathsToState(parsed, resolvedBackground);
+    if (isProfileDrawSketchPaths(parsed)) {
+      return {
+        strokes: profileDrawSketchPathsToStrokes(
+          parsed,
+          getProfileDrawSvgSize(svgData) ?? DESKTOP_DRAW_CANVAS_SIZE,
+          PROFILE_DRAW_CANVAS_SIZE,
+          resolvedBackground,
+        ),
+        backgroundColor: resolvedBackground,
+        canvasSize: PROFILE_DRAW_CANVAS_SIZE,
+      };
     }
   } catch {
     return null;

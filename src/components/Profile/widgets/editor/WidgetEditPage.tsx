@@ -1,3 +1,4 @@
+import type { ProfileMobileWidget } from "@components/Profile/widgets/profileWidgetModel";
 import { DateTimeField } from "@components/DateTimeField";
 import { IconButton } from "@components/IconButton";
 import dayjs from "dayjs";
@@ -55,6 +56,8 @@ import { observer } from "mobx-react-lite";
 import {
   ArrowCounterClockwiseIcon,
   CropIcon,
+  EyeIcon,
+  EyeSlashIcon,
   GifIcon,
   MagnifyingGlassIcon,
   PaintBrushIcon,
@@ -1327,6 +1330,8 @@ const WidgetEditPage = observer(
     const page = useSheetPage();
     const block = session.block;
     const update: UpdateBlock = (patch) => session.update(patch);
+    const mobileHidden =
+      (block as ProfileMobileWidget).mobileHidden === true;
 
     const deleteWidget = () => {
       session.onDelete(block.id);
@@ -1342,6 +1347,15 @@ const WidgetEditPage = observer(
             <WidgetStyleRow session={session} profile={profile} />
           </SheetSection>
           <SheetSection>
+            <SheetRow
+              label={
+                mobileHidden
+                  ? t("profile.editor.showOnMobile")
+                  : t("profile.editor.hideOnMobile")
+              }
+              icon={mobileHidden ? EyeIcon : EyeSlashIcon}
+              onPress={() => update({ mobileHidden: !mobileHidden })}
+            />
             <SheetRow
               label={t("profile.editor.deleteWidget")}
               icon={TrashIcon}

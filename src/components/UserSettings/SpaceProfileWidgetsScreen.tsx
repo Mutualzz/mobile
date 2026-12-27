@@ -23,7 +23,7 @@ export const SpaceProfileWidgetsScreen = observer(() => {
       onChangeBlocks={session.changeBlocks}
       profile={session.profile}
       account={account}
-      desktopBlocks={session.desktopBlocks}
+      desktopBlockIds={session.desktopBlockIds}
       mainBlocks={session.mainBlocks}
       history={session.history}
       saving={session.saving}

@@ -5,14 +5,10 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
 interface Props {
-  onCopyFromDesktop?: () => void;
   onCopyFromMain?: () => void;
 }
 
-export function ProfileWidgetsEmptyEditor({
-  onCopyFromDesktop,
-  onCopyFromMain,
-}: Props) {
+export function ProfileWidgetsEmptyEditor({ onCopyFromMain }: Props) {
   const { t } = useTranslation("settings");
   const { theme } = useTheme();
 
@@ -43,18 +39,6 @@ export function ProfileWidgetsEmptyEditor({
             onPress={onCopyFromMain}
           >
             {t("profile.widgets.copyFromMain")}
-          </Button>
-        </View>
-      )}
-      {onCopyFromDesktop && (
-        <View style={{ alignItems: "center" }}>
-          <Button
-            style={{ alignSelf: "center" }}
-            variant="soft"
-            color="neutral"
-            onPress={onCopyFromDesktop}
-          >
-            {t("profile.widgets.copyFromDesktop")}
           </Button>
         </View>
       )}

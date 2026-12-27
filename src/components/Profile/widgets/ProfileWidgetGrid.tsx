@@ -1,3 +1,4 @@
+import type { ProfileMobileWidget } from "@components/Profile/widgets/profileWidgetModel";
 import { getListeningActivity } from "@components/Profile/widgets/blocks/ProfileNowPlayingWidgetView";
 import { useAppStore } from "@hooks/useStores";
 import { ProfileWidgetItem } from "@components/Profile/widgets/ProfileWidgetItem";
@@ -158,7 +159,10 @@ const EditableTile = observer(
           profile={profile}
           interactive={false}
           appearance={block.appearance}
-          dimmed={isProfileBlockOnlyMe(block)}
+          dimmed={
+            isProfileBlockOnlyMe(block) ||
+            (block as ProfileMobileWidget).mobileHidden === true
+          }
         >
           <View style={{ marginTop: barHeight, height: contentHeight }}>
             <ProfileWidgetRenderer
@@ -249,6 +253,7 @@ export const ProfileWidgetGrid = observer(
         editing
           ? isShownWidgetBlock(block)
           : isVisitorVisibleWidget(block) &&
+            !(block as ProfileMobileWidget).mobileHidden &&
             !(
               block.type === "nowPlaying" &&
               block.hideWhenIdle &&

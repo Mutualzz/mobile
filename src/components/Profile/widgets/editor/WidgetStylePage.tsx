@@ -73,6 +73,7 @@ const normalizeAppearance = (
     }
     if (appearance.borderColor) normalized.borderColor = appearance.borderColor;
   }
+  if (appearance.hideOutline) normalized.hideOutline = true;
   if (appearance.shadow) {
     normalized.shadow = appearance.shadow;
     if (appearance.shadowColor) normalized.shadowColor = appearance.shadowColor;
@@ -206,6 +207,7 @@ const WidgetStylePage = observer(
       !!current.textEffect && TEXT_EFFECTS_WITH_COLOR.has(current.textEffect);
     const hasStyleValues =
       !!current.borderWidth ||
+      !!current.hideOutline ||
       !!current.shadow ||
       current.opacity != null ||
       !!current.blur ||
@@ -412,6 +414,24 @@ const WidgetStylePage = observer(
             </FieldBody>
           </SheetSection>
 
+          <SheetSection label={t("profile.inspector.blockStyle.outline")}>
+            <FieldBody>
+              <ChipGroup
+                options={(["show", "hide"] as const).map((outline) => ({
+                  value: outline,
+                  label: t(`profile.inspector.blockStyle.outlines.${outline}`),
+                }))}
+                value={current.hideOutline ? "hide" : "show"}
+                onChange={(outline) =>
+                  updateAppearance({ hideOutline: outline === "hide" })
+                }
+              />
+              <Typography level="body-xs" textColor="muted">
+                {t("profile.inspector.blockStyle.outlineHint")}
+              </Typography>
+            </FieldBody>
+          </SheetSection>
+
           <SheetSection label={t("profile.inspector.blockStyle.shadow")}>
             <FieldBody>
               <ChipGroup
@@ -492,6 +512,7 @@ const WidgetStylePage = observer(
                     borderWidth: undefined,
                     borderStyle: undefined,
                     borderColor: undefined,
+                    hideOutline: undefined,
                     shadow: undefined,
                     shadowColor: undefined,
                     opacity: undefined,

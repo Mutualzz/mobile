@@ -3,7 +3,7 @@ import type {
   APIDisplayNameStyle,
   APITypingEmojis,
   TypingEmojiAnimation,
-  APIMobileProfileBlock,
+  APIProfileMobileLayoutEntry,
   APIProfileBlock,
   APIProfileMusic,
   APIProfileTheme,
@@ -28,7 +28,7 @@ export class SpaceMemberProfile {
   badgeSettings: APIBadgeSettings | null = null;
   profileMusic: APIProfileMusic | null = null;
   blocks: APIProfileBlock[] | null = null;
-  mobileBlocks: APIMobileProfileBlock[] | null = null;
+  mobileLayout: APIProfileMobileLayoutEntry[] | null = null;
   updatedAt: Date;
 
   constructor(profile: APISpaceMemberProfile) {
@@ -53,7 +53,7 @@ export class SpaceMemberProfile {
     this.badgeSettings = profile.badgeSettings ?? null;
     this.profileMusic = profile.profileMusic ?? null;
     this.blocks = profile.blocks ?? null;
-    this.mobileBlocks = profile.mobileBlocks ?? null;
+    this.mobileLayout = profile.mobileLayout ?? null;
     this.updatedAt = new Date(profile.updatedAt);
     return this;
   }

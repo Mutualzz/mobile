@@ -30,7 +30,7 @@ export const ProfileWidgetsScreen = observer(() => {
       onChangeBlocks={editor.updateMobileBlocks}
       profile={profile}
       account={account}
-      desktopBlocks={profile.blocks}
+      desktopBlockIds={new Set(form.blocks.map((block) => block.id))}
       history={{
         canUndo: editor.canUndo,
         canRedo: editor.canRedo,

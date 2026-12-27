@@ -1,8 +1,4 @@
-import type {
-  APIMobileProfileBlock,
-  APIProfileBlock,
-  APIUserProfile,
-} from "@mutualzz/types";
+import type { APIMobileProfileBlock, APIUserProfile } from "@mutualzz/types";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { UserProfile } from "@stores/objects/UserProfile";
 import { observable, runInAction } from "mobx";
@@ -15,7 +11,7 @@ export interface SpaceWidgetsSession {
   spaceId: string;
   blocks: APIMobileProfileBlock[];
   mainBlocks: APIMobileProfileBlock[];
-  desktopBlocks: readonly APIProfileBlock[];
+  desktopBlockIds: ReadonlySet<string>;
   profile: UserProfile;
   previewProfile: APIUserProfile;
   member: SpaceMember | null;

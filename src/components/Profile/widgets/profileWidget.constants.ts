@@ -1,7 +1,8 @@
-import type {
-  APIMobileProfileBlock,
-  ProfileBlockSize,
-  ProfileBlockType,
+import {
+  PROFILE_BLOCK_MOBILE_SIZES,
+  type APIMobileProfileBlock,
+  type ProfileBlockSize,
+  type ProfileBlockType,
 } from "@mutualzz/types";
 
 import { isProfileBlockOnlyMe } from "@mutualzz/ui-core";
@@ -11,10 +12,8 @@ export const WIDGET_GRID_GAP = 10;
 
 const SMALL_TILE_HEIGHT = 132;
 const DEFAULT_TILE_HEIGHTS: Record<"m" | "l", number> = { m: 180, l: 260 };
-const ALL_SIZES: ProfileBlockSize[] = ["s", "m", "l"];
 
 interface WidgetDefinition {
-  sizes: ProfileBlockSize[];
   heights?: Partial<Record<"m" | "l", number>>;
   maximizable?: boolean;
   retired?: boolean;
@@ -24,36 +23,30 @@ interface WidgetDefinition {
 const hasText = (value: string | null | undefined) => !!value?.trim();
 
 const WIDGET_DEFINITIONS: Record<ProfileBlockType, WidgetDefinition> = {
-  header: { sizes: ["m", "l"], heights: { m: 156, l: 236 }, retired: true },
-  countdown: { sizes: ["s", "m"] },
+  header: { heights: { m: 156, l: 236 }, retired: true },
+  countdown: {},
   gallery: {
-    sizes: ["m", "l"],
     isEmpty: (block) =>
       block.type === "gallery" &&
       !(block.images ?? []).some((image) => hasText(image.src)),
   },
-  nowPlaying: { sizes: ["m", "l"] },
+  nowPlaying: {},
   embed: {
-    sizes: ["m", "l"],
     isEmpty: (block) =>
       block.type === "embed" && !getIframeEmbedUrl(block.kind, block.url),
   },
   text: {
-    sizes: ALL_SIZES,
     maximizable: true,
     isEmpty: (block) => block.type === "text" && !hasText(block.content),
   },
   image: {
-    sizes: ALL_SIZES,
     isEmpty: (block) => block.type === "image" && !hasText(block.src),
   },
   sticker: {
-    sizes: ALL_SIZES,
     isEmpty: (block) =>
       block.type === "sticker" && !hasText(block.expressionId),
   },
   music: {
-    sizes: ALL_SIZES,
     isEmpty: (block) =>
       block.type === "music" &&
       !block.track &&
@@ -64,7 +57,6 @@ const WIDGET_DEFINITIONS: Record<ProfileBlockType, WidgetDefinition> = {
       !hasText(block.audioHash),
   },
   links: {
-    sizes: ALL_SIZES,
     heights: { m: 168, l: 248 },
     maximizable: true,
     isEmpty: (block) =>
@@ -73,18 +65,16 @@ const WIDGET_DEFINITIONS: Record<ProfileBlockType, WidgetDefinition> = {
         (link) => hasText(link.label) && hasText(link.url),
       ),
   },
-  activity: { sizes: ["s", "m"], heights: { m: 168 }, maximizable: true },
-  roles: { sizes: ALL_SIZES, maximizable: true },
-  connections: { sizes: ALL_SIZES, maximizable: true },
-  mutual: { sizes: ALL_SIZES, maximizable: true },
-  divider: { sizes: ["m", "l"], heights: { m: 32, l: 40 } },
+  activity: { heights: { m: 168 }, maximizable: true },
+  roles: { maximizable: true },
+  connections: { maximizable: true },
+  mutual: { maximizable: true },
+  divider: { heights: { m: 32, l: 40 } },
   quote: {
-    sizes: ALL_SIZES,
     maximizable: true,
     isEmpty: (block) => block.type === "quote" && !hasText(block.content),
   },
   draw: {
-    sizes: ALL_SIZES,
     maximizable: true,
     isEmpty: (block) => block.type === "draw" && !hasText(block.svgData),
   },
@@ -92,7 +82,7 @@ const WIDGET_DEFINITIONS: Record<ProfileBlockType, WidgetDefinition> = {
 
 export const getSupportedWidgetSizes = (
   type: ProfileBlockType,
-): ProfileBlockSize[] => WIDGET_DEFINITIONS[type]?.sizes ?? ALL_SIZES;
+): ProfileBlockSize[] => [...PROFILE_BLOCK_MOBILE_SIZES[type]];
 
 export const clampWidgetSize = (
   type: ProfileBlockType,
