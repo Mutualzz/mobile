@@ -1,5 +1,5 @@
 import { Logger } from "@mutualzz/logger";
-import { HttpStatusCode } from "@mutualzz/types";
+import { HttpException, HttpStatusCode } from "@mutualzz/types";
 import { formatRestError, parseXhrJson } from "@mutualzz/client";
 import { fixConnectionUrl } from "@utils/urls";
 import { MOBILE_USER_AGENT } from "@utils/appVersion";
@@ -58,12 +58,9 @@ function uploadLimitMessage(data: unknown): string | null {
   });
 }
 
-export class RestError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-  ) {
-    super(message);
+export class RestError extends HttpException {
+  constructor(message: string, status = 0, errors?: HttpException["errors"]) {
+    super(status, message, errors);
   }
 }
 
@@ -74,7 +71,12 @@ function toError(data: unknown, status?: number): Error {
     data,
     status ? `Request failed (${status})` : "Request failed",
   );
-  return new RestError(message, status);
+  const errors = (data as { errors?: unknown } | null)?.errors;
+  return new RestError(
+    message,
+    status,
+    Array.isArray(errors) ? (errors as HttpException["errors"]) : undefined,
+  );
 }
 
 export class REST extends EventEmitter {
