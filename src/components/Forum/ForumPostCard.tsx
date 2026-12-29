@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { ForumAppliedTags } from "@components/Forum/ForumTags";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
@@ -121,7 +122,7 @@ export const ForumPostCard = observer(({ post, forum, layout }: Props) => {
   const authorName =
     authorMember?.displayName ??
     firstMessage?.author?.displayName ??
-    t("unknown");
+    t(missingAuthorKey(firstMessage));
   const authorColor = getMessageAuthorColor({
     showRoleColors: app.settings?.showRoleColorsInMessages ?? false,
     primaryTextColor: theme.typography.colors.primary,

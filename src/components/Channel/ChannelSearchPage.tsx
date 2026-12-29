@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { ChannelInlineIcon } from "@components/Channel/ChannelInlineIcon";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
@@ -142,7 +143,7 @@ const SearchResultRow = observer(
               {member?.displayName ??
                 author?.globalName ??
                 author?.username ??
-                t("unknownUser")}
+                t(missingAuthorKey(message))}
             </Typography>
             <Typography level="body-xs" textColor="muted">
               {formatResultTime(

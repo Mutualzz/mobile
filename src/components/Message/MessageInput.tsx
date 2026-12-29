@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { useLatestRef } from "@hooks/useLatestRef";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { useExpressionPickerSheet } from "@components/Expression/ExpressionPicker";
@@ -1137,7 +1138,9 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
               style={{ flex: 1 }}
             >
               {t("reply.banner", {
-                name: channelReply.author?.displayName ?? t("unknown"),
+                name:
+                  channelReply.author?.displayName ??
+                  t(missingAuthorKey(channelReply)),
               })}
             </Typography>
             {channelReply.authorId !== app.account?.id && (

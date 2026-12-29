@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { Button } from "@components/Button";
 import { ChannelName } from "@components/Channel/ChannelName";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
@@ -110,7 +111,7 @@ export const AutoModAlert = observer(({ message }: Props) => {
     member?.displayName ??
     author?.displayName ??
     author?.username ??
-    t("unknown");
+    t(missingAuthorKey(message));
 
   const matched =
     alert.triggerType === AutoModTriggerType.Spam &&

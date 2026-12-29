@@ -35,14 +35,14 @@ export const UserMention = observer(({ userId, spaceId }: Props) => {
   const member = space?.members.get(userId);
 
   useEffect(() => {
-    if (app.isGatewayReady && !user) void app.users.resolve(userId);
-  }, [app.isGatewayReady, app.users, userId, user]);
+    if (app.isGatewayReady && !user) app.linkResolver.requestUser(userId);
+  }, [app, app.isGatewayReady, userId, user]);
 
   if (!user) {
     return (
       <LinkPill>
         <Typography level="body-sm" textColor="secondary">
-          @{t("unknownUser")}
+          @{t(app.linkResolver.missingUserKey(userId))}
         </Typography>
       </LinkPill>
     );

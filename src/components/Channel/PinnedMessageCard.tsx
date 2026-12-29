@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { Button } from "@components/Button";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { MessageAttachment } from "@components/Message/MessageAttachment";
@@ -51,7 +52,9 @@ export const PinnedMessageCard = observer(
       message.codedLinks?.length ?? 0,
     );
 
-    const displayName = author ? authorName(author, space) : t("unknownUser");
+    const displayName = author
+      ? authorName(author, space)
+      : t(missingAuthorKey(message));
     const showUsername =
       author && displayName.toLowerCase() !== author.username.toLowerCase();
 

@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { useConfirmDelete } from "@hooks/useConfirmDelete";
 import { UnicodeEmoji } from "@components/emojis/UnicodeEmoji";
 import { useEmojiPickerPage } from "@components/Expression/EmojiPickerPage";
@@ -416,7 +417,10 @@ export function useMessageActions() {
         avatar: (
           <UserAvatar user={author ?? undefined} size={HEADER_AVATAR_SIZE} />
         ),
-        name: member?.displayName ?? author?.displayName ?? t("unknown"),
+        name:
+          member?.displayName ??
+          author?.displayName ??
+          t(missingAuthorKey(message)),
         detail: messageTimestamp(message),
       };
 

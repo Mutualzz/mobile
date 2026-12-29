@@ -142,6 +142,7 @@ const ChangeRow = ({ change, action, space }: ChangeRowProps) => {
 export const SpaceAuditLogEntry = observer(({ entry, space, users }: Props) => {
   const { theme } = useTheme();
   const { t } = useTranslation("space");
+  const { t: tChat } = useTranslation("chat");
   const [expanded, setExpanded] = useState(false);
 
   const actor = entry.actorId ? users.get(entry.actorId) : undefined;
@@ -149,6 +150,7 @@ export const SpaceAuditLogEntry = observer(({ entry, space, users }: Props) => {
     space,
     users,
     unknown: t("auditLog.unknown"),
+    deletedUser: tChat("deletedUser"),
     automod: t("automod.name"),
   });
 

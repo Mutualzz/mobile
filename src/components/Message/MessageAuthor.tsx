@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { RoleIcon } from "@components/Role/RoleIcon";
 import { UserProfileTrigger } from "@components/Profile/UserProfileTrigger";
 import { useAppStore } from "@hooks/useStores";
@@ -29,7 +30,7 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
   const { theme } = useTheme();
   const author = message.author;
   if (!author) {
-    return <Typography>{t("unknown")}</Typography>;
+    return <Typography>{t(missingAuthorKey(message))}</Typography>;
   }
 
   if (isSystemUser(author) && !isSystemMessageType(message.type)) {

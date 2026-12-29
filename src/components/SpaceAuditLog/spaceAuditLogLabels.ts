@@ -190,6 +190,7 @@ interface LabelContext {
   space: Space | undefined;
   users: Map<string, APIUser>;
   unknown: string;
+  deletedUser: string;
   automod?: string;
 }
 
@@ -291,7 +292,7 @@ export const sentenceValues = (
   const count = Number(entry.metadata?.count ?? 0);
 
   return {
-    actor: actor ?? context.unknown,
+    actor: actor ?? (entry.actorId ? context.unknown : context.deletedUser),
     target: target ?? context.unknown,
     subject: subject ?? context.unknown,
     role: role ?? context.unknown,

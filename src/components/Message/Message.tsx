@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import {
   MESSAGE_LONG_PRESS_DELAY,
   MessageLongPressProvider,
@@ -216,7 +217,7 @@ export const Message = observer(
                               !isSystemMessageType(repliedMessage.type)
                                 ? t("unknown")
                                 : (repliedMessage.author?.displayName ??
-                                  t("unknown"))}
+                                  t(missingAuthorKey(repliedMessage)))}
                             </UserDisplayName>
                             <RoleIcon
                               role={repliedMessage.member?.iconRole}
@@ -237,7 +238,7 @@ export const Message = observer(
                                       name:
                                         repliedMessage.member?.displayName ??
                                         repliedMessage.author?.displayName ??
-                                        t("unknown"),
+                                        t(missingAuthorKey(repliedMessage)),
                                     },
                                   )}
                                 </Typography>

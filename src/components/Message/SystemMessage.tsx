@@ -1,3 +1,4 @@
+import { missingAuthorKey } from "@utils/missingAuthor";
 import { MarkdownRenderer } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { Box, Typography, useTheme } from "@mutualzz/ui-native";
@@ -111,7 +112,7 @@ export const SystemMessage = observer(({ message }: Props) => {
       message.member?.displayName ??
       message.author?.displayName ??
       message.author?.username ??
-      t("unknown");
+      t(missingAuthorKey(message));
 
     return (
       <Pressable
@@ -147,7 +148,7 @@ export const SystemMessage = observer(({ message }: Props) => {
       message.member?.displayName ??
       author?.displayName ??
       author?.username ??
-      t("unknown");
+      t(missingAuthorKey(message));
     const [beforeName, afterName = ""] = t(
       `system.memberJoin.lines.${memberJoinLineIndex(message.id)}`,
       { name: NAME_TOKEN },

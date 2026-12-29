@@ -1,6 +1,11 @@
 import type { APIUser, Snowflake } from "@mutualzz/types";
 import { MAX_LINKS_PER_RESOLVE } from "@mutualzz/validators";
-import { makeAutoObservable, observable, type ObservableMap } from "mobx";
+import {
+  makeAutoObservable,
+  observable,
+  type ObservableMap,
+  type ObservableSet,
+} from "mobx";
 import type { AppStore } from "./App.store";
 
 const BATCH_DELAY_MS = 50;
@@ -9,10 +14,12 @@ const RETRY_DELAY_MS = 30_000;
 interface ResolvedLinks {
   posts: { id: Snowflake; author?: APIUser | null }[];
   users: APIUser[];
+  deletedUserIds?: Snowflake[];
 }
 
 export class LinkResolverStore {
   readonly postAuthors: ObservableMap<string, Snowflake> = observable.map();
+  readonly deletedUserIds: ObservableSet<Snowflake> = observable.set();
   private readonly requestedPosts = new Set<string>();
   private readonly requestedUsers = new Set<string>();
   private queuedPosts: string[] = [];
@@ -44,6 +51,7 @@ export class LinkResolverStore {
 
   clear() {
     this.postAuthors.clear();
+    this.deletedUserIds.clear();
     this.requestedPosts.clear();
     this.requestedUsers.clear();
     this.queuedPosts = [];
@@ -58,6 +66,10 @@ export class LinkResolverStore {
       this.app.posts.get(postId)?.author ??
       (authorId ? this.app.users.get(authorId) : undefined)
     );
+  }
+
+  missingUserKey(userId: Snowflake) {
+    return this.deletedUserIds.has(userId) ? "deletedUser" : "unknownUser";
   }
 
   requestPost(postId: Snowflake) {
@@ -100,11 +112,16 @@ export class LinkResolverStore {
     }
 
     this.app.users.addAll(result.users);
+    this.addDeletedUsers(result.deletedUserIds ?? []);
     for (const { id, author } of result.posts)
       if (author) {
         this.app.users.add(author);
         this.setPostAuthor(id, author.id);
       }
+  }
+
+  private addDeletedUsers(userIds: Snowflake[]) {
+    for (const userId of userIds) this.deletedUserIds.add(userId);
   }
 
   private setPostAuthor(postId: Snowflake, authorId: Snowflake) {
