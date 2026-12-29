@@ -7,7 +7,7 @@ import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
 import { RoleHierarchyAssignLock } from "@components/SpaceSettings/RoleHierarchyLock";
 import {
-  canAssignRole,
+  canGiveRole,
   getHierarchyContext,
 } from "@components/SpaceSettings/roleHierarchy.utils";
 import { useAppNavigation } from "@hooks/useAppNavigation";
@@ -44,12 +44,12 @@ export const UserRolesPage = observer(
     const allRoles = space.roles.byHierarchy;
 
     const manageableRoles = canManageRoles
-      ? allRoles.filter((role) => canAssignRole(hierarchyContext, role))
+      ? allRoles.filter((role) => canGiveRole(hierarchyContext, role))
       : [];
     const lockedMemberRoles = canManageRoles
       ? allRoles.filter(
           (role) =>
-            member.roles.has(role.id) && !canAssignRole(hierarchyContext, role),
+            member.roles.has(role.id) && !canGiveRole(hierarchyContext, role),
         )
       : [];
     const assignedRoles = allRoles.filter((role) => member.roles.has(role.id));
@@ -61,7 +61,7 @@ export const UserRolesPage = observer(
         if (!canManageRoles) {
           throw new Error(tSpace("roles.hierarchy.cantManageMember"));
         }
-        if (!canAssignRole(hierarchyContext, role)) {
+        if (!canGiveRole(hierarchyContext, role)) {
           throw new Error(tSpace("roles.hierarchy.cantAssign"));
         }
         if (member.roles.has(role.id)) return member.removeRole(role);
@@ -112,7 +112,14 @@ export const UserRolesPage = observer(
         checked={
           canManageRoles && !locked ? member.roles.has(role.id) : undefined
         }
-        end={locked ? <RoleHierarchyAssignLock size={14} /> : undefined}
+        end={
+          locked ? (
+            <RoleHierarchyAssignLock
+              size={14}
+              label={role.botUserId ? tSpace("roles.botRole") : undefined}
+            />
+          ) : undefined
+        }
         disabled={togglingRole || locked}
         onPress={canManageRoles && !locked ? () => toggleRole(role) : undefined}
       />

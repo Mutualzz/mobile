@@ -16,6 +16,7 @@ export const isInlineRole = (role: RendererRole) =>
 export interface MarkdownRendererProps {
   value: string;
   spaceId?: Snowflake | null;
+  channelId?: Snowflake | null;
 
   color?: Color | ColorLike;
   textColor?: TypographyColor | ColorLike | "inherit";

@@ -201,6 +201,7 @@ export const SpaceRolesSettings = observer(({ space }: { space: Space }) => {
 
   const canDelete = (role: Role) =>
     role.id !== space.id &&
+    !role.botUserId &&
     hierarchyContext.canManageRoles &&
     canAssignRole(hierarchyContext, role);
 

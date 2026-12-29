@@ -2,6 +2,7 @@ import { Blockquote } from "@components/Markdown/components/Blockquote";
 import { CustomEmoji } from "@components/Markdown/components/CustomEmoji";
 import { Emoji } from "@components/Markdown/components/Emoji";
 import { AppLink } from "@components/Markdown/components/mention/AppLink";
+import { CommandMention } from "@components/Markdown/components/mention/CommandMention";
 import { ChannelLink } from "@components/Markdown/components/mention/ChannelLink";
 import { DefaultMention } from "@components/Markdown/components/mention/DefaultMention";
 import { RoleMention } from "@components/Markdown/components/mention/RoleMention";
@@ -104,6 +105,15 @@ const isTypographyElement = (node: ReactNode) =>
   isValidElement(node) && node.type === Typography;
 
 const DEFAULT_INLINE_EMOJI_SIZE = 22;
+
+const OWN_VIEW_TOKENS = new Set([
+  "mention",
+  "channel_link",
+  "command_mention",
+  "link",
+  "spoiler",
+  "spoiler_open",
+]);
 
 const createTextRunBuilder = (
   textProps: {
@@ -443,6 +453,7 @@ const createTextRunBuilder = (
     },
     flush,
     hasContent: () => segments.length > 0,
+    isFormatting: () => formatStack.length > 0 || !!linkStack,
   };
 };
 
@@ -735,6 +746,9 @@ export const renderInline = (
     flushTarget(node);
   };
 
+  const splitsLines = tokens.some(({ type }) => OWN_VIEW_TOKENS.has(type));
+  const lineStarts = [0];
+
   const run = createTextRunBuilder(textProps, theme, pushNode, inlineEmojiSize);
 
   for (let i = 0; i < tokens.length; i++) {
@@ -831,6 +845,18 @@ export const renderInline = (
       continue;
     }
 
+    if (token.type === "command_mention") {
+      run.flush(`run-${i}`);
+      pushNode(
+        <CommandMention
+          key={`command-mention-${i}`}
+          name={token.attrGet?.("name") ?? ""}
+          commandId={token.attrGet?.("id") ?? ""}
+        />,
+      );
+      continue;
+    }
+
     if (token.type === "link") {
       const href = token.attrGet?.("href") ?? token.content;
       const appLink =
@@ -868,7 +894,10 @@ export const renderInline = (
 
     if (token.type === "softbreak" || token.type === "hardbreak") {
       if (isInline) run.pushText(" ");
-      else run.pushNewline();
+      else if (splitsLines && stack.length === 0 && !run.isFormatting()) {
+        run.flush(`run-${i}`);
+        lineStarts.push(out.length);
+      } else run.pushNewline();
       continue;
     }
 
@@ -1010,6 +1039,27 @@ export const renderInline = (
   }
 
   const needsInlineRow = out.some((node) => !isTypographyElement(node));
+
+  if (lineStarts.length > 1)
+    return (
+      <Box
+        key={`inline-${out.length}`}
+        style={{ flexShrink: 1, alignSelf: "stretch" }}
+      >
+        {lineStarts.map((start, index) => {
+          const line = out.slice(start, lineStarts[index + 1]);
+          return (
+            <Box key={`line-${index}`} style={inlineRowStyle}>
+              {line.length > 0 ? (
+                line
+              ) : (
+                <Typography {...textProps}> </Typography>
+              )}
+            </Box>
+          );
+        })}
+      </Box>
+    );
 
   return (
     <Box

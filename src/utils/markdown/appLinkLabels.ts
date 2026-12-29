@@ -1,6 +1,10 @@
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { spaceEventsQueryKey } from "@components/SpaceEvents/spaceEvents.utils";
-import type { APISpaceEventForUser } from "@mutualzz/types";
+import { botInstallQueryKey } from "@hooks/useBotInstall";
+import type {
+  APIApplicationInstall,
+  APISpaceEventForUser,
+} from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
 import { parseAppUrl, type ParsedAppUrl } from "@utils/appUrl";
 import i18n from "../../i18n";
@@ -70,6 +74,16 @@ export const resolveAppLinkLabel = (app: AppStore, link: ParsedAppUrl) => {
           ? app.spaces.get(link.spaceId)?.members.get(user.id)
           : undefined;
       return `@${member?.displayName || user?.displayName || link.username}`;
+    }
+    case "botInvite": {
+      const install = app.queryClient.getQueryData<APIApplicationInstall>(
+        botInstallQueryKey(link.invite.applicationId),
+      );
+      return (
+        install?.bot.globalName ??
+        install?.application.name ??
+        i18n.t("space:addBot.add")
+      );
     }
   }
 };

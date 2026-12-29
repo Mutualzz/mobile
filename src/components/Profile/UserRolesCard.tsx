@@ -4,7 +4,7 @@ import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markd
 import { getMemberRoles } from "@components/Profile/canvas/profileBlockData.utils";
 import { ProfileScrim } from "@components/Profile/shared/ProfileScrim";
 import {
-  canAssignRole,
+  canGiveRole,
   getHierarchyContext,
 } from "@components/SpaceSettings/roleHierarchy.utils";
 import { UserRolesPage } from "@components/User/UserRolesPage";
@@ -41,7 +41,7 @@ export const UserRolesCard = observer(({ member, max = 6 }: Props) => {
   const hierarchyContext =
     canManageRoles && space && me ? getHierarchyContext(space, me) : null;
   const canEditRole = (role: Role) =>
-    !!hierarchyContext && canAssignRole(hierarchyContext, role);
+    !!hierarchyContext && canGiveRole(hierarchyContext, role);
 
   const { mutate: removeRole, isPending: removing } = useMutation({
     mutationKey: ["profile-sheet-member-role", member.spaceId, member.userId],

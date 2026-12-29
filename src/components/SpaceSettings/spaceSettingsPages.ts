@@ -12,6 +12,7 @@ import {
   PaintBrushIcon,
   PaletteIcon,
   PaperPlaneTiltIcon,
+  PlugsConnectedIcon,
   RobotIcon,
   ShieldCheckIcon,
   SignpostIcon,
@@ -36,6 +37,7 @@ export type SpaceSettingsPage =
   | "bans"
   | "audit-log"
   | "insights"
+  | "bots"
   | "minecraft-bridge";
 
 export type SpaceSettingsCategory =
@@ -196,6 +198,12 @@ export const spaceSettingsCategories: SpaceSettingsCategoryDef[] = [
     category: "integrations",
     titleKey: "nav.categories.integrations",
     pages: [
+      {
+        label: "bots",
+        titleKey: "nav.pages.bots",
+        Icon: PlugsConnectedIcon,
+        permissions: ["ManageSpace"],
+      },
       {
         label: "minecraft-bridge",
         titleKey: "nav.pages.minecraftBridge",

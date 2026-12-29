@@ -2,7 +2,9 @@ import type {
   APICodedLink,
   APIMessage,
   APIAttachment,
+  APIComponentRow,
   APIMessageEmbed,
+  APIMessageInteraction,
   APIMessageMention,
   APIMessageThreadSummary,
   APIMessageReaction,
@@ -33,6 +35,11 @@ import { BitField, messageFlags, type MessageFlags } from "@mutualzz/bitfield";
 export type MessageLike = Message | QueuedMessage;
 export type MessageLikeData = APIMessage | QueuedMessageData;
 
+export type CommandState =
+  | { status: "sending" }
+  | { status: "thinking" }
+  | { status: "failed"; error?: string };
+
 export class Message extends MessageBase {
   updatedAt?: Date | null;
 
@@ -44,6 +51,9 @@ export class Message extends MessageBase {
   reactions: APIMessageReaction[] = [];
   mentions: APIMessageMention[];
   threadSummary: APIMessageThreadSummary | null;
+  components: APIComponentRow[];
+  interaction: APIMessageInteraction | null;
+  commandState: CommandState | null = null;
 
   edited: boolean;
   pinned: boolean;
@@ -64,6 +74,8 @@ export class Message extends MessageBase {
     this.pinned = data.pinned ?? false;
     this.embeds = data.embeds ?? [];
     this.threadSummary = data.thread ?? null;
+    this.components = data.components ?? [];
+    this.interaction = data.interaction ?? null;
     this.codedLinks = data.codedLinks ?? [];
     this.attachments = data.attachments ?? [];
     this.expressions = observable.array<Expression>(
@@ -92,6 +104,11 @@ export class Message extends MessageBase {
         reactions: observable.shallow,
         mentions: observable.ref,
         threadSummary: observable.ref,
+        components: observable.ref,
+        interaction: observable.ref,
+        commandState: observable.ref,
+        setCommandState: action.bound,
+        isEphemeral: computed,
         edited: observable,
         pinned: observable,
         editing: observable,
@@ -130,6 +147,8 @@ export class Message extends MessageBase {
     this.nonce = message.nonce ?? null;
     this.embeds = message.embeds ?? this.embeds ?? [];
     this.threadSummary = message.thread ?? this.threadSummary;
+    this.components = message.components ?? this.components;
+    this.interaction = message.interaction ?? this.interaction;
     this.codedLinks = message.codedLinks ?? this.codedLinks ?? [];
     this.attachments = message.attachments ?? this.attachments ?? [];
     this.expressions = observable.array<Expression>(
@@ -171,6 +190,14 @@ export class Message extends MessageBase {
     return this.space?.members.get(this.authorId);
   }
 
+  get isEphemeral() {
+    return this.flags.has("Ephemeral");
+  }
+
+  setCommandState(commandState: CommandState) {
+    this.commandState = commandState;
+  }
+
   get isMine() {
     return this.authorId === this.app.account?.id;
   }
@@ -186,15 +213,17 @@ export class Message extends MessageBase {
 
   get canReact() {
     return (
-      !this.space ||
-      !!this.space.members.me?.hasPermission("AddReactions", this.channel)
+      !this.isEphemeral &&
+      (!this.space ||
+        !!this.space.members.me?.hasPermission("AddReactions", this.channel))
     );
   }
 
   get canPin() {
     return (
-      !this.space ||
-      !!this.space.members.me?.hasPermission("PinMessages", this.channel)
+      !this.isEphemeral &&
+      (!this.space ||
+        !!this.space.members.me?.hasPermission("PinMessages", this.channel))
     );
   }
 

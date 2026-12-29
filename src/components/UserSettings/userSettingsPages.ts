@@ -127,7 +127,7 @@ export const userSettingsCategories: UserSettingsCategoryDef[] = [
       },
       {
         id: "applications",
-        titleKey: "pages.applications",
+        titleKey: "developers.title",
         Icon: CodeIcon,
         href: "/settings/applications" as Href,
       },

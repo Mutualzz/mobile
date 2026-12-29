@@ -106,25 +106,27 @@ export const onboardingRoleItems = (
   space: Space,
   labels: RoleBlockLabels,
 ): OnboardingPickerItem[] =>
-  space.roles.byHierarchy.map((role) => ({
-    id: role.id,
-    label: (
-      <RoleName
-        name={role.name}
-        spaceId={space.id}
-        level="body-md"
-        textColor={(role.color || "primary") as ColorLike}
-      />
-    ),
-    searchText: role.name ?? "",
-    icon: (
-      <Box flexDirection="row" alignItems="center" gap={1}>
-        <RoleDot color={role.color} />
-        <RoleIcon role={role} respectSetting={false} size={16} />
-      </Box>
-    ),
-    disabledReason: roleDisabledReason(space, role, labels),
-  }));
+  space.roles.byHierarchy
+    .filter((role) => !role.botUserId)
+    .map((role) => ({
+      id: role.id,
+      label: (
+        <RoleName
+          name={role.name}
+          spaceId={space.id}
+          level="body-md"
+          textColor={(role.color || "primary") as ColorLike}
+        />
+      ),
+      searchText: role.name ?? "",
+      icon: (
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          <RoleDot color={role.color} />
+          <RoleIcon role={role} respectSetting={false} size={16} />
+        </Box>
+      ),
+      disabledReason: roleDisabledReason(space, role, labels),
+    }));
 
 interface PickerPageProps {
   items: OnboardingPickerItem[];

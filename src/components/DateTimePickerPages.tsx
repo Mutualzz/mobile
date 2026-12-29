@@ -15,6 +15,7 @@ interface PickerPageProps {
   value: Date;
   onChange: (date: Date) => void;
   min?: Date;
+  max?: Date;
 }
 
 export const useDeviceCalendarFormat = () => {
@@ -77,6 +78,7 @@ export const DatePickerPage = (props: PickerPageProps) => {
         value={draft}
         onChange={setDraft}
         min={props.min}
+        max={props.max}
         locale={i18n.language}
         weekStartsOn={weekStartsOn}
       />
@@ -95,6 +97,7 @@ export const TimePickerPage = (props: PickerPageProps) => {
         value={draft}
         onChange={setDraft}
         min={props.min}
+        max={props.max}
         locale={i18n.language}
         hourCycle={hourCycle}
       />
@@ -113,6 +116,7 @@ export const DateTimePickerPage = (props: PickerPageProps) => {
         value={draft}
         onChange={setDraft}
         min={props.min}
+        max={props.max}
         locale={i18n.language}
         weekStartsOn={weekStartsOn}
       />
@@ -120,6 +124,7 @@ export const DateTimePickerPage = (props: PickerPageProps) => {
         value={draft}
         onChange={setDraft}
         min={props.min}
+        max={props.max}
         locale={i18n.language}
         hourCycle={hourCycle}
       />

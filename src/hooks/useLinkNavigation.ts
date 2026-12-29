@@ -2,6 +2,7 @@ import { useAppStore } from "@hooks/useStores";
 import { useSheetPage, useSheetPageScope } from "@hooks/useSheet";
 import { prepareSpaceHubNavigation } from "@mutualzz/client";
 import type { Snowflake } from "@mutualzz/types";
+import type { BotInviteSearch } from "@utils/botInvite";
 import { type Href, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
@@ -76,11 +77,15 @@ export function useLinkNavigation() {
       params: { changelogId },
     });
 
+  const openBotInvite = (search: BotInviteSearch) =>
+    goTo({ pathname: "/oauth2/authorize", params: search } as Href);
+
   return {
     openChannelMessage,
     openSpace,
     openPost,
     openProfile,
     openChangelog,
+    openBotInvite,
   };
 }

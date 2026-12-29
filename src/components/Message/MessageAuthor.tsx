@@ -1,5 +1,6 @@
 import { missingAuthorKey } from "@utils/missingAuthor";
 import { RoleIcon } from "@components/Role/RoleIcon";
+import { BotTag } from "@components/User/BotTag";
 import { UserProfileTrigger } from "@components/Profile/UserProfileTrigger";
 import { useAppStore } from "@hooks/useStores";
 import { formatColor } from "@mutualzz/ui-core";
@@ -77,6 +78,7 @@ export const MessageAuthor = observer(({ message, space }: Props) => {
         >
           {displayName}
         </UserDisplayName>
+        <BotTag user={author} />
         <RoleIcon role={member?.iconRole} />
         {isOriginalPoster ? (
           <Box

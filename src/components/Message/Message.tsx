@@ -41,6 +41,10 @@ import {
   ReplyContentText,
   ReplySection,
 } from "./MessageBase";
+import { CommandStateText } from "@components/Commands/CommandStateText";
+import { CommandUsedLine } from "@components/Commands/CommandUsedLine";
+import { MessageComponents } from "@components/MessageComponents/MessageComponents";
+import { EphemeralFooter } from "./EphemeralFooter";
 import { MessageEmbed } from "./MessageEmbed";
 import { CodedLinkPreview } from "@components/Space/CodedLinkPreview";
 import { shouldHideInviteUrlContent } from "@mutualzz/client";
@@ -86,6 +90,7 @@ export const Message = observer(
     const isSent = message instanceof MessageModel;
     const isQueued = message instanceof QueuedMessage;
     const isEdited = isSent && message.edited;
+    const isEphemeral = isSent && message.isEphemeral;
 
     const hasGifEmbed =
       "embeds" in message &&
@@ -133,6 +138,7 @@ export const Message = observer(
     const sendFlight = useSendFlight(message);
 
     const handleLongPress = () => {
+      if (isEphemeral) return;
       if (isSent && !message.editing) openMessageActions(message);
       else if (isQueued && message.status === QueuedMessageStatus.Failed)
         openMessageActions(message);
@@ -161,7 +167,9 @@ export const Message = observer(
           <MessageLongPressProvider value={handleLongPress}>
             <MessageBase
               header={header}
-              highlight={hasProperMention ? String(theme.colors.warning) : null}
+              highlight={
+                hasProperMention ? String(theme.colors.warning) : isEphemeral
+              }
               style={
                 isSent && message.editing
                   ? {
@@ -272,6 +280,14 @@ export const Message = observer(
                 </Pressable>
               )}
 
+              {header && isSent && message.interaction && (
+                <CommandUsedLine
+                  interaction={message.interaction}
+                  space={space}
+                  compact={compact}
+                />
+              )}
+
               <MessageRow header={header && !compact}>
                 <MessageInfo>
                   {compact || !showAvatar
@@ -329,6 +345,17 @@ export const Message = observer(
                       </Box>
                     )}
 
+                    {isSent && message.commandState && (
+                      <CommandStateText
+                        state={message.commandState}
+                        botName={
+                          message.member?.displayName ??
+                          message.author?.displayName ??
+                          t(missingAuthorKey(message))
+                        }
+                      />
+                    )}
+
                     {stickerExpressions.length > 0 && (
                       <Box
                         style={{
@@ -356,6 +383,7 @@ export const Message = observer(
                           variant="plain"
                           textColor={isFailed ? theme.colors.danger : "primary"}
                           spaceId={message.spaceId}
+                          channelId={message.channelId}
                           value={message.content}
                         />
                         {isEdited && (
@@ -414,11 +442,18 @@ export const Message = observer(
                     </Box>
                   )}
 
+                  {isSent && message.components.length > 0 && (
+                    <MessageComponents message={message} />
+                  )}
+
                   {isSent && "threadSummary" in message && (
                     <ThreadChip message={message} />
                   )}
 
                   {isSent && <MessageReactions message={message} />}
+                  {isEphemeral && (
+                    <EphemeralFooter onDismiss={() => message.dismiss()} />
+                  )}
                 </MessageContent>
               </MessageRow>
             </MessageBase>

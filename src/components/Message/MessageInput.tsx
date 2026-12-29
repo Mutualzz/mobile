@@ -3,6 +3,14 @@ import { useLatestRef } from "@hooks/useLatestRef";
 import { markdownToPlainText } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import { useExpressionPickerSheet } from "@components/Expression/ExpressionPicker";
 import { TimestampPickerPage } from "@components/Expression/TimestampPickerPage";
+import { CommandAutocomplete } from "@components/Commands/CommandAutocomplete";
+import { useOpenCommand } from "@components/Commands/CommandPage";
+import {
+  listPickable,
+  matchesName,
+  type PickedCommand,
+} from "@components/Commands/pickedCommand";
+import { useChannelCommands } from "@components/Commands/useChannelCommands";
 import { IconButton } from "@components/IconButton";
 import { MarkdownInput } from "@components/Markdown/MarkdownInput/MarkdownInput";
 import { Paper } from "@components/Paper";
@@ -109,7 +117,11 @@ import {
 import { createScheduledMessage } from "@utils/createScheduledMessage";
 import dayjs from "dayjs";
 import { useQueryClient } from "@tanstack/react-query";
-import { formatBytes } from "@utils/attachments";
+import {
+  formatBytes,
+  MAX_ATTACHMENT_SIZE,
+  resolvePickedAttachmentName,
+} from "@utils/attachments";
 import {
   formatResetTime,
   UPLOAD_QUOTA_QUERY_KEY,
@@ -140,7 +152,7 @@ const PICKER_FILE_TYPES =
   Platform.OS === "android"
     ? [...ACCEPTED_FILE_TYPES, "application/octet-stream"]
     : ACCEPTED_FILE_TYPES;
-const MAX_ATTACHMENT_SIZE = 100 * 1024 * 1024;
+const COMMAND_SEARCH = /^\/([^\s/]*(?: [^\s/]+){0,2})( ?)$/;
 
 interface PickedAttachment {
   uri: string;
@@ -148,29 +160,6 @@ interface PickedAttachment {
   name: string;
   size?: number;
   spoiler?: boolean;
-}
-
-function extensionForAttachmentMime(mime: string, isVideo: boolean) {
-  if (isVideo) {
-    if (mime.includes("quicktime")) return "mov";
-    return "mp4";
-  }
-  if (mime.includes("png")) return "png";
-  if (mime.includes("gif")) return "gif";
-  if (mime.includes("webp")) return "webp";
-  if (mime.includes("jxl")) return "jxl";
-  if (mime.includes("heic") || mime.includes("heif")) return "heic";
-  return "jpg";
-}
-
-function resolvePickedAttachmentName(
-  fileName: string | null | undefined,
-  mime: string,
-  isVideo: boolean,
-) {
-  const trimmed = fileName?.trim();
-  if (trimmed) return trimmed;
-  return `attachment.${extensionForAttachmentMime(mime, isVideo)}`;
 }
 
 function attachmentFileExists(attachment: PickedAttachment) {
@@ -425,6 +414,51 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
   const canAttachFiles = isDM
     ? !denySendingMessages
     : !!space?.members.me?.canAttachFiles(channel);
+
+  const openCommand = useOpenCommand();
+  const [isCommandDismissed, setIsCommandDismissed] = useState(false);
+  const canUseCommands =
+    !editingMessage &&
+    !isDM &&
+    !denySendingMessages &&
+    !!space?.members.me?.canUseBotCommands(channel);
+  const commandSearch =
+    canUseCommands && !isCommandDismissed ? COMMAND_SEARCH.exec(content) : null;
+  const commandName = commandSearch?.[1].toLowerCase();
+  const hasTypedCommandName = !!commandSearch?.[2];
+  const { data: channelCommands, isLoading: loadingCommands } =
+    useChannelCommands(channel, !!commandSearch);
+
+  const startsWithSlash = content.startsWith("/");
+
+  useEffect(() => {
+    if (!startsWithSlash) setIsCommandDismissed(false);
+  }, [startsWithSlash]);
+
+  const pickCommand = (picked: PickedCommand) => {
+    setContent("");
+    setEntities([]);
+    setSelection({ start: 0, end: 0 });
+    openCommand(channel, picked);
+  };
+
+  const findTypedCommands = () =>
+    channelCommands?.commands.flatMap((command) => {
+      const bot = channelCommands.bots.find(
+        ({ id }) => id === command.applicationId,
+      );
+      return bot
+        ? listPickable(command, bot).filter((picked) =>
+            matchesName(picked, (name) => name === commandName),
+          )
+        : [];
+    }) ?? [];
+
+  useEffect(() => {
+    if (!hasTypedCommandName || !active) return;
+    const matches = findTypedCommands();
+    if (matches.length === 1) pickCommand(matches[0]);
+  }, [hasTypedCommandName, commandName, channelCommands, active]);
 
   const slowmodeApplies =
     !isDM &&
@@ -975,6 +1009,15 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
     }
 
     if (!canSubmit()) return;
+
+    if (commandSearch) {
+      if (loadingCommands) return;
+      const matches = findTypedCommands();
+      if (matches.length > 0) {
+        if (matches.length === 1) pickCommand(matches[0]);
+        return;
+      }
+    }
     setFormattingToolbarOpen(false);
 
     const text = expandCustomEmoji(rawContent);
@@ -1092,7 +1135,8 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
 
   const handleContentChange = (next: string) => {
     setContent(next);
-    triggerTyping();
+    if (!canUseCommands || isCommandDismissed || !COMMAND_SEARCH.test(next))
+      triggerTyping();
   };
 
   const hasWallpaper = Boolean(theme.backgroundImageUrl);
@@ -1460,6 +1504,15 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
             alignItems: "center",
           }}
         >
+          {commandSearch && channelCommands ? (
+            <CommandAutocomplete
+              channel={channel}
+              search={commandSearch[1]}
+              channelCommands={channelCommands}
+              onPick={pickCommand}
+              onClose={() => setIsCommandDismissed(true)}
+            />
+          ) : null}
           {denySendingMessages || editingMessage ? null : (
             <IconButton
               padding={8}

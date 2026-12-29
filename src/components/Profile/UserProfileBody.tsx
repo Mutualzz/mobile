@@ -1,3 +1,5 @@
+import { Button } from "@components/Button";
+import { BotTag } from "@components/User/BotTag";
 import { shownProfileWidgets } from "@components/Profile/widgets/profileWidgetModel";
 import { CosmeticPressScope } from "@components/Cosmetics/CosmeticMotion";
 import {
@@ -34,6 +36,7 @@ import { UserAvatar } from "@components/User/UserAvatar";
 import { UserBadges } from "@components/User/UserBadges";
 import { UserDisplayName } from "@components/User/UserDisplayName";
 import { usePrefersReducedMotion } from "@hooks/usePrefersReducedMotion";
+import { useAddBot } from "@hooks/useAddBot";
 import { useAppStore } from "@hooks/useStores";
 import {
   getNonCustomActivities,
@@ -51,6 +54,7 @@ import type { AccountStore } from "@stores/Account.store";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { User } from "@stores/objects/User";
 import { useScaledProfileMetrics } from "@utils/accessibilityLayout";
+import { isBotUser } from "@utils/botUser";
 import { observer } from "mobx-react-lite";
 import { ScrollIcon, TrashIcon } from "phosphor-react-native";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -123,6 +127,8 @@ export const UserProfileBody = observer(
       scopedTheme,
     } = view;
     const theme = scopedTheme ?? appTheme;
+    const isBot = isBotUser(user);
+    const { canAddBot, openAddPage } = useAddBot(user.id, isBot);
     const showAccountMenu = accountMenu && isSelf;
     const avatarAction = showAccountMenu ? openStatusPage : onAvatarPress;
 
@@ -398,6 +404,7 @@ export const UserProfileBody = observer(
                                 >
                                   {displayName}
                                 </UserDisplayName>
+                                <BotTag user={user} />
                                 {shownPronouns && !profileRestricted ? (
                                   <>
                                     <Typography
@@ -505,9 +512,16 @@ export const UserProfileBody = observer(
                             <ProfileConnectionsRow userId={user.id} />
                           ) : null}
 
-                          <Divider />
+                          {isBot ? null : <Divider />}
+
+                          {canAddBot ? (
+                            <Button color="success" onPress={openAddPage}>
+                              {t("space:addBot.add")}
+                            </Button>
+                          ) : null}
 
                           {!profileRestricted &&
+                            !isBot &&
                             displayProfile &&
                             (profileWidgets.some(isVisitorVisibleWidget) ? (
                               <ProfileViewMemberContext.Provider

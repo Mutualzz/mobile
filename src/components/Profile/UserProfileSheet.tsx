@@ -14,6 +14,7 @@ import type { AccountStore } from "@stores/Account.store";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { User } from "@stores/objects/User";
 import { useMutation } from "@tanstack/react-query";
+import { isBotUser } from "@utils/botUser";
 import { observer } from "mobx-react-lite";
 import {
   DotsThreeIcon,
@@ -45,6 +46,7 @@ export const UserProfileSheet = observer(
 
     const isSelf =
       app.account?.id != null && String(app.account.id) === String(user.id);
+    const isBot = isBotUser(user);
     const showAccountMenu = accountMenu && isSelf;
 
     const view = useUserProfileView(user, member?.spaceId);
@@ -143,11 +145,11 @@ export const UserProfileSheet = observer(
         member={member}
         view={view}
         accountMenu={accountMenu}
-        onAvatarPress={openFullProfile}
+        onAvatarPress={isBot ? undefined : openFullProfile}
         onCustomizeWidgets={() => void go("/settings/profile-editor")}
         cosmetics="sheet"
       >
-        {!isSelf ? (
+        {!isSelf && !isBot ? (
           <View
             style={{
               flexDirection: "row",

@@ -5,6 +5,7 @@ import { useAppStore } from "@hooks/useStores";
 import type { Space } from "@stores/objects/Space";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
 import { useMutation } from "@tanstack/react-query";
+import { isBotUser } from "@utils/botUser";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,7 +21,10 @@ export const MemberKickPage = observer(
     const page = useSheetPage();
     const { t } = useTranslation("space");
     const [reason, setReason] = useState("");
-    const name = member.user?.username ?? "";
+    const name =
+      (isBotUser(member.user)
+        ? member.user?.displayName
+        : member.user?.username) ?? "";
 
     const { mutate: kickMember, isPending } = useMutation({
       mutationKey: ["member-kick", member.id],

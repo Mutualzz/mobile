@@ -13,6 +13,7 @@ import { useAppStore } from "@hooks/useStores";
 import { Typography } from "@mutualzz/ui-native";
 import type { User } from "@stores/objects/User";
 import { useQuery } from "@tanstack/react-query";
+import { isBotUser } from "@utils/botUser";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { ArrowLeftIcon } from "phosphor-react-native";
@@ -108,7 +109,7 @@ const ProfilePageContent = observer(
       );
     }
 
-    if (!mainProfile && !isSelf) {
+    if (!mainProfile && !isSelf && !isBotUser(user)) {
       return (
         <Screen style={screenStyle}>
           <ProfileHeader

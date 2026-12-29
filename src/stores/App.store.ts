@@ -18,6 +18,7 @@ import { secureStorageAdapter } from "@utils/secureStorageAdapter";
 import { applyChatFontScale } from "@utils/chatFontScale";
 import { applyUiDensity } from "@mutualzz/ui-core";
 import { makeAutoObservable, reaction, runInAction } from "mobx";
+import type { BotInviteSearch } from "@utils/botInvite";
 import { makePersistable } from "mobx-persist-store";
 import { AccountStore } from "./Account.store";
 import { AccountSettingsStore } from "./AccountSettings.store";
@@ -57,7 +58,9 @@ import {
   ReminderStore,
   ScheduledMessageStore,
 } from "@mutualzz/client";
+import { CommandStore } from "@stores/Command.store";
 import { DialogStore } from "@stores/Dialog.store";
+import { InteractionStore } from "@stores/Interaction.store";
 import { ToastStore } from "@stores/Toast.store";
 import { SpaceNotificationSettingsStore } from "@stores/SpaceNotificationSettings.store";
 import { SpaceChannelFollowsStore } from "@stores/SpaceChannelFollows.store";
@@ -92,6 +95,8 @@ export class AppStore {
   channels = new ChannelStore(this);
   gateway = new GatewayStore(this);
   drafts = new DraftStore();
+  interactions = new InteractionStore(this);
+  commands = new CommandStore(this);
   navigation = new NavigationStore(this);
   spaces = new SpaceStore(this);
   queue = new MessageQueue(this);
@@ -127,6 +132,7 @@ export class AppStore {
   mode: AppMode | null = null;
   joiningSpace?: APISpacePartial | null = null;
   joiningInviteCode?: string | null = null;
+  pendingBotInvite: BotInviteSearch | null = null;
   queryClient: QueryClient;
   memberListVisible = true;
   dontShowLinkWarning = false;
@@ -161,7 +167,7 @@ export class AppStore {
 
     makePersistable(this, {
       name: "AppStore-Transient",
-      properties: ["joiningSpace", "joiningInviteCode"],
+      properties: ["joiningSpace", "joiningInviteCode", "pendingBotInvite"],
       storage: AsyncStorage,
       expireIn: 15 * 60 * 1000,
       removeOnExpiration: true,
@@ -270,6 +276,10 @@ export class AppStore {
 
   setDontShowLinkWarning(val: boolean) {
     this.dontShowLinkWarning = val;
+  }
+
+  setPendingBotInvite(search: BotInviteSearch | null) {
+    this.pendingBotInvite = search;
   }
 
   setJoining(code?: string | null, space?: APISpacePartial | null) {
@@ -482,6 +492,8 @@ export class AppStore {
     this.channels.clear();
     this.users.clear();
     this.queue.clear();
+    this.interactions.clear();
+    this.commands.clear();
     this.typing.clear();
     this.navigation.clear();
     this.profiles.clear();

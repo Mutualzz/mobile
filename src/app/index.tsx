@@ -27,6 +27,14 @@ const IndexRoute = () => {
       return;
     }
 
+    if (app.pendingBotInvite && !app.needsOnboarding) {
+      router.replace({
+        pathname: "/oauth2/authorize",
+        params: { ...app.pendingBotInvite },
+      } as Href);
+      return;
+    }
+
     router.replace(
       resolveResumePath(
         app as Parameters<typeof resolveResumePath>[0],

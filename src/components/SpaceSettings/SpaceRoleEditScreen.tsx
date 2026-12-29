@@ -41,6 +41,7 @@ import { observer } from "mobx-react-lite";
 import {
   CaretDownIcon,
   LockIcon,
+  RobotIcon,
   ShieldIcon,
   TrashIcon,
   UsersFourIcon,
@@ -247,7 +248,7 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
       title={t(spacePageTitleKeys.roles)}
       contentStyle={{ flex: 1 }}
       headerRight={
-        canEdit && !isEveryone ? (
+        canEdit && !isEveryone && !role.botUserId ? (
           <IconButton
             size="sm"
             color="danger"
@@ -318,6 +319,19 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
             </Typography>
           </SettingsCard>
         ) : null}
+
+        {role.botUserId ? (
+          <SettingsCard style={styles.readOnly}>
+            <RobotIcon
+              weight="fill"
+              size={16}
+              color={formatColor(theme.typography.colors.primary)}
+            />
+            <Typography level="body-sm" textColor="muted" style={styles.flex}>
+              {t("roles.botRole")}
+            </Typography>
+          </SettingsCard>
+        ) : null}
       </Box>
 
       {!isEveryone ? (
@@ -355,7 +369,7 @@ export const SpaceRoleEditScreen = observer(({ space, role }: Props) => {
         <SpaceRoleEditManageMembers
           space={space}
           role={role}
-          canEdit={canEdit}
+          canEdit={canEdit && !role.botUserId}
         />
       ) : null}
     </SpaceSettingsScreen>

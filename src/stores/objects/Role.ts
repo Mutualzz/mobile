@@ -34,6 +34,7 @@ export class Role {
   hoist: boolean;
   flags: BitField<RoleFlags>;
   mentionable: boolean;
+  botUserId: Snowflake | null;
   createdAt: Date;
   updatedAt: Date;
   raw: APIRole;
@@ -64,6 +65,7 @@ export class Role {
     this.hoist = data.hoist;
     this.flags = BitField.fromString(roleFlags, data.flags.toString());
     this.mentionable = data.mentionable;
+    this.botUserId = data.botUserId ? String(data.botUserId) : null;
 
     this.createdAt = new Date(data.createdAt);
     this.updatedAt = new Date(data.updatedAt);
@@ -140,6 +142,7 @@ export class Role {
     this.position = data.position;
     this.hoist = data.hoist;
     this.mentionable = data.mentionable;
+    this.botUserId = data.botUserId ? String(data.botUserId) : null;
 
     const allowVal = data.allow ?? 0n;
     this.allow = BitField.fromString(permissionFlags, allowVal.toString());

@@ -1,4 +1,5 @@
 import { renderBlocks } from "@components/Markdown/MarkdownRenderer/MarkdownRenderer.helpers";
+import { MarkdownChannelContext } from "@components/Markdown/MarkdownRenderer/MarkdownChannel.context";
 import { getMarkdown } from "@components/Markdown/MarkdownRenderer/markdownParser";
 import {
   isInlineRole,
@@ -17,6 +18,7 @@ export const MarkdownRenderer = observer(
     variant = "plain",
     enlargeEmojiOnly = true,
     spaceId,
+    channelId,
     value,
     textStyle,
     level,
@@ -63,17 +65,19 @@ export const MarkdownRenderer = observer(
         }
         {...props}
       >
-        {renderBlocks(
-          theme,
-          tokens,
-          isEmojiOnly,
-          spaceId,
-          textColor,
-          textStyle,
-          level,
-          role,
-          singleLine,
-        )}
+        <MarkdownChannelContext value={channelId}>
+          {renderBlocks(
+            theme,
+            tokens,
+            isEmojiOnly,
+            spaceId,
+            textColor,
+            textStyle,
+            level,
+            role,
+            singleLine,
+          )}
+        </MarkdownChannelContext>
       </Paper>
     );
   },

@@ -1,4 +1,5 @@
 import { type APIApplication, CDNRoutes } from "@mutualzz/types";
+import { useTheme } from "@mutualzz/ui-native";
 import { REST } from "@stores/REST.store";
 import { GameControllerIcon } from "phosphor-react-native";
 import { Image, StyleSheet, View } from "react-native";
@@ -12,6 +13,7 @@ export const ApplicationIcon = ({
   application: APIApplication;
   size?: number;
 }) => {
+  const { theme } = useTheme();
   const radius = Math.round(size * 0.1875);
 
   if (!application.icon)
@@ -22,7 +24,11 @@ export const ApplicationIcon = ({
           { width: size, height: size, borderRadius: radius },
         ]}
       >
-        <GameControllerIcon size={size / 2} weight="fill" />
+        <GameControllerIcon
+          size={size / 2}
+          weight="fill"
+          color={theme.typography.colors.primary}
+        />
       </View>
     );
 

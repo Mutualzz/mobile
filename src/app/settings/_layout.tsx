@@ -27,7 +27,10 @@ const SettingsLayout = () => {
             <Stack.Screen name="voice_and_video" />
             <Stack.Screen name="connections" />
             <Stack.Screen name="applications/index" />
-            <Stack.Screen name="applications/[applicationId]" />
+            <Stack.Screen name="applications/[applicationId]/index" />
+            <Stack.Screen name="applications/[applicationId]/general" />
+            <Stack.Screen name="applications/[applicationId]/installation" />
+            <Stack.Screen name="applications/[applicationId]/bot" />
             <Stack.Screen name="whats-new/index" />
             <Stack.Screen name="whats-new/[changelogId]" />
             <Stack.Screen name="expressions" />

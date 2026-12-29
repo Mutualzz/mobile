@@ -16,9 +16,10 @@ import {
   type MessageLike,
 } from "@stores/objects/Message";
 import { observer } from "mobx-react-lite";
-import { EyeIcon, ShieldWarningIcon } from "phosphor-react-native";
+import { ShieldWarningIcon } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
+import { EphemeralFooter } from "./EphemeralFooter";
 import {
   MessageBase,
   MessageContent,
@@ -60,23 +61,9 @@ export const AutoModNotice = observer(({ message }: Props) => {
             {message.content}
           </Typography>
         ) : null}
-        <Box pt={0.5} flexDirection="row" alignItems="center" gap={1.5}>
-          <EyeIcon size={14} color={theme.typography.colors.secondary} />
-          <Typography level="label-xs" textColor="secondary">
-            {t("system.ephemeralOnlyYou")}
-          </Typography>
-          {message instanceof MessageObject && (
-            <Pressable
-              onPress={() => message.dismiss()}
-              hitSlop={8}
-              accessibilityRole="button"
-            >
-              <Typography level="label-xs" textColor="accent">
-                {t("system.dismissMessage")}
-              </Typography>
-            </Pressable>
-          )}
-        </Box>
+        {message instanceof MessageObject && (
+          <EphemeralFooter onDismiss={() => message.dismiss()} />
+        )}
       </MessageContent>
     </MessageBase>
   );

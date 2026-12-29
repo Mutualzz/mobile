@@ -6,6 +6,7 @@ import {
 import { SmallActivityStatus } from "@components/SmallActivityStatus";
 import { Paper } from "@components/Paper";
 import { UserTypingTrio } from "@components/UserTypingTrio";
+import { BotTag } from "@components/User/BotTag";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useUserRowStyle } from "@components/userRowStyle";
 import { useAppStore } from "@hooks/useStores";
@@ -123,6 +124,7 @@ export const MemberListItem = observer(
                 >
                   {member.displayName}
                 </UserDisplayName>
+                <BotTag user={user} />
                 <RoleIcon role={member.iconRole} size={16} />
                 {isTyping && <UserTypingTrio user={user} member={member} />}
               </Box>

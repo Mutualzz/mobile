@@ -140,6 +140,7 @@ export const PinnedMessageCard = observer(
                 variant="plain"
                 textColor="primary"
                 spaceId={message.spaceId}
+                channelId={message.channelId}
                 value={message.content}
               />
             )}

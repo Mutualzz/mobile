@@ -1,3 +1,4 @@
+import { BotCommandsSection } from "@components/Commands/BotCommandsSection";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
@@ -10,12 +11,14 @@ import { MemberMoveVoicePage } from "@components/User/MemberMoveVoicePage";
 import { MemberVoiceModerationSection } from "@components/User/MemberVoiceModerationSection";
 import { UserRolesPage } from "@components/User/UserRolesPage";
 import { UserVoiceControlsSection } from "@components/User/UserVoiceControlsSection";
+import { useAddBot } from "@hooks/useAddBot";
 import { useAppNavigation } from "@hooks/useAppNavigation";
 import { useOpenUserProfile } from "@hooks/useOpenUserProfile";
 import { useReport } from "@hooks/useReport";
 import { useSheetPage } from "@hooks/useSheet";
 import { useAppStore } from "@hooks/useStores";
 import { useUserRelationshipActions } from "@hooks/useUserRelationshipActions";
+import { ApplicationCommandType } from "@mutualzz/types";
 import { Typography } from "@mutualzz/ui-native";
 import type { AccountStore } from "@stores/Account.store";
 import type { Channel } from "@stores/objects/Channel";
@@ -24,6 +27,7 @@ import type { SpaceMember } from "@stores/objects/SpaceMember";
 import type { User } from "@stores/objects/User";
 import { useMutation } from "@tanstack/react-query";
 import { buildProfileUrl } from "@utils/appUrl";
+import { isBotUser } from "@utils/botUser";
 import * as Clipboard from "expo-clipboard";
 import { observer } from "mobx-react-lite";
 import {
@@ -38,6 +42,7 @@ import {
   LinkIcon,
   PencilSimpleIcon,
   PhoneXIcon,
+  PlusIcon,
   ProhibitIcon,
   TimerIcon,
   ShieldCheckIcon,
@@ -78,8 +83,11 @@ export const UserActionsPage = observer(
       ? (space?.members.peek(initialMember.userId) ?? initialMember)
       : undefined;
     const me = space?.members.me;
+    const activeChannel = app.channels.active;
     const meId = app.account?.id;
     const isSelf = meId === user.id;
+    const isBot = isBotUser(user);
+    const { canAddBot, openAddPage } = useAddBot(user.id, isBot);
     const isViewerStaff = app.account?.isStaff ?? false;
     const inProfile = context === "profile";
     const cannotDm = "viewerCanDm" in user && user.viewerCanDm === false;
@@ -158,7 +166,9 @@ export const UserActionsPage = observer(
       Boolean(groupChannel?.ownerId) &&
       groupChannel?.ownerId === meId &&
       !isSelf;
-    const username = member?.user?.username ?? user.username;
+    const username = isBot
+      ? (member?.user?.displayName ?? user.displayName)
+      : (member?.user?.username ?? user.username);
 
     const { mutate: openDm, isPending: openingDm } = useMutation({
       mutationKey: ["open-dm", user.id],
@@ -295,7 +305,7 @@ export const UserActionsPage = observer(
       page.push(<MemberKickPage space={space} member={member} />, {
         key: `member-kick-${space.id}-${member.userId}`,
         title: tSpace("moderation.kickFromSpaceTitle", {
-          name: member.user?.username ?? "",
+          name: username,
         }),
       });
     };
@@ -368,7 +378,18 @@ export const UserActionsPage = observer(
             </SheetSection>
           ) : null}
 
-          {isSelf ? (
+          {isBot ? (
+            canAddBot ? (
+              <SheetSection>
+                <SheetRow
+                  label={tSpace("addBot.add")}
+                  icon={PlusIcon}
+                  iconWeight="bold"
+                  onPress={openAddPage}
+                />
+              </SheetSection>
+            ) : null
+          ) : isSelf ? (
             <SheetSection>
               {!inProfile ? (
                 <SheetRow
@@ -429,7 +450,7 @@ export const UserActionsPage = observer(
             </SheetSection>
           )}
 
-          {!isSelf ? (
+          {!isSelf && !isBot ? (
             <SheetSection>
               {!isFriend && !isIncomingRequest && !isOutgoingRequest ? (
                 <SheetRow
@@ -496,6 +517,14 @@ export const UserActionsPage = observer(
                 />
               ) : null}
             </SheetSection>
+          ) : null}
+
+          {space && member && activeChannel?.spaceId === space.id ? (
+            <BotCommandsSection
+              channel={activeChannel}
+              type={ApplicationCommandType.User}
+              targetId={user.id}
+            />
           ) : null}
 
           {!isSelf && inSameVoiceChannel ? (

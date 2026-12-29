@@ -13,6 +13,29 @@ export function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+function extensionForAttachmentMime(mime: string, isVideo: boolean) {
+  if (isVideo) {
+    if (mime.includes("quicktime")) return "mov";
+    return "mp4";
+  }
+  if (mime.includes("png")) return "png";
+  if (mime.includes("gif")) return "gif";
+  if (mime.includes("webp")) return "webp";
+  if (mime.includes("jxl")) return "jxl";
+  if (mime.includes("heic") || mime.includes("heif")) return "heic";
+  return "jpg";
+}
+
+export function resolvePickedAttachmentName(
+  fileName: string | null | undefined,
+  mime: string,
+  isVideo: boolean,
+) {
+  const trimmed = fileName?.trim();
+  if (trimmed) return trimmed;
+  return `attachment.${extensionForAttachmentMime(mime, isVideo)}`;
+}
+
 export function formatMediaTime(seconds: number) {
   if (!isFinite(seconds)) return "0:00";
   const minutes = Math.floor(seconds / 60);
@@ -62,3 +85,5 @@ export async function shareAttachment(
     app.toasts.error(i18n.t("common:media.downloadFailed"));
   }
 }
+
+export const MAX_ATTACHMENT_SIZE = 100 * 1024 * 1024;

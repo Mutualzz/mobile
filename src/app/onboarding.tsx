@@ -68,6 +68,12 @@ const OnboardingScreen = observer(() => {
       return;
     }
 
+    if (app.pendingBotInvite) {
+      app.setOnboardingSpace(null);
+      router.replace("/");
+      return;
+    }
+
     const spaceId = app.onboardingSpaceId ?? app.spaces.positioned[0]?.id;
     app.setOnboardingSpace(null);
     const space = spaceId ? app.spaces.get(spaceId) : undefined;

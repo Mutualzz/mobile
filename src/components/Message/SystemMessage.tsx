@@ -22,7 +22,6 @@ import { MessageType } from "@mutualzz/types";
 import { observer } from "mobx-react-lite";
 import {
   ArrowRightIcon,
-  EyeIcon,
   PhoneSlashIcon,
   PushPinIcon,
 } from "phosphor-react-native";
@@ -37,6 +36,7 @@ import {
   MessageContentText,
   MessageInfo,
 } from "./MessageBase";
+import { EphemeralFooter } from "./EphemeralFooter";
 import { MessageEmbed } from "./MessageEmbed";
 import { AutoModAlert, AutoModNotice } from "./AutoModMessage";
 import { useMessageActions } from "./MessageActionsPage";
@@ -273,21 +273,7 @@ export const SystemMessage = observer(({ message }: Props) => {
           </Box>
         )}
         {ephemeralMessage && (
-          <Box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <EyeIcon size={14} color={theme.typography.colors.secondary} />
-            <Typography level="label-xs" textColor="secondary">
-              {t("system.ephemeralOnlyYou")}
-            </Typography>
-            <Pressable
-              onPress={() => ephemeralMessage.dismiss()}
-              hitSlop={8}
-              accessibilityRole="button"
-            >
-              <Typography level="label-xs" textColor="accent">
-                {t("system.dismissMessage")}
-              </Typography>
-            </Pressable>
-          </Box>
+          <EphemeralFooter onDismiss={() => ephemeralMessage.dismiss()} />
         )}
       </MessageContent>
     </MessageBase>,

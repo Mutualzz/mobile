@@ -41,6 +41,12 @@ const isSameDay = (first: Date, second: Date) =>
   first.getMonth() === second.getMonth() &&
   first.getDate() === second.getDate();
 
+const hasInteraction = (message: MessageLike) =>
+  message instanceof Message && !!message.interaction;
+
+const isEphemeral = (message: MessageLike) =>
+  message instanceof Message && message.isEphemeral;
+
 const groupMessages = (newestFirstMessages: MessageLike[]) =>
   newestFirstMessages.reduce<MessageGroup[]>((groups, message) => {
     const lastGroup = groups[groups.length - 1];
@@ -50,6 +56,8 @@ const groupMessages = (newestFirstMessages: MessageLike[]) =>
       lastMessage.author?.id === message.author?.id &&
       lastMessage.type === message.type &&
       message.type === MessageType.Default &&
+      !hasInteraction(lastMessage) &&
+      isEphemeral(lastMessage) === isEphemeral(message) &&
       isSameDay(lastMessage.createdAt, message.createdAt) &&
       lastMessage.createdAt.getTime() - message.createdAt.getTime() <=
         10 * 60 * 1000

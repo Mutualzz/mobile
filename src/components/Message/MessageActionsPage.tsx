@@ -3,6 +3,7 @@ import { useConfirmDelete } from "@hooks/useConfirmDelete";
 import { UnicodeEmoji } from "@components/emojis/UnicodeEmoji";
 import { useEmojiPickerPage } from "@components/Expression/EmojiPickerPage";
 import { usePickTimePage } from "@components/Inbox/PickTimePage";
+import { BotCommandsSection } from "@components/Commands/BotCommandsSection";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
@@ -19,6 +20,7 @@ import {
   pickerEmojiToReactionEmoji,
   resolveReminderPreset,
 } from "@mutualzz/client";
+import { ApplicationCommandType } from "@mutualzz/types";
 import { formatColor } from "@mutualzz/ui-core";
 import { useTheme } from "@mutualzz/ui-native";
 import { Message, type MessageLike } from "@stores/objects/Message";
@@ -351,6 +353,11 @@ const MessageActionsPage = observer(({ message }: { message: Message }) => {
             onPress={openRemindMe}
           />
         </SheetSection>
+        <BotCommandsSection
+          channel={message.channel}
+          type={ApplicationCommandType.Message}
+          targetId={message.id}
+        />
         {message.canDelete || !message.isMine ? (
           <SheetSection>
             {message.canDelete ? (

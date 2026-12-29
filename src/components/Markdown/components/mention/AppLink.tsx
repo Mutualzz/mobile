@@ -1,3 +1,4 @@
+import { BotInviteLink } from "@components/Markdown/components/mention/BotInviteLink";
 import { ChangelogLink } from "@components/Markdown/components/mention/ChangelogLink";
 import { ChannelLink } from "@components/Markdown/components/mention/ChannelLink";
 import { EventLink } from "@components/Markdown/components/mention/EventLink";
@@ -26,5 +27,7 @@ export const AppLink = ({ link }: { link: ParsedAppUrl }) => {
       return <EventLink spaceId={link.spaceId} eventId={link.eventId} />;
     case "profile":
       return <ProfileLink username={link.username} spaceId={link.spaceId} />;
+    case "botInvite":
+      return <BotInviteLink invite={link.invite} search={link.search} />;
   }
 };

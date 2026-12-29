@@ -15,6 +15,7 @@ import { mentionPlugin } from "@components/Markdown/MarkdownRenderer/plugins/men
 import { smallTextPlugin } from "@components/Markdown/MarkdownRenderer/plugins/smallText";
 import { spoilerPlugin } from "@components/Markdown/MarkdownRenderer/plugins/spoiler";
 import { channelLinkPlugin } from "@components/Markdown/MarkdownRenderer/plugins/channelLink";
+import { commandMentionPlugin } from "@components/Markdown/MarkdownRenderer/plugins/commandMention";
 import { colorPlugin } from "@components/Markdown/MarkdownRenderer/plugins/color";
 import { strikethroughPlugin } from "@components/Markdown/MarkdownRenderer/plugins/strikethrough";
 import { timestampPlugin } from "@components/Markdown/MarkdownRenderer/plugins/timestamp";
@@ -64,6 +65,7 @@ const createMarkdown = (role: RendererRole) => {
   if (role === "chat" || role === "channel" || role === "preview") {
     instance.use(mentionPlugin);
     instance.use(channelLinkPlugin);
+    instance.use(commandMentionPlugin);
   }
   if (role !== "label") instance.use(timestampPlugin);
   instance.use(strikethroughPlugin);

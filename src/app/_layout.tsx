@@ -6,6 +6,7 @@ import "@setup/voiceForegroundService";
 import "../i18n";
 
 import { AppCrashFallback } from "@components/ErrorBoundary/AppCrashFallback";
+import { BotModalPrompt } from "@components/MessageComponents/BotModalPrompt";
 import { BootSplash } from "@components/BootSplash";
 import { IncomingCallOverlay } from "@components/Call/IncomingCallOverlay";
 import { ChangelogPrompt } from "@components/Changelog/ChangelogPrompt";
@@ -177,6 +178,7 @@ const Root = () => {
                                 <OnboardingGuard />
                                 <IncomingCallOverlay />
                                 <WidgetLinkHost />
+                                <BotModalPrompt />
                               </>
                             )}
                             <Stack screenOptions={{ headerShown: false }}>

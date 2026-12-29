@@ -1,21 +1,18 @@
 import { Button } from "@components/Button";
+import { ApplicationPage } from "@components/Developers/ApplicationPage";
+import { CopyCard } from "@components/Developers/CopyCard";
 import {
   ApplicationIcon,
   APPLICATIONS_QUERY_KEY,
 } from "@components/UserSettings/ApplicationIcon";
-import {
-  SettingsCard,
-  SettingsScroll,
-} from "@components/UserSettings/SettingsField";
-import { SettingsScreen } from "@components/UserSettings/SettingsScreen";
+import { SettingsCard } from "@components/UserSettings/SettingsField";
 import { SettingsDraft } from "@contexts/SettingsDrafts.context";
 import { useAppStore } from "@hooks/useStores";
 import { formatRestError } from "@mutualzz/client";
 import type { APIApplication } from "@mutualzz/types";
 import { Box, InputDefault, Typography } from "@mutualzz/ui-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Clipboard from "expo-clipboard";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type Href, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -129,12 +126,7 @@ const ApplicationEditor = observer(
         (previous) => previous?.filter((entry) => entry.id !== application.id),
       );
       app.toasts.success(t("applications.deleted"));
-      router.back();
-    };
-
-    const copyId = async () => {
-      await Clipboard.setStringAsync(application.id);
-      app.toasts.success(t("applications.copied"));
+      router.dismissTo("/settings/applications" as Href);
     };
 
     const dirty =
@@ -143,7 +135,7 @@ const ApplicationEditor = observer(
     const busy = saving || uploading || removingIcon;
 
     return (
-      <SettingsScroll>
+      <>
         <SettingsCard gap={12}>
           <View style={styles.identity}>
             <ApplicationIcon application={application} />
@@ -151,19 +143,6 @@ const ApplicationEditor = observer(
               <Typography level="body-md" weight="bold">
                 {application.name}
               </Typography>
-              <View style={styles.idRow}>
-                <Typography
-                  level="body-sm"
-                  textColor="muted"
-                  truncate="single"
-                  style={styles.monospace}
-                >
-                  {application.id}
-                </Typography>
-                <Button size="sm" variant="plain" onPress={() => void copyId()}>
-                  {t("applications.copyId")}
-                </Button>
-              </View>
             </View>
           </View>
 
@@ -220,18 +199,25 @@ const ApplicationEditor = observer(
               accessibilityLabel={t("applications.description")}
             />
           </Box>
-
-          <Button
-            size="sm"
-            variant="outlined"
-            color="danger"
-            disabled={busy}
-            onPress={() => void handleDelete()}
-            style={styles.deleteButton}
-          >
-            {t("applications.delete")}
-          </Button>
         </SettingsCard>
+
+        <CopyCard
+          title={t("applications.applicationId")}
+          description={t("applications.applicationIdDescription")}
+          value={application.id}
+          copyLabel={t("applications.copyId")}
+        />
+
+        <Button
+          size="sm"
+          variant="outlined"
+          color="danger"
+          disabled={busy}
+          onPress={() => void handleDelete()}
+          style={styles.deleteButton}
+        >
+          {t("applications.delete")}
+        </Button>
 
         <SettingsDraft
           dirty={dirty}
@@ -243,46 +229,22 @@ const ApplicationEditor = observer(
             setDescription(application.description ?? "");
           }}
         />
-      </SettingsScroll>
+      </>
     );
   },
 );
 
-const ApplicationSettings = () => {
+export default function ApplicationGeneralScreen() {
   const { t } = useTranslation("settings");
-  const app = useAppStore();
-  const { applicationId } = useLocalSearchParams<{ applicationId: string }>();
-
-  const { data: applications = [], isLoading } = useQuery({
-    queryKey: APPLICATIONS_QUERY_KEY,
-    queryFn: () => app.rest.get<APIApplication[]>("/applications/@me"),
-  });
-
-  const application = applications.find((entry) => entry.id === applicationId);
 
   return (
-    <SettingsScreen
-      title={application?.name ?? t("pages.applications")}
-      section={application ? t("pages.applications") : undefined}
-      contentStyle={styles.content}
-    >
-      {application ? (
-        <ApplicationEditor key={application.id} application={application} />
-      ) : !isLoading ? (
-        <Typography textColor="muted" style={styles.empty}>
-          {t("applications.error")}
-        </Typography>
-      ) : null}
-    </SettingsScreen>
+    <ApplicationPage title={t("developers.general")}>
+      {(application) => <ApplicationEditor application={application} />}
+    </ApplicationPage>
   );
-};
-
-export default observer(ApplicationSettings);
+}
 
 const styles = StyleSheet.create({
-  content: {
-    flex: 1,
-  },
   identity: {
     flexDirection: "row",
     alignItems: "center",
@@ -292,15 +254,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 3,
-  },
-  idRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  monospace: {
-    flexShrink: 1,
-    fontFamily: "monospace",
   },
   iconActions: {
     gap: 6,
@@ -314,9 +267,5 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     alignSelf: "flex-start",
-  },
-  empty: {
-    textAlign: "center",
-    paddingVertical: 32,
   },
 });

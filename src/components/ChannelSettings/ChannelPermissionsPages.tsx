@@ -7,6 +7,9 @@ import type {
   ChannelOverwriteDrafts,
   OverwriteTarget,
 } from "@components/ChannelSettings/channelOverwriteDrafts";
+import { AddTargetPage } from "@components/Permissions/AddTargetPage";
+import { DirtyDot } from "@components/Permissions/DirtyDot";
+import { PermissionStateButton } from "@components/Permissions/PermissionStateButton";
 import { SheetPage } from "@components/Sheet/SheetPage";
 import { SheetRow } from "@components/Sheet/SheetRow";
 import { SheetSection, SheetSections } from "@components/Sheet/SheetSection";
@@ -26,9 +29,7 @@ import {
   type PermissionChannelKind,
 } from "@mutualzz/i18n";
 import { ChannelType } from "@mutualzz/types";
-import { formatColor } from "@mutualzz/ui-core";
 import { Box, InputDefault, Typography, useTheme } from "@mutualzz/ui-native";
-import { useScaledSquareSize } from "@utils/accessibilityLayout";
 import { observer } from "mobx-react-lite";
 import {
   ArrowsClockwiseIcon,
@@ -40,18 +41,10 @@ import {
   SlidersHorizontalIcon,
   TrashIcon,
   XIcon,
-  type IconProps,
 } from "phosphor-react-native";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-} from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 const CHANNEL_TYPE_KIND: Partial<Record<ChannelType, PermissionChannelKind>> = {
   [ChannelType.Text]: "text",
@@ -60,12 +53,8 @@ const CHANNEL_TYPE_KIND: Partial<Record<ChannelType, PermissionChannelKind>> = {
   [ChannelType.Category]: "category",
 };
 
-const MEMBER_PICKER_PAGE_SIZE = 50;
 const JUMP_DELAY_MS = 50;
 const TARGET_AVATAR_SIZE = 24;
-const DIRTY_DOT_SIZE = 6;
-const ACTIVE_ALPHA = 13;
-const INACTIVE_ALPHA = 33;
 
 const TargetStart = observer(
   ({
@@ -91,15 +80,6 @@ const TargetStart = observer(
     return <UserAvatar user={member?.user} size={TARGET_AVATAR_SIZE} />;
   },
 );
-
-const DirtyDot = () => {
-  const { theme } = useTheme();
-  return (
-    <View
-      style={[styles.dirtyDot, { backgroundColor: theme.colors.warning }]}
-    />
-  );
-};
 
 const OverwriteFooter = observer(
   ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
@@ -138,55 +118,6 @@ const SaveError = observer(({ drafts }: { drafts: ChannelOverwriteDrafts }) =>
     </Typography>
   ) : null,
 );
-
-interface TrioButtonProps {
-  state: OverwriteState;
-  active: boolean;
-  Icon: ComponentType<IconProps>;
-  accessibilityLabel: string;
-  onPress: () => void;
-}
-
-const TrioButton = ({
-  state,
-  active,
-  Icon,
-  accessibilityLabel,
-  onPress,
-}: TrioButtonProps) => {
-  const { theme } = useTheme();
-  const toggleSize = useScaledSquareSize(28);
-  const color =
-    state === "allow"
-      ? theme.colors.success
-      : state === "deny"
-        ? theme.colors.danger
-        : theme.typography.colors.muted;
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={accessibilityLabel}
-      style={[
-        styles.trioButton,
-        {
-          width: toggleSize,
-          height: toggleSize,
-          borderColor: active
-            ? color
-            : formatColor(color, { alpha: INACTIVE_ALPHA, format: "hexa" }),
-          backgroundColor: active
-            ? formatColor(color, { alpha: ACTIVE_ALPHA, format: "hexa" })
-            : "transparent",
-        },
-      ]}
-    >
-      <Icon size={14} weight="bold" color={active ? color : undefined} />
-    </Pressable>
-  );
-};
 
 const OverwriteEditorPage = observer(
   ({
@@ -343,7 +274,7 @@ const OverwriteEditorPage = observer(
                           }
                           end={
                             <View style={styles.trio}>
-                              <TrioButton
+                              <PermissionStateButton
                                 state="allow"
                                 active={current === "allow"}
                                 Icon={CheckIcon}
@@ -353,7 +284,7 @@ const OverwriteEditorPage = observer(
                                 )}
                                 onPress={() => setState("allow")}
                               />
-                              <TrioButton
+                              <PermissionStateButton
                                 state="neutral"
                                 active={current === "neutral"}
                                 Icon={MinusIcon}
@@ -363,7 +294,7 @@ const OverwriteEditorPage = observer(
                                 )}
                                 onPress={() => setState("neutral")}
                               />
-                              <TrioButton
+                              <PermissionStateButton
                                 state="deny"
                                 active={current === "deny"}
                                 Icon={XIcon}
@@ -402,121 +333,13 @@ const OverwriteEditorPage = observer(
   },
 );
 
-const AddTargetPage = observer(
-  ({
-    drafts,
-    existingKeys,
-    onPick,
-  }: {
-    drafts: ChannelOverwriteDrafts;
-    existingKeys: Set<string>;
-    onPick: (id: string, kind: "role" | "member") => void;
-  }) => {
-    const { t } = useTranslation("space");
-    const { theme } = useTheme();
-    const [search, setSearch] = useState("");
-    const space = drafts.channel.space;
-
-    useEffect(() => {
-      space?.members.requestSome(MEMBER_PICKER_PAGE_SIZE);
-    }, [space]);
-
-    useEffect(() => {
-      space?.members.search(search);
-    }, [space, search]);
-
-    const query = search.trim().toLowerCase();
-    const roles =
-      space?.roles.assignable.filter(
-        (role) =>
-          !existingKeys.has(makeOverwriteKey(role.id, "role")) &&
-          (!query ||
-            markdownToPlainText(role.name).toLowerCase().includes(query)),
-      ) ?? [];
-    const members =
-      space?.members.all.filter(
-        (member) =>
-          !existingKeys.has(makeOverwriteKey(member.id, "member")) &&
-          (!query ||
-            member.displayName.toLowerCase().includes(query) ||
-            member.user?.username.toLowerCase().includes(query)),
-      ) ?? [];
-
-    return (
-      <SheetPage scrollable={false}>
-        <View style={styles.addTargetBody}>
-          <InputDefault
-            value={search}
-            onChangeText={setSearch}
-            placeholder={t("channels.searchTargets")}
-          />
-          <ScrollView
-            style={styles.addTargetList}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <SheetSections>
-              {roles.length > 0 ? (
-                <SheetSection label={t("channels.permissions.roles")}>
-                  {roles.map((role) => (
-                    <SheetRow
-                      key={role.id}
-                      label={markdownToPlainText(role.name)}
-                      labelNode={
-                        <RoleName name={role.name} spaceId={role.spaceId} />
-                      }
-                      start={
-                        <ShieldIcon
-                          size={20}
-                          weight="fill"
-                          color={role.color || theme.colors.info}
-                        />
-                      }
-                      onPress={() => onPick(role.id, "role")}
-                    />
-                  ))}
-                </SheetSection>
-              ) : null}
-              {members.length > 0 ? (
-                <SheetSection label={t("channels.permissions.members")}>
-                  {members.map((member) => (
-                    <SheetRow
-                      key={member.id}
-                      label={member.displayName}
-                      description={
-                        member.user ? `@${member.user.username}` : undefined
-                      }
-                      start={
-                        <UserAvatar
-                          user={member.user}
-                          size={TARGET_AVATAR_SIZE}
-                        />
-                      }
-                      onPress={() => onPick(member.id, "member")}
-                    />
-                  ))}
-                </SheetSection>
-              ) : null}
-              {roles.length === 0 && members.length === 0 ? (
-                <Typography level="body-sm" textColor="muted">
-                  {t("channels.permissions.noResults")}
-                </Typography>
-              ) : null}
-            </SheetSections>
-          </ScrollView>
-        </View>
-      </SheetPage>
-    );
-  },
-);
-
 const AddOverwriteTargetPage = observer(
   ({ drafts }: { drafts: ChannelOverwriteDrafts }) => {
     const openEditor = useOverwriteEditorPage();
 
     return (
       <AddTargetPage
-        drafts={drafts}
+        space={drafts.channel.space}
         existingKeys={new Set([drafts.everyoneKey, ...drafts.drafts.keys()])}
         onPick={(id, kind) =>
           openEditor(drafts, drafts.add(id, kind), "replace")
@@ -533,7 +356,7 @@ const AddAccessTargetPage = observer(
 
     return (
       <AddTargetPage
-        drafts={drafts}
+        space={drafts.channel.space}
         existingKeys={
           new Set([
             drafts.everyoneKey,
@@ -865,11 +688,6 @@ export function useChannelPermissionsPage() {
 }
 
 const styles = StyleSheet.create({
-  dirtyDot: {
-    width: DIRTY_DOT_SIZE,
-    height: DIRTY_DOT_SIZE,
-    borderRadius: DIRTY_DOT_SIZE / 2,
-  },
   footerRow: {
     flexDirection: "row",
     gap: 8,
@@ -877,12 +695,6 @@ const styles = StyleSheet.create({
   trio: {
     flexDirection: "row",
     gap: 6,
-  },
-  trioButton: {
-    borderRadius: 8,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
   },
   editorControls: {
     gap: 8,
@@ -896,14 +708,5 @@ const styles = StyleSheet.create({
   editorScroll: {
     flex: 1,
     paddingHorizontal: 16,
-  },
-  addTargetBody: {
-    flex: 1,
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingTop: 4,
-  },
-  addTargetList: {
-    flex: 1,
   },
 });

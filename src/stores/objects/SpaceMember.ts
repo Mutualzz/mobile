@@ -587,6 +587,13 @@ export class SpaceMember {
     return this.resolveChannelPermissions(channel).has("BypassSlowmode");
   }
 
+  canUseBotCommands(channel: Channel) {
+    return (
+      this.canSendMessages(channel) &&
+      this.resolveChannelPermissions(channel).has("UseApplicationCommands")
+    );
+  }
+
   canSendMessages(channel?: Channel | null) {
     if (!channel) return false;
     const permissions = this.resolveChannelPermissions(channel);

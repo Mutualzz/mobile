@@ -42,6 +42,13 @@ export function canAssignRole(
   return role.position < hierarchyContext.actorTopPos;
 }
 
+export function canGiveRole(
+  hierarchyContext: HierarchyContext,
+  role: Role,
+): boolean {
+  return !role.botUserId && canAssignRole(hierarchyContext, role);
+}
+
 export function splitRolesByHierarchy(
   all: Role[],
   hierarchyContext: HierarchyContext,

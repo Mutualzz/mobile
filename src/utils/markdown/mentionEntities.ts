@@ -1,10 +1,11 @@
+import { commandMentionRegex } from "@mutualzz/client";
 import { maskMarkdownEscapes } from "@mutualzz/validators";
 import { APP_URL_IN_TEXT_SOURCE } from "@utils/appUrl";
 
 export interface MentionEntity {
   start: number;
   end: number;
-  type: "user" | "role" | "channel" | "timestamp" | "appLink";
+  type: "user" | "role" | "channel" | "timestamp" | "appLink" | "command";
   id: string;
 }
 
@@ -69,7 +70,9 @@ export const entityToRawMarkdown = (entity: MentionEntity) =>
     ? `<@&${entity.id}>`
     : entity.type === "channel"
       ? `<#${entity.id}>`
-      : entity.type === "timestamp" || entity.type === "appLink"
+      : entity.type === "timestamp" ||
+          entity.type === "appLink" ||
+          entity.type === "command"
         ? entity.id
         : `<@${entity.id}>`;
 
@@ -117,7 +120,7 @@ export function entitiesToRawMarkdown(
 }
 
 const RAW_MENTION_REGEX = new RegExp(
-  `<@!?(\\d+)>|<@&(\\d+)>|<#(\\d+)>|(<t:-?\\d{1,13}(?::[tTdDfFR])?>)|(${APP_URL_IN_TEXT_SOURCE})`,
+  `<@!?(\\d+)>|<@&(\\d+)>|<#(\\d+)>|(<t:-?\\d{1,13}(?::[tTdDfFR])?>)|${commandMentionRegex.source}|(${APP_URL_IN_TEXT_SOURCE})`,
   "g",
 );
 
@@ -137,8 +140,16 @@ export function rawMarkdownToFriendly(
   RAW_MENTION_REGEX.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = RAW_MENTION_REGEX.exec(maskedRaw))) {
-    const [maskedFull, userId, roleId, channelId, timestampRaw, maskedAppUrl] =
-      match;
+    const [
+      maskedFull,
+      userId,
+      roleId,
+      channelId,
+      timestampRaw,
+      commandName,
+      ,
+      maskedAppUrl,
+    ] = match;
     const full = raw.slice(match.index, match.index + maskedFull.length);
     const appUrl = maskedAppUrl ? full : undefined;
     result += raw.slice(cursor, match.index);
@@ -188,6 +199,15 @@ export function rawMarkdownToFriendly(
         });
         result += label;
       }
+    } else if (commandName) {
+      const label = `/${commandName}`;
+      entities.push({
+        start: result.length,
+        end: result.length + label.length,
+        type: "command",
+        id: full,
+      });
+      result += label;
     } else if (appUrl) {
       const label = resolveAppLinkLabel?.(appUrl);
       if (!label) {
@@ -211,7 +231,7 @@ export function rawMarkdownToFriendly(
 }
 
 const TYPED_PILL_REGEX = new RegExp(
-  `(<t:-?\\d{1,13}(?::[tTdDfFR])?>)|<#(\\d+)>|(${APP_URL_IN_TEXT_SOURCE})`,
+  `(<t:-?\\d{1,13}(?::[tTdDfFR])?>)|<#(\\d+)>|${commandMentionRegex.source}|(${APP_URL_IN_TEXT_SOURCE})`,
   "g",
 );
 
@@ -237,7 +257,7 @@ export function convertTypedPills(
   ].filter((match) => {
     const start = match.index ?? 0;
     const end = start + match[0].length;
-    if (match[3] && isTyping && end === caret) return false;
+    if (match[5] && isTyping && end === caret) return false;
     if (isInsideCode(text.slice(0, start))) return false;
     return !entities.some((entity) => entity.start < end && entity.end > start);
   });
@@ -248,7 +268,8 @@ export function convertTypedPills(
   let nextCaret = caret;
 
   for (const match of matches.reverse()) {
-    const [maskedRaw, timestampRaw, channelId, maskedAppUrl] = match;
+    const [maskedRaw, timestampRaw, channelId, commandName, , maskedAppUrl] =
+      match;
     const raw = text.slice(
       match.index ?? 0,
       (match.index ?? 0) + maskedRaw.length,
@@ -258,9 +279,11 @@ export function convertTypedPills(
       ? { type: "timestamp", id: timestampRaw }
       : channelId
         ? { type: "channel", id: channelId }
-        : appUrl
-          ? { type: "appLink", id: appUrl }
-          : null;
+        : commandName
+          ? { type: "command", id: raw }
+          : appUrl
+            ? { type: "appLink", id: appUrl }
+            : null;
     if (!entity) continue;
 
     const label =
@@ -268,7 +291,9 @@ export function convertTypedPills(
         ? resolvers.timestamp(entity.id)
         : entity.type === "channel"
           ? resolvers.channel(entity.id)
-          : resolvers.appLink(entity.id);
+          : entity.type === "command"
+            ? `/${commandName}`
+            : resolvers.appLink(entity.id);
     if (!label) continue;
 
     const start = match.index ?? 0;
