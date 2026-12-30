@@ -377,6 +377,13 @@ export class Channel {
     return this.type === ChannelType.GroupDM;
   }
 
+  get canUseCommands() {
+    if (this.isDM || this.isGroupDM)
+      return !this.dmRecipients.some((user) => user.flags.has("System"));
+
+    return !!this.space?.members.me?.canUseBotCommands(this);
+  }
+
   get isTextChannel() {
     return this.type === ChannelType.Text;
   }

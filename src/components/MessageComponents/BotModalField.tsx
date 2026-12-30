@@ -182,7 +182,7 @@ export const BotModalField = ({ field, answer, channel, onChange }: Props) => {
         <FieldShell field={field}>
           <SelectMenu
             menu={field}
-            space={channel?.space}
+            channel={channel}
             label={field.label}
             canBeEmpty={!field.required}
             onPick={(values) => onChange({ values })}

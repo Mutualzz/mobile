@@ -5,7 +5,7 @@ import {
   type APIApplicationCommandOption,
   ApplicationCommandOptionType,
 } from "@mutualzz/types";
-import type { Space } from "@stores/objects/Space";
+import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +17,7 @@ import {
 
 interface PageProps {
   option: APIApplicationCommandOption;
-  space: Space | null | undefined;
+  channel: Channel;
   picked: OptionSuggestion[];
   onPick: (picked: OptionSuggestion[]) => void;
 }
@@ -26,9 +26,9 @@ const isBoolean = ({ type }: APIApplicationCommandOption) =>
   type === ApplicationCommandOptionType.Boolean;
 
 const OptionMenuPage = observer(
-  ({ option, space, picked, onPick }: PageProps) => {
+  ({ option, channel, picked, onPick }: PageProps) => {
     const [text, setText] = useState("");
-    const suggestions = useOptionSuggestions(option, text, space);
+    const suggestions = useOptionSuggestions(option, text, channel);
 
     return (
       <PickListPage

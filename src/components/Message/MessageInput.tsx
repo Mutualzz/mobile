@@ -418,10 +418,7 @@ export const MessageInput = observer(({ channel, active = true }: Props) => {
   const openCommand = useOpenCommand();
   const [isCommandDismissed, setIsCommandDismissed] = useState(false);
   const canUseCommands =
-    !editingMessage &&
-    !isDM &&
-    !denySendingMessages &&
-    !!space?.members.me?.canUseBotCommands(channel);
+    !editingMessage && !denySendingMessages && channel.canUseCommands;
   const commandSearch =
     canUseCommands && !isCommandDismissed ? COMMAND_SEARCH.exec(content) : null;
   const commandName = commandSearch?.[1].toLowerCase();

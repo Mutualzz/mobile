@@ -15,9 +15,12 @@ import {
   permissionFlags,
 } from "@mutualzz/bitfield";
 import { formatRestError } from "@mutualzz/client";
-import type { APIApplicationBot } from "@mutualzz/types";
+import {
+  type APIApplicationBot,
+  ApplicationIntegrationType,
+} from "@mutualzz/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { buildBotInviteUrl } from "@utils/appUrl";
+import { buildBotInviteUrl, buildUserInstallUrl } from "@utils/appUrl";
 import { observer } from "mobx-react-lite";
 import { useTranslation } from "react-i18next";
 
@@ -26,8 +29,12 @@ interface Props {
   onBotChange: (bot: APIApplicationBot) => void;
 }
 
+const { SpaceInstall, UserInstall } = ApplicationIntegrationType;
+
 const pickEditable = (bot: APIApplicationBot) => ({
   allow: BigInt(bot.defaultPermissions),
+  spaceInstall: bot.integrationTypes.includes(SpaceInstall),
+  userInstall: bot.integrationTypes.includes(UserInstall),
 });
 
 export const InstallationEditor = observer(({ bot, onBotChange }: Props) => {
@@ -44,7 +51,13 @@ export const InstallationEditor = observer(({ bot, onBotChange }: Props) => {
     mutationFn: () =>
       app.rest.patch<APIApplicationBot>(
         `/applications/${bot.applicationId}/bot`,
-        { defaultPermissions: draft.allow.toString() },
+        {
+          defaultPermissions: draft.allow.toString(),
+          integrationTypes: [
+            ...(draft.spaceInstall ? [SpaceInstall] : []),
+            ...(draft.userInstall ? [UserInstall] : []),
+          ],
+        },
       ),
     onSuccess: (saved) => {
       onBotChange(saved);
@@ -61,45 +74,77 @@ export const InstallationEditor = observer(({ bot, onBotChange }: Props) => {
   useSettingsDraft({
     dirty,
     saving,
-    canSave: !saving,
+    canSave: !saving && (draft.spaceInstall || draft.userInstall),
     onSave: () => save(),
     onReset: reset,
   });
 
   const setFlag = (flag: PermissionFlag, enabled: boolean) =>
-    setDraft(({ allow }) => ({
-      allow: BitField.fromBits(permissionFlags, allow).set(flag, enabled).bits,
+    setDraft((previous) => ({
+      ...previous,
+      allow: BitField.fromBits(permissionFlags, previous.allow).set(
+        flag,
+        enabled,
+      ).bits,
     }));
 
   return (
     <>
+      <SettingsSection title={t("bot.installationContexts")}>
+        <CheckboxRow
+          title={t("bot.spaceInstall")}
+          description={t("bot.spaceInstallHint")}
+          checked={draft.spaceInstall}
+          disabled={saving || !draft.userInstall}
+          onChange={(spaceInstall) =>
+            setDraft((previous) => ({ ...previous, spaceInstall }))
+          }
+        />
+        <CheckboxRow
+          title={t("bot.userInstall")}
+          description={t("bot.userInstallHint")}
+          checked={draft.userInstall}
+          disabled={saving || !draft.spaceInstall}
+          onChange={(userInstall) =>
+            setDraft((previous) => ({ ...previous, userInstall }))
+          }
+        />
+      </SettingsSection>
       <CopyCard
         title={t("bot.link")}
         description={t("bot.linkHint")}
-        value={buildBotInviteUrl(bot.applicationId, draft.allow)}
+        value={
+          draft.spaceInstall
+            ? buildBotInviteUrl(bot.applicationId, draft.allow)
+            : buildUserInstallUrl(bot.applicationId)
+        }
         copyLabel={t("bot.copyLink")}
       />
-      <SettingsCard
-        title={t("bot.permissions")}
-        description={t("bot.permissionsHint")}
-      />
-      {spacePermissionGroups.map((group) => (
-        <SettingsSection key={group.id} title={tSpace(group.titleKey)}>
-          {group.items.map((item) => {
-            const flag = item.flag as PermissionFlag;
+      {draft.spaceInstall ? (
+        <>
+          <SettingsCard
+            title={t("bot.permissions")}
+            description={t("bot.permissionsHint")}
+          />
+          {spacePermissionGroups.map((group) => (
+            <SettingsSection key={group.id} title={tSpace(group.titleKey)}>
+              {group.items.map((item) => {
+                const flag = item.flag as PermissionFlag;
 
-            return (
-              <CheckboxRow
-                key={flag}
-                title={tSpace(item.labelKey)}
-                checked={selected.has(flag)}
-                disabled={saving}
-                onChange={(checked) => setFlag(flag, checked)}
-              />
-            );
-          })}
-        </SettingsSection>
-      ))}
+                return (
+                  <CheckboxRow
+                    key={flag}
+                    title={tSpace(item.labelKey)}
+                    checked={selected.has(flag)}
+                    disabled={saving}
+                    onChange={(checked) => setFlag(flag, checked)}
+                  />
+                );
+              })}
+            </SettingsSection>
+          ))}
+        </>
+      ) : null}
     </>
   );
 });

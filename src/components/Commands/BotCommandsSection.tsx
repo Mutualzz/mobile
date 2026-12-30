@@ -91,7 +91,7 @@ export const BotCommandsSection = observer(
   ({ channel, type, targetId }: Props) => {
     const { t } = useTranslation("chat");
     const page = useSheetPage();
-    const canUse = !!channel?.space?.members.me?.canUseBotCommands(channel);
+    const canUse = !!channel?.canUseCommands;
     const { data } = useChannelCommands(channel ?? null, canUse);
 
     const items = (data?.commands ?? []).flatMap((command) => {

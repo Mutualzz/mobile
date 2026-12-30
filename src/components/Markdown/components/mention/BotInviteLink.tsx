@@ -11,6 +11,7 @@ import {
   type PermissionFlag,
   permissionFlags,
 } from "@mutualzz/bitfield";
+import { ApplicationIntegrationType } from "@mutualzz/types";
 import { Typography, useTheme } from "@mutualzz/ui-native";
 import type { BotInvite, BotInviteSearch } from "@utils/botInvite";
 import { permissionLabel } from "@utils/permissionLabels";
@@ -40,6 +41,16 @@ const BotPermissionsPage = ({ flags }: { flags: PermissionFlag[] }) => {
   );
 };
 
+const UserInstallPage = () => {
+  const { t } = useTranslation("space");
+
+  return (
+    <SheetPage>
+      <Typography level="body-sm">{t("addBot.userHint")}</Typography>
+    </SheetPage>
+  );
+};
+
 interface Props {
   invite: BotInvite;
   search: BotInviteSearch;
@@ -57,17 +68,28 @@ export const BotInviteLink = observer(({ invite, search }: Props) => {
     install?.bot.globalName ?? install?.application.name ?? t("addBot.add");
   const permissions = invite.permissions ?? install?.defaultPermissions;
 
-  const showPermissions =
-    permissions === undefined
+  const isUserInstall =
+    invite.integrationType === ApplicationIntegrationType.UserInstall ||
+    (!!install &&
+      !install.integrationTypes.includes(
+        ApplicationIntegrationType.SpaceInstall,
+      ));
+
+  const showDetails =
+    !isUserInstall && permissions === undefined
       ? undefined
       : () =>
           show(
-            <BotPermissionsPage
-              flags={BitField.fromString(
-                permissionFlags,
-                permissions,
-              ).toArray()}
-            />,
+            isUserInstall ? (
+              <UserInstallPage />
+            ) : (
+              <BotPermissionsPage
+                flags={BitField.fromString(
+                  permissionFlags,
+                  permissions ?? "0",
+                ).toArray()}
+              />
+            ),
             { key: `bot-invite-${invite.applicationId}`, title: label },
           );
 
@@ -75,7 +97,7 @@ export const BotInviteLink = observer(({ invite, search }: Props) => {
     <LinkPill
       accessibilityLabel={label}
       onOpen={() => void openBotInvite(search)}
-      onLongPress={showPermissions}
+      onLongPress={showDetails}
     >
       {install ? <UserAvatar user={install.bot} size={16} /> : null}
       <Typography level="body-sm">{label}</Typography>

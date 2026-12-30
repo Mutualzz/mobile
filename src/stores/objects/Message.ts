@@ -16,7 +16,7 @@ import type {
   APIUser,
   Snowflake,
 } from "@mutualzz/types";
-import { MessageType } from "@mutualzz/types";
+import { getInstallingUserId, MessageType } from "@mutualzz/types";
 import type { AppStore } from "@stores/App.store";
 import { isLoadedRelation } from "@utils/apiRelations";
 import { action, computed, makeObservable, observable } from "mobx";
@@ -53,6 +53,7 @@ export class Message extends MessageBase {
   threadSummary: APIMessageThreadSummary | null;
   components: APIComponentRow[];
   interaction: APIMessageInteraction | null;
+  installingUserId: string | null;
   commandState: CommandState | null = null;
 
   edited: boolean;
@@ -76,6 +77,9 @@ export class Message extends MessageBase {
     this.threadSummary = data.thread ?? null;
     this.components = data.components ?? [];
     this.interaction = data.interaction ?? null;
+    this.installingUserId = getInstallingUserId(
+      data.authorizingIntegrationOwners,
+    );
     this.codedLinks = data.codedLinks ?? [];
     this.attachments = data.attachments ?? [];
     this.expressions = observable.array<Expression>(
@@ -117,6 +121,7 @@ export class Message extends MessageBase {
         setPinned: action.bound,
         isMine: computed,
         member: computed,
+        isFromMyApp: computed,
         canDelete: computed,
         canReact: computed,
         canPin: computed,
@@ -202,11 +207,20 @@ export class Message extends MessageBase {
     return this.authorId === this.app.account?.id;
   }
 
+  get isFromMyApp() {
+    return (
+      !this.isEphemeral &&
+      !!this.installingUserId &&
+      this.installingUserId === this.app.account?.id
+    );
+  }
+
   get canDelete() {
     return (
       (this.isMine &&
         this.type !== MessageType.MemberJoin &&
         this.type !== MessageType.AutoModAlert) ||
+      this.isFromMyApp ||
       !!this.space?.members.me?.hasPermission("ManageMessages", this.channel)
     );
   }

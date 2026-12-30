@@ -1,4 +1,4 @@
-import type { Snowflake } from "@mutualzz/types";
+import { ApplicationIntegrationType, type Snowflake } from "@mutualzz/types";
 import {
   type BotInvite,
   type BotInviteSearch,
@@ -90,6 +90,9 @@ export const buildBotInviteUrl = (
   permissions: bigint,
 ) =>
   `${APP_URL}/oauth2/authorize?client_id=${applicationId}&scope=bot&permissions=${permissions}`;
+
+export const buildUserInstallUrl = (applicationId: Snowflake) =>
+  `${APP_URL}/oauth2/authorize?client_id=${applicationId}&scope=applications.commands&integration_type=${ApplicationIntegrationType.UserInstall}`;
 
 export const buildProfileUrl = (username: string) => {
   const escapedUsername = username

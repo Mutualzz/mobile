@@ -7,9 +7,11 @@ import { SheetSection } from "@components/Sheet/SheetSection";
 import { InviteCardSkeleton } from "@components/Skeletons";
 import { SpaceIcon } from "@components/Space/SpaceIcon";
 import { UserAvatar } from "@components/User/UserAvatar";
+import { SettingsTabs } from "@components/UserSettings/SettingsField";
 import { useBotInstall } from "@hooks/useBotInstall";
 import { useSettingsOptionSheet } from "@hooks/useSettingsOptionSheet";
 import { useAppStore } from "@hooks/useStores";
+import { USER_APPS_QUERY_KEY, useUserApps } from "@hooks/useUserApps";
 import {
   applicationBotFlags,
   BitField,
@@ -17,9 +19,13 @@ import {
   permissionFlags,
 } from "@mutualzz/bitfield";
 import { formatRestError, prepareSpaceHubNavigation } from "@mutualzz/client";
-import type { Snowflake } from "@mutualzz/types";
+import {
+  type APIUserApp,
+  ApplicationIntegrationType,
+  type Snowflake,
+} from "@mutualzz/types";
 import { Box, Typography } from "@mutualzz/ui-native";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { pickBotInviteSearch, readBotInvite } from "@utils/botInvite";
 import { permissionLabel } from "@utils/permissionLabels";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -30,6 +36,7 @@ import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const SPACE_ICON_SIZE = 24;
+const { SpaceInstall, UserInstall } = ApplicationIntegrationType;
 
 const AuthorizeBot = observer(() => {
   const { t } = useTranslation("space");
@@ -43,6 +50,10 @@ const AuthorizeBot = observer(() => {
   const search = useMemo(() => pickBotInviteSearch(params), [params]);
   const invite = readBotInvite(search);
   const [chosenSpaceId, setChosenSpaceId] = useState<Snowflake | null>(null);
+  const [chosenType, setChosenType] =
+    useState<ApplicationIntegrationType | null>(null);
+  const queryClient = useQueryClient();
+  const { data: userApps } = useUserApps();
   const [removedFlags, setRemovedFlags] = useState<PermissionFlag[]>([]);
   const {
     data: install,
@@ -70,6 +81,24 @@ const AuthorizeBot = observer(() => {
           ({ id }) => id === (chosenSpaceId ?? invite?.spaceId),
         );
   const me = space?.members.me;
+
+  const linkType = invite?.isSpaceFixed
+    ? SpaceInstall
+    : (invite?.integrationType ?? null);
+  const choices = [SpaceInstall, UserInstall].filter(
+    (type) =>
+      install?.integrationTypes.includes(type) &&
+      (linkType === null || type === linkType),
+  );
+  const defaultType =
+    manageableSpaces.length === 0 && choices.includes(UserInstall)
+      ? UserInstall
+      : choices[0];
+  const isUserInstall = (chosenType ?? defaultType) === UserInstall;
+  const isInMyApps = !!userApps?.some(
+    ({ application }) => application.id === invite?.applicationId,
+  );
+  const isUnavailable = !!install && choices.length === 0;
 
   const requestedFlags = BitField.fromString(
     permissionFlags,
@@ -103,6 +132,19 @@ const AuthorizeBot = observer(() => {
     onError: (addError) =>
       app.toasts.error(formatRestError(addError, t("addBot.failed"))),
   });
+
+  const { mutate: addToMyApps, isPending: addingToMyApps } = useMutation({
+    mutationFn: () =>
+      app.rest.put<APIUserApp>(`/@me/apps/${invite?.applicationId}`, {}),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USER_APPS_QUERY_KEY });
+      app.toasts.success(t("addBot.addedToMyApps", { name: botName }));
+      leave();
+    },
+    onError: (addError) =>
+      app.toasts.error(formatRestError(addError, t("addBot.failed"))),
+  });
+  const isBusy = adding || addingToMyApps;
 
   if (!app.token) return <Redirect href="/login" />;
   if (app.needsOnboarding) return <Redirect href="/onboarding" />;
@@ -151,10 +193,10 @@ const AuthorizeBot = observer(() => {
           <Box p={5} gap={4}>
             {isLoading ? <InviteCardSkeleton label={tChat("loading")} /> : null}
 
-            {error || !invite ? (
+            {error || !invite || isUnavailable ? (
               <>
                 <Typography style={{ textAlign: "center" }}>
-                  {invite
+                  {invite && error
                     ? formatRestError(error, t("addBot.failed"))
                     : t("addBot.invalidLink")}
                 </Typography>
@@ -164,7 +206,7 @@ const AuthorizeBot = observer(() => {
               </>
             ) : null}
 
-            {install ? (
+            {install && !isUnavailable ? (
               <>
                 <Box alignItems="center" gap={2}>
                   <UserAvatar user={install.bot} size={64} />
@@ -173,20 +215,41 @@ const AuthorizeBot = observer(() => {
                     weight="bold"
                     style={{ textAlign: "center" }}
                   >
-                    {t("addBot.title", { name: botName })}
+                    {t(isUserInstall ? "addBot.userTitle" : "addBot.title", {
+                      name: botName,
+                    })}
                   </Typography>
                   <Typography
                     level="body-sm"
                     textColor="secondary"
                     style={{ textAlign: "center" }}
                   >
-                    {readsMessages
-                      ? t("addBot.readsMessages")
-                      : t("addBot.readsMentions")}
+                    {isUserInstall
+                      ? t("addBot.userHint")
+                      : readsMessages
+                        ? t("addBot.readsMessages")
+                        : t("addBot.readsMentions")}
                   </Typography>
                 </Box>
 
-                {selectableSpaces.length === 0 ? (
+                {choices.length > 1 ? (
+                  <SettingsTabs
+                    tabs={choices.map((type) => ({
+                      id: type === UserInstall ? "user" : "space",
+                      label: t(
+                        type === UserInstall
+                          ? "addBot.toMyApps"
+                          : "addBot.toSpace",
+                      ),
+                    }))}
+                    value={isUserInstall ? "user" : "space"}
+                    onChange={(id) =>
+                      setChosenType(id === "user" ? UserInstall : SpaceInstall)
+                    }
+                  />
+                ) : null}
+
+                {isUserInstall ? null : selectableSpaces.length === 0 ? (
                   <Typography textColor="muted" style={{ textAlign: "center" }}>
                     {invite?.isSpaceFixed
                       ? t("addBot.fixedSpace")
@@ -211,7 +274,7 @@ const AuthorizeBot = observer(() => {
                   </SheetSection>
                 )}
 
-                {requestedFlags.length > 0 ? (
+                {!isUserInstall && requestedFlags.length > 0 ? (
                   <Box gap={3}>
                     <Typography level="body-sm" weight="bold">
                       {t("addBot.permissions")}
@@ -241,7 +304,7 @@ const AuthorizeBot = observer(() => {
                   <Button
                     color="neutral"
                     expand
-                    disabled={adding}
+                    disabled={isBusy}
                     onPress={leave}
                   >
                     {tCommon("cancel")}
@@ -249,11 +312,18 @@ const AuthorizeBot = observer(() => {
                   <Button
                     color="success"
                     expand
-                    loading={adding}
-                    disabled={!space || adding}
-                    onPress={() => space && addBot(space)}
+                    loading={isBusy}
+                    disabled={isBusy || (isUserInstall ? isInMyApps : !space)}
+                    onPress={() => {
+                      if (isUserInstall) addToMyApps();
+                      else if (space) addBot(space);
+                    }}
                   >
-                    {t("addBot.add")}
+                    {t(
+                      isUserInstall && isInMyApps
+                        ? "addBot.alreadyAdded"
+                        : "addBot.add",
+                    )}
                   </Button>
                 </Box>
               </>

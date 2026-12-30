@@ -13,6 +13,7 @@ import type { ColorLike } from "@mutualzz/ui-core";
 import type { Channel } from "@stores/objects/Channel";
 import type { Space } from "@stores/objects/Space";
 import type { SpaceMember } from "@stores/objects/SpaceMember";
+import type { User } from "@stores/objects/User";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { getDescription, getName, listNames } from "./commandNames";
@@ -56,8 +57,22 @@ export const toMemberOption = (member: SpaceMember): OptionSuggestion[] => {
   ];
 };
 
-export const listMembers = (space: Space) =>
-  [...space.members.all.values()].flatMap(toMemberOption);
+export const toUserOption = (user: User): OptionSuggestion => ({
+  id: user.id,
+  value: user.id,
+  label: user.displayName,
+  searchText: `${user.displayName} ${user.username}`,
+  detail: user.username,
+  icon: <UserAvatar user={user} size="sm" />,
+});
+
+export const listPeople = ({
+  space,
+  dmRecipientsList,
+}: Channel): OptionSuggestion[] =>
+  space
+    ? [...space.members.all.values()].flatMap(toMemberOption)
+    : dmRecipientsList.map(toUserOption);
 
 const isListedByDefault = (channel: Channel) => channel.canRedirect;
 
@@ -110,9 +125,10 @@ export const useLoadedMembers = (
 export const useOptionSuggestions = (
   option: APIApplicationCommandOption,
   text: string,
-  space: Space | null | undefined,
+  channel: Channel,
 ): OptionSuggestion[] => {
   const { t } = useTranslation("chat");
+  const { space } = channel;
   const search = toSearch(text);
 
   useLoadedMembers(
@@ -130,7 +146,7 @@ export const useOptionSuggestions = (
           { id: "false", value: false, label: t("commands.false") },
         ];
       case ApplicationCommandOptionType.User:
-        return space ? listMembers(space) : [];
+        return listPeople(channel);
       case ApplicationCommandOptionType.Channel:
         return space
           ? listChannels(
@@ -142,7 +158,7 @@ export const useOptionSuggestions = (
       case ApplicationCommandOptionType.Role:
         return space ? listRoles(space) : [];
       case ApplicationCommandOptionType.Mentionable:
-        return space ? [...listRoles(space), ...listMembers(space)] : [];
+        return [...(space ? listRoles(space) : []), ...listPeople(channel)];
       default:
         return ("choices" in option ? (option.choices ?? []) : []).map(
           toChoiceSuggestion,

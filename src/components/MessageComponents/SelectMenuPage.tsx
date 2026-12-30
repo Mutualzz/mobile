@@ -1,6 +1,6 @@
 import type { OptionSuggestion } from "@components/Commands/optionSuggestions";
 import { type APIMenuSettings, ComponentType } from "@mutualzz/types";
-import type { Space } from "@stores/objects/Space";
+import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { PickListPage } from "./PickListPage";
@@ -8,16 +8,16 @@ import { useMenuOptions } from "./useMenuOptions";
 
 interface Props {
   menu: APIMenuSettings;
-  space: Space | null | undefined;
+  channel: Channel | null | undefined;
   picked: OptionSuggestion[];
   canBeEmpty: boolean;
   onSubmit: (picked: OptionSuggestion[]) => void;
 }
 
 export const SelectMenuPage = observer(
-  ({ menu, space, picked, canBeEmpty, onSubmit }: Props) => {
+  ({ menu, channel, picked, canBeEmpty, onSubmit }: Props) => {
     const [text, setText] = useState("");
-    const options = useMenuOptions(menu, text, space);
+    const options = useMenuOptions(menu, text, channel);
 
     return (
       <PickListPage

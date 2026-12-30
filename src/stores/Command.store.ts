@@ -91,11 +91,14 @@ export class CommandStore {
   }
 
   getCooldownEnd(channel: Channel, commandId: string) {
-    return this.cooldownEnds.get(`${channel.spaceId}:${commandId}`) ?? 0;
+    return (
+      this.cooldownEnds.get(`${channel.spaceId ?? channel.id}:${commandId}`) ??
+      0
+    );
   }
 
   private setCooldown(channel: Channel, commandId: string, seconds: number) {
-    const key = `${channel.spaceId}:${commandId}`;
+    const key = `${channel.spaceId ?? channel.id}:${commandId}`;
     runInAction(() => {
       if (seconds > 0) this.cooldownEnds.set(key, Date.now() + seconds * 1000);
       else this.cooldownEnds.delete(key);

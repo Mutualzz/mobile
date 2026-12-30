@@ -1,23 +1,24 @@
 import {
   listChannels,
-  listMembers,
+  listPeople,
   listRoles,
   matchesSearch,
   MAX_SUGGESTIONS,
   type OptionSuggestion,
   toMemberOption,
   toSearch,
+  toUserOption,
   useLoadedMembers,
 } from "@components/Commands/optionSuggestions";
 import { type APIMenuSettings, ComponentType } from "@mutualzz/types";
-import type { Space } from "@stores/objects/Space";
+import type { Channel } from "@stores/objects/Channel";
 import { ComponentEmoji } from "./ComponentEmoji";
 
-type MaybeSpace = Space | null | undefined;
+type MaybeChannel = Channel | null | undefined;
 
 const listOptions = (
   menu: APIMenuSettings,
-  space: MaybeSpace,
+  channel: MaybeChannel,
 ): OptionSuggestion[] => {
   if (menu.type === ComponentType.StringMenu)
     return menu.options.map(({ label, value, description, emoji }) => ({
@@ -27,21 +28,24 @@ const listOptions = (
       detail: description,
       icon: emoji && <ComponentEmoji emoji={emoji} />,
     }));
-  if (!space) return [];
+  if (!channel) return [];
+  const { space } = channel;
 
   switch (menu.type) {
     case ComponentType.UserMenu:
-      return listMembers(space);
+      return listPeople(channel);
     case ComponentType.RoleMenu:
-      return listRoles(space);
+      return space ? listRoles(space) : [];
     case ComponentType.MentionableMenu:
-      return [...listRoles(space), ...listMembers(space)];
+      return [...(space ? listRoles(space) : []), ...listPeople(channel)];
     case ComponentType.ChannelMenu: {
       const { channelTypes } = menu;
-      return listChannels(
-        space,
-        channelTypes && ((channel) => channelTypes.includes(channel.type)),
-      );
+      return space
+        ? listChannels(
+            space,
+            channelTypes && (({ type }) => channelTypes.includes(type)),
+          )
+        : [];
     }
   }
 };
@@ -51,30 +55,33 @@ const hasMembers = ({ type }: APIMenuSettings) =>
 
 export const findMenuOptions = (
   menu: APIMenuSettings,
-  space: MaybeSpace,
+  channel: MaybeChannel,
   ids: string[],
 ): OptionSuggestion[] => {
   if (ids.length === 0) return [];
   const listed =
-    menu.type === ComponentType.UserMenu ? [] : listOptions(menu, space);
+    menu.type === ComponentType.UserMenu ? [] : listOptions(menu, channel);
 
   return ids.flatMap((id) => {
     const option = listed.find((entry) => entry.id === id);
     if (option) return option;
-    const member = hasMembers(menu) ? space?.members.get(id) : undefined;
-    return member ? toMemberOption(member) : [];
+    if (!hasMembers(menu)) return [];
+    const member = channel?.space?.members.get(id);
+    if (member) return toMemberOption(member);
+    const person = channel?.dmRecipientsList.find((user) => user.id === id);
+    return person ? toUserOption(person) : [];
   });
 };
 
 export const useMenuOptions = (
   menu: APIMenuSettings,
   text: string,
-  space: MaybeSpace,
+  channel: MaybeChannel,
 ) => {
   const search = toSearch(text);
-  useLoadedMembers(space, hasMembers(menu), search);
+  useLoadedMembers(channel?.space, hasMembers(menu), search);
 
-  return listOptions(menu, space)
+  return listOptions(menu, channel)
     .filter((option) => matchesSearch(option, search))
     .slice(0, MAX_SUGGESTIONS);
 };

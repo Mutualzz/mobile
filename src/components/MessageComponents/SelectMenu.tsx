@@ -1,6 +1,6 @@
 import { useSheetPage } from "@hooks/useSheet";
 import { type APIMenuSettings, ComponentType } from "@mutualzz/types";
-import type { Space } from "@stores/objects/Space";
+import type { Channel } from "@stores/objects/Channel";
 import { observer } from "mobx-react-lite";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import { findMenuOptions } from "./useMenuOptions";
 
 interface Props {
   menu: APIMenuSettings;
-  space: Space | null | undefined;
+  channel: Channel | null | undefined;
   label?: string;
   canBeEmpty?: boolean;
   disabled?: boolean;
@@ -25,7 +25,7 @@ const hasSameValues = (first: string[], second: string[]) =>
 export const SelectMenu = observer(
   ({
     menu,
-    space,
+    channel,
     label,
     canBeEmpty = menu.minValues === 0,
     disabled,
@@ -35,7 +35,7 @@ export const SelectMenu = observer(
     const { t } = useTranslation("chat");
     const page = useSheetPage();
     const [picked, setPicked] = useState(menu.defaultValues);
-    const shown = findMenuOptions(menu, space, picked);
+    const shown = findMenuOptions(menu, channel, picked);
     const placeholder = menu.placeholder ?? t("components.placeholder");
     const accessibleLabel = label ?? placeholder;
 
@@ -51,7 +51,7 @@ export const SelectMenu = observer(
       page.push(
         <SelectMenuPage
           menu={menu}
-          space={space}
+          channel={channel}
           picked={shown}
           canBeEmpty={canBeEmpty}
           onSubmit={(values) => void submit(values.map(({ id }) => id))}

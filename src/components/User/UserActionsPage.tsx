@@ -84,6 +84,18 @@ export const UserActionsPage = observer(
       : undefined;
     const me = space?.members.me;
     const activeChannel = app.channels.active;
+    const openDmChannel = groupChannel ?? activeChannel;
+    const isInOpenDm =
+      !!openDmChannel &&
+      !openDmChannel.spaceId &&
+      !!openDmChannel.recipientIds?.includes(user.id);
+    const isInOpenSpace =
+      !!member && !!space && activeChannel?.spaceId === space.id;
+    const commandChannel = isInOpenDm
+      ? openDmChannel
+      : isInOpenSpace
+        ? activeChannel
+        : null;
     const meId = app.account?.id;
     const isSelf = meId === user.id;
     const isBot = isBotUser(user);
@@ -519,9 +531,9 @@ export const UserActionsPage = observer(
             </SheetSection>
           ) : null}
 
-          {space && member && activeChannel?.spaceId === space.id ? (
+          {commandChannel ? (
             <BotCommandsSection
-              channel={activeChannel}
+              channel={commandChannel}
               type={ApplicationCommandType.User}
               targetId={user.id}
             />

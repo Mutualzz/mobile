@@ -588,9 +588,10 @@ export class SpaceMember {
   }
 
   canUseBotCommands(channel: Channel) {
+    const permissions = this.resolveChannelPermissions(channel);
     return (
-      this.canSendMessages(channel) &&
-      this.resolveChannelPermissions(channel).has("UseApplicationCommands")
+      permissions.has("ViewChannel") &&
+      permissions.has("UseApplicationCommands")
     );
   }
 

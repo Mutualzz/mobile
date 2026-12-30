@@ -12,6 +12,7 @@ import {
   ShieldIcon,
   SmileyIcon,
   SparkleIcon,
+  SquaresFourIcon,
   UserGearIcon,
   type IconProps,
 } from "phosphor-react-native";
@@ -124,6 +125,12 @@ export const userSettingsCategories: UserSettingsCategoryDef[] = [
         titleKey: "pages.connections",
         Icon: LinkSimpleIcon,
         href: "/settings/connections",
+      },
+      {
+        id: "apps",
+        titleKey: "pages.authorizedApps",
+        Icon: SquaresFourIcon,
+        href: "/settings/apps" as Href,
       },
       {
         id: "applications",

@@ -162,7 +162,7 @@ export const OptionField = ({
     return (
       <OptionMenu
         option={option}
-        space={channel.space}
+        channel={channel}
         label={label}
         picked={draft?.picked ?? []}
         onPick={(suggestions) => onChange({ picked: suggestions })}

@@ -26,6 +26,7 @@ const SettingsLayout = () => {
             <Stack.Screen name="notifications" />
             <Stack.Screen name="voice_and_video" />
             <Stack.Screen name="connections" />
+            <Stack.Screen name="apps" />
             <Stack.Screen name="applications/index" />
             <Stack.Screen name="applications/[applicationId]/index" />
             <Stack.Screen name="applications/[applicationId]/general" />
