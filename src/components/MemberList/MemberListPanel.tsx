@@ -353,7 +353,6 @@ export const MemberListPanel = observer(({ channel, inSheet }: Props) => {
             <MemberListItem
               member={listRow.member}
               space={space}
-              channelId={channelId}
               isOwner={listRow.member.userId === space?.ownerId}
               onOpenActions={openMemberActions}
               onOpenProfile={openMemberProfile}

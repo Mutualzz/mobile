@@ -5,7 +5,6 @@ import {
 } from "@components/Cosmetics/CosmeticNameplate";
 import { SmallActivityStatus } from "@components/SmallActivityStatus";
 import { Paper } from "@components/Paper";
-import { UserTypingTrio } from "@components/UserTypingTrio";
 import { BotTag } from "@components/User/BotTag";
 import { UserAvatar } from "@components/User/UserAvatar";
 import { useUserRowStyle } from "@components/userRowStyle";
@@ -28,21 +27,13 @@ import {
 interface Props {
   member: SpaceMember;
   space?: Space | null;
-  channelId?: string | null;
   isOwner?: boolean;
   onOpenActions?: (userId: string) => void;
   onOpenProfile?: (userId: string) => void;
 }
 
 export const MemberListItem = observer(
-  ({
-    member,
-    space,
-    channelId,
-    isOwner,
-    onOpenActions,
-    onOpenProfile,
-  }: Props) => {
+  ({ member, space, isOwner, onOpenActions, onOpenProfile }: Props) => {
     const app = useAppStore();
     const { theme } = useTheme();
     const { t: tSpace } = useTranslation("space");
@@ -51,10 +42,6 @@ export const MemberListItem = observer(
     const [pressed, setPressed] = useState(false);
     const nameplateSpec = useNameplateSpec(member.userId, member);
     const presence = app.presence.get(member.userId);
-    const activeChannelId = channelId ?? app.channels.activeId;
-    const isTyping =
-      !!activeChannelId &&
-      app.typing.isUserTyping(activeChannelId, member.userId);
     const isOffline = presence?.status === "offline";
     const viewer = (space ?? member.space)?.members.me;
     const showTimeout =
@@ -126,7 +113,6 @@ export const MemberListItem = observer(
                 </UserDisplayName>
                 <BotTag user={user} />
                 <RoleIcon role={member.iconRole} size={16} />
-                {isTyping && <UserTypingTrio user={user} member={member} />}
               </Box>
               {isOwner && (
                 <CrownSimpleIcon
